@@ -22,7 +22,7 @@ layout(push_constant) uniform GrassShadowPass {
 void main()
 {
     const uint bi = uint(gl_VertexIndex) >> 3u, vi = uint(gl_VertexIndex) & 7u;
-    BladeAt b = ShapeBlade(blades[bi], vi, P.camera.xyz, P.camera.w, P.wind, P.wind.x, P.sun.w, P.cascade.yz);
+    BladeAt b = ShapeBlade(blades[bi], vi, P.camera.xyz, P.camera.w, P.camera.w, P.wind, P.wind.x, P.sun.w, P.cascade.yz);
     vec4 rc = P.lightViewProj * vec4(b.root, 1.0);
     const bool point = P.cascade.w > 0.5;
     float keep = point ? 1.0 : 1.0 - smoothstep(0.75, 0.95, max(abs(rc.x), abs(rc.y)) / max(rc.w, 1e-6));

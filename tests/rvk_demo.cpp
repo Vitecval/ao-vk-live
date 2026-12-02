@@ -1888,6 +1888,9 @@ bool g_globalTerrainTest = false; // every-tile fallback with no authored materi
 int g_grassLate = 0;               // --grass-late N: the grass switched on at frame N of the zone ground scene
 bool g_grassFieldOn = false;   // --grass-field: the procedural ground grass (RVK_GrassOn) over the shadow test's terrain
 float g_grassFieldDist = 25.0f;
+bool g_grassFar = false;
+bool g_grassFarScene = false;
+bool g_grassFarCycle = false;
 float g_grassEven = 1.0f;         // --grass-even E: RVK_GrassEven
 bool g_grassShadow = true;
 int g_shinePass = -1;             // --shine-pass 0|1: the shadow test with a smooth sphere drawn as a character (tessellated
@@ -3500,8 +3503,10 @@ void RunGrassBench(D& dev, int frames, const std::string& shot)
         return g_grassBenchSteep ? 6.0f * std::sin(x * 0.25f) * std::cos(z * 0.2f)
                                  : 1.5f * std::sin(x * 0.13f) * std::cos(z * 0.11f);
     };
-    constexpr int kChunks = 6, kChunkCells = 16;
-    constexpr float kChunk = 32.0f, kCell = kChunk / kChunkCells, kOrigin = -kChunk * kChunks / 2;
+    const int kChunks = g_grassFarScene ? 12 : 6;
+    constexpr int kChunkCells = 16;
+    constexpr float kChunk = 32.0f, kCell = kChunk / kChunkCells;
+    const float kOrigin = -kChunk * kChunks / 2;
     std::vector<std::vector<VtxTerrain>> chunks;
     for (int cz = 0; cz < kChunks; ++cz)
         for (int cx = 0; cx < kChunks; ++cx) {
@@ -3527,7 +3532,8 @@ void RunGrassBench(D& dev, int frames, const std::string& shot)
     int counted = 0, worstFrame = 0;
     std::vector<double> times;
     const char* densityEnv=std::getenv("AOVK_TEST_GRASS_DENSITY");
-    dev.SetGrassField(!g_terrainPbr && !g_globalTerrainTest, g_grassFieldDist, densityEnv ? float(std::atof(densityEnv)):5.0f, 0.5f, true);
+    dev.SetGrassField(!g_terrainPbr && !g_globalTerrainTest, g_grassFieldDist, densityEnv ? float(std::atof(densityEnv)):5.0f, g_grassFarScene ? 0.3f : 0.5f, true);
+    dev.SetKnob(Knob::GrassFar, g_grassFar ? 1.0f : 0.0f);
     if (g_globalTerrainTest) {
         dev.SetPixelLighting(true);
         dev.SetRenderState(RS_FOGCOLOR,0xFF8098B8); // a real zone horizon colour, even with game fog off
@@ -3599,7 +3605,8 @@ void RunGrassBench(D& dev, int frames, const std::string& shot)
         dev.SetViewport({0, 0, g_width, g_height, 0.0f, 1.0f});
         dev.Clear(CLEAR_TARGET | CLEAR_ZBUFFER, 0xFF6080A0, 1.0f);
         const float t = g_grassBenchStill ? 0.0f : float(frame);
-        const float ex = -60.0f + 0.06f * t, ez = 10.0f * std::sin(t * 0.004f);
+        if(g_grassFarCycle)dev.SetKnob(Knob::GrassFar, (frame/180)%2 == 0 ? 1.0f : 0.0f);
+        const float ex = -60.0f + (g_grassFarScene ? 0.15f : 0.06f) * t, ez = 10.0f * std::sin(t * 0.004f);
         const float yaw = 0.6f * std::sin(t * 0.007f) + g_grassBenchYaw;
         const float pitch = g_grassBenchPitch >= 0.0f ? std::min(g_grassBenchPitch, 1.5f) : 0.197f;
         const float rise = g_grassBenchZoomAt > 0 && frame >= g_grassBenchZoomAt ? g_grassBenchZoomRise : g_grassBenchRise;
@@ -6595,6 +6602,9 @@ int main(int argc, char** argv)
         else if (a == "--water-nohdr") hdr = false;
         else if (a == "--water-noprepass") g_waterNoPrepass = true;
         else if (a == "--hud-sprite") g_hudSprite = true;
+        else if (a == "--grass-far") g_grassFar = true;
+        else if (a == "--grass-far-scene") g_grassFarScene = true;
+        else if (a == "--grass-far-cycle") g_grassFarCycle = true;
         else if (a == "--grass-field-any") g_grassFieldTex = false;
         else if (a == "--grass-field-tan") g_grassFieldTan = true;
         else if (a == "--grass-field-dist" && i + 1 < argc) g_grassFieldDist = float(std::atof(argv[++i]));

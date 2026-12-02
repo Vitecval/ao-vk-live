@@ -51,7 +51,7 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": "Adds regional ambience. Installed gameplay sound replacements remain active when this switch is Off."
+      "help": "Adds enhanced regional ambience. Original music, combat sounds and voices are unchanged."
     },
     {
       "key": "RVK_SoundVol",
@@ -1157,6 +1157,19 @@
       "parent": "RVK_GrassOn",
       "choices": "",
       "help": ""
+    },
+    {
+      "key": "RVK_GrassFar",
+      "label": "Distant grass",
+      "section": "Plants",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 0,
+      "parent": "RVK_GrassOn",
+      "choices": "",
+      "help": "Extends grass with a simpler distant layer that blends into detailed nearby grass. On in Ultra; adds up to 80 m, with a maximum range of 160 m."
     },
     {
       "key": "RVK_GrassBlades",
@@ -3201,7 +3214,8 @@
         "RVK_PartCount": 20,
         "RVK_PartBright": 8,
         "RVK_PartTrail": 0.0500000007,
-        "RVK_ReworkSound": 0
+        "RVK_ReworkSound": 0,
+        "RVK_GrassFar": 0
       }
     },
     {
@@ -3402,7 +3416,8 @@
         "RVK_PartCount": 20,
         "RVK_PartBright": 8,
         "RVK_PartTrail": 0.0500000007,
-        "RVK_ReworkSound": 0
+        "RVK_ReworkSound": 0,
+        "RVK_GrassFar": 0
       }
     },
     {
@@ -3617,7 +3632,8 @@
         "RVK_PartCount": 20,
         "RVK_PartBright": 8,
         "RVK_PartTrail": 0.0500000007,
-        "RVK_ReworkSound": 0
+        "RVK_ReworkSound": 0,
+        "RVK_GrassFar": 1
       }
     }
   ]

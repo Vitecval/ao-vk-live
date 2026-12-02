@@ -47,7 +47,7 @@ struct Setting {
 Setting g_settings[] = {
     // name               label                                                     section             type    min    max    step   default env                        value parent           choices
     {"RVK_Enhance",    "All enhancements (Ctrl+Shift+E)", "General", Bool, 0, 1, 1, 1, nullptr, 0},
-    {"RVK_ReworkSound","Reworked Sound","Audio",Bool,0,1,1,0,nullptr,0,nullptr,nullptr,"Adds regional ambience. Installed gameplay sound replacements remain active when this switch is Off."},
+    {"RVK_ReworkSound","Reworked Sound","Audio",Bool,0,1,1,0,nullptr,0,nullptr,nullptr,"Adds enhanced regional ambience. Original music, combat sounds and voices are unchanged."},
     {"RVK_SoundVol","Ambience volume","Audio",Float,0,1,.05f,.6f,nullptr,0,nullptr,nullptr,"Volume of the reworked ambience only. Original music, effects and system volume are unchanged."},
     {"RVK_Prepass",    "Depth pre-pass", "General", Bool, 0, 1, 1, 1, nullptr, 0},
     {"RVK_PrepassEq",  "Depth pre-pass: what it covers shaded only where it is seen", "General", Bool, 0, 1, 1, 1, nullptr, 0, "RVK_Prepass"},
@@ -170,6 +170,8 @@ Setting g_settings[] = {
     {"RVK_GrassOn", "Ground grass", "Plants",           Bool,  0, 1, 1, 1, nullptr, 0},
     {"RVK_GrassTex",   "Only on grassy ground",    "Plants",           Bool,  0, 1, 1, 1, nullptr, 0, "RVK_GrassOn"},
     {"RVK_GrassDist", "Distance (m)", "Plants",           Int,   8, 80, 1, 40, nullptr, 0, "RVK_GrassOn"},
+    {"RVK_GrassFar", "Distant grass", "Plants",           Bool,  0, 1, 1, 0, nullptr, 0, "RVK_GrassOn", nullptr,
+        "Extends grass with a simpler distant layer that blends into detailed nearby grass. On in Ultra; adds up to 80 m, with a maximum range of 160 m."},
     {"RVK_GrassBlades", "Density", "Plants",           Float, 1, 12, 0.5f, 8, nullptr, 0, "RVK_GrassOn"},
     {"RVK_GrassHeight", "Blade height (m)", "Plants",           Float, 0.15f, 2, 0.05f, 0.3f, nullptr, 0, "RVK_GrassOn"},
     {"RVK_GrassWidth", "Blade width (1 = default)",                                 "Plants",           Float, 0.25f, 3, 0.25f, 0.75f, nullptr, 0, "RVK_GrassOn"},
@@ -500,6 +502,7 @@ Setting* Find(const char* name)
 struct Vanilla { const char* name; float value; };
 const Vanilla kVanilla[] = {
     {"RVK_VividTone",0},
+    {"RVK_GrassFar",0},
     {"RVK_AreaLight",0},{"RVK_HDGround",0},{"RVK_SceneryFill",0},{"RVK_FarDetail",0},{"RVK_SkyStyle",0},
     {"RVK_ShipLights",0},{"RVK_ShipLightPower",0},{"RVK_SkyClouds",0},{"RVK_SkyTraffic",0},
     {"RVK_CliffJoin",0},
@@ -1026,6 +1029,7 @@ void ApplyOne(const Setting& s, rvk::ThreadedDevice* d)
     else if (is("RVK_HdrRoom")) d->SetHdrHeadroom(V(n));
     else if (is("RVK_Bloom") || is("RVK_BloomThr")) d->SetBloom(V("RVK_Bloom"), V("RVK_BloomThr"));
     else if (is("RVK_BloomFx")) d->SetEffectGlow(V(n));
+    else if (is("RVK_GrassFar")) d->SetKnob(rvk::Knob::GrassFar, V(n));
     else if (is("RVK_GrassOn") || is("RVK_GrassTex") || is("RVK_GrassDist") || is("RVK_GrassBlades") ||
              is("RVK_GrassHeight"))
         d->SetGrassField(V("RVK_GrassOn") != 0.0f, V("RVK_GrassDist"), V("RVK_GrassBlades"), V("RVK_GrassHeight"),
@@ -1611,7 +1615,7 @@ const PresetValue kUltra[] = {   // (the user's own setup, 2026-10-16: Modern's 
     {"RVK_TerraBlend", 2}, {"RVK_GroundOn", 0}, {"RVK_Pebbles", 1}, {"RVK_DayLook", 0},
     {"RVK_AutoMat", 1}, {"RVK_MatStrength", 1},
     {"RVK_FarHaze", .6f}, {"RVK_HazeStart", 350}, {"RVK_HazeEnd", 1000},
-    {"RVK_GrassDist", 80}, {"RVK_GrassBlades", 12}, {"RVK_WaterQual", 3}, {"RVK_PtShadows", 16}, {"RVK_Ao", 2},
+    {"RVK_GrassDist", 80}, {"RVK_GrassFar", 1}, {"RVK_GrassBlades", 12}, {"RVK_WaterQual", 3}, {"RVK_PtShadows", 16}, {"RVK_Ao", 2},
     {"RVK_CloudQual", 3}, {"RVK_CloudSteps", 64}, {"RVK_SmokeQual", 3}, {"RVK_SmokeRes", 20},
 };
 const char* const kPresetNames[] = {"Original", "Classic+", "Modern", "Ultra"};

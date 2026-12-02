@@ -17,7 +17,7 @@ by hand; run the script after changing a setting (`--check` tells whether this f
 - A setting renamed or given a new default carries over once (`kMigrations`); its old names are listed.
 - *knob*: a plain value set through the generic path (`rvk.h` `RVK_FLOAT_KNOBS`, `RVK_BOOL_KNOBS`).
 
-405 settings, 233 of them in the settings window.
+406 settings, 234 of them in the settings window.
 
 ## Sections
 
@@ -28,7 +28,7 @@ by hand; run the script after changing a setting (`--check` tells whether this f
 - [Materials](#materials) (32)
 - [Debug](#debug) (8)
 - [Terrain](#terrain) (27)
-- [Plants](#plants) (39)
+- [Plants](#plants) (40)
 - [Water](#water) (22)
 - [Weather](#weather) (49)
 - [Smoke](#smoke) (12)
@@ -206,6 +206,7 @@ by hand; run the script after changing a setting (`--check` tells whether this f
 | `RVK_GrassOn` | Ground grass | on / off | on | window; game value off |
 | `RVK_GrassTex` | Ground grass: only on grassy ground | on / off | on | ini only; switch `RVK_GrassOn` |
 | `RVK_GrassDist` | Ground grass: distance (m) | 8 .. 80 | 40 | window; switch `RVK_GrassOn` |
+| `RVK_GrassFar` | Ground grass: distant grass<br>Extends grass with a simpler distant layer that blends into detailed nearby grass. On in Ultra; adds up to 80 m, with a maximum range of 160 m. | on / off | off | window; switch `RVK_GrassOn`; game value off; knob |
 | `RVK_GrassBlades` | Ground grass: density | 1 .. 12 | 8 | window; switch `RVK_GrassOn` |
 | `RVK_GrassHeight` | Ground grass: blade height (m) | 0.15 .. 2 | 0.3 | window; switch `RVK_GrassOn` |
 | `RVK_GrassWidth` | Blade width (1 = default) | 0.25 .. 3 | 0.75 | ini only; switch `RVK_GrassOn`; knob |

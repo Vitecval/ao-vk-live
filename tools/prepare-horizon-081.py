@@ -15,35 +15,6 @@ def read(p):return json.loads(p.read_text(encoding='utf-8-sig'))
 def encoded(value):return (json.dumps(value,ensure_ascii=False,indent=2)+'\n').encode('utf-8')
 def write(p,value):p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(encoded(value))
 
-def stage_sound():
-    plan=read(ROOT/'build/sound-local-test/gameplay-plan.json')
-    catalog={x['path']:x for x in read(ROOT/'SoundRework/catalog/asset_catalog.json')}
-    rows=[];sources={};folder=WORK/'sound-payload'
-    for item in plan:
-        asset='randy-vk/audio/effects/'+item['target']
-        source=ROOT/'build/sound-local-test/gameplay'/item['target']
-        assert sha(source)==item['after_sha256']
-        target=folder/asset;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source,target)
-        rows.append(dict(path=item['target'],asset=asset,originalSha256=item['before_sha256'],sha256=item['after_sha256'],source=item['source'],sourceSha256=item['source_sha256'],purpose=item['purpose']))
-        c=catalog[item['source']]
-        sources[item['source']]={k:c[k] for k in ['path','sha256','category','license','provenance','source_credits','attribution'] if k in c}
-    report=dict(format=1,version='0.8.1',experimental=True,publicDistributionAuthorized=True,
-                actualListeningApproval=False,runtimeEventVerified=False,originalGameAudioIncluded=False,
-                gameplayAssignments=rows,sourceFiles=list(sources.values()),
-                scope='Native gameplay filename assignments; ambience toggle remains separate. No music, creature or dialogue event assignments.')
-    write(ROOT/'release/sound-overhaul-081.json',report)
-    write(folder/'randy-vk/audio/effects/manifest.json',report)
-    credits={'Rubi-Ka Horizon sound overhaul 0.8.1 — experimental gameplay deliveries',
-             'Original procedural sound design and synthesis by the AO-VK SoundRework project.',
-             'No original game recordings are distributed. Each player\'s own originals are retained locally for restoration.'}
-    for source in sources.values():
-        values=source.get('source_credits',[])
-        if isinstance(values,str):values=[values]
-        credits.update(str(x) for x in values)
-        if source.get('attribution'):credits.add(str(source['attribution']))
-    (folder/'randy-vk/audio/effects/CREDITS.txt').write_text('\n\n'.join(sorted(credits))+'\n',encoding='utf-8')
-    print(json.dumps(dict(gameplayFiles=len(rows),sourceFiles=len(sources),bytes=sum(p.stat().st_size for p in folder.rglob('*') if p.is_file()))))
-
 def seed_ultra():
     catalog=read(ASSETS/'settings.json')
     ultra=next(p for p in catalog['presets'] if p['name']=='Ultra')
@@ -56,12 +27,14 @@ def seed_ultra():
 def package(source_commit,source_manifest,replace_unpublished=False):
     assert len(source_commit)==40
     old_engine=read(ASSETS/'engine.json');assert old_engine['revision'] in [74,75]
-    sound=read(ROOT/'release/sound-overhaul-081.json');seed=seed_ultra()
+    seed=seed_ultra()
     replacements={name:(ROOT/'tools'/name).read_bytes() for name in ['install-live.ps1','setup-safety.ps1','native-audio.ps1']}
     replacements.update({name:(ROOT/name).read_bytes() for name in ['README.md','RELEASE-NOTES.md','THIRD-PARTY-NOTICES.md']})
+    replacements.update({name:(ROOT/name).read_bytes() for name in ['docs/settings.md','docs/distant-grass-081.md']})
     replacements.update({'ao-vk.dll':(BUILD/'ao-vk.dll').read_bytes(),'ao-vk-cache-warm.exe':(BUILD/'ao-vk-cache-warm.exe').read_bytes(),'first-install-ultra.ini':seed.read_bytes()})
-    for p in (WORK/'sound-payload').rglob('*'):
-        if p.is_file():replacements[p.relative_to(WORK/'sound-payload').as_posix()]=p.read_bytes()
+    # The sound workshop is deferred. Keep the published ambience exactly as it
+    # was in 0.8.0 and include no experimental gameplay deliveries or mappings.
+    assert not any(name.startswith('randy-vk/audio/') for name in replacements)
     NEW.mkdir(parents=True,exist_ok=True)
     archives=[]
     for edition in ['full-setup','lite']:
@@ -77,7 +50,8 @@ def package(source_commit,source_manifest,replace_unpublished=False):
             current.update(candidateRevision=75,setupRevision=21,releaseVersion='0.8.1',candidateStatus='stable',publicDistributionApproved=True,privateTest=False,localEnvironmentTrial=False,sourceCommit=source_commit,rendererSourceManifestSha256=sha(source_manifest),sourceManifestSha256=sha(source_manifest))
             current['addon']['ao-vk.dll']=sha(BUILD/'ao-vk.dll')
             current['cacheWarmup']['sha256']=sha(BUILD/'ao-vk-cache-warm.exe')
-            current['nativeAudio']=[{k:r[k] for k in ['path','asset','originalSha256','sha256']} for r in sound['gameplayAssignments']]
+            assert not previous.get('nativeAudio')
+            current.pop('nativeAudio',None)
             current['firstInstallPreset']=dict(name='Ultra',file='first-install-ultra.ini',sha256=sha(seed),onlyWithoutExistingReceiptOrSettings=True)
             for name,body in replacements.items():
                 digest=hashlib.sha256(body).hexdigest();current['payload'][name]=digest
@@ -85,7 +59,7 @@ def package(source_commit,source_manifest,replace_unpublished=False):
                     current['assets'][name]=digest
             # The existing renderer remains a recognized upgrade source.
             if not any(x.get('ao-vk.dll')==previous['addon']['ao-vk.dll'] for x in current['previousAddons']):current['previousAddons'].append(previous['addon'])
-            current['installBytes']=previous.get('installBytes',0)+sum(len(v) for k,v in replacements.items() if k.startswith('randy-vk/audio/effects/'))
+            current['installBytes']=previous.get('installBytes',0)
             pending=dict(replacements)
             with zipfile.ZipFile(target,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6,allowZip64=True) as output:
                 for info in original.infolist():
@@ -96,6 +70,7 @@ def package(source_commit,source_manifest,replace_unpublished=False):
                     output.writestr(info,body)
                 for name,body in sorted(pending.items()):output.writestr(top+'/'+name,body)
             assert current.get('materialParts')==previous.get('materialParts') and current.get('materialDownload')==previous.get('materialDownload')
+            assert {k:v for k,v in current['assets'].items() if k.startswith('randy-vk/audio/')}=={k:v for k,v in previous['assets'].items() if k.startswith('randy-vk/audio/')}
         with zipfile.ZipFile(target) as archive:
             assert archive.testzip() is None
             for name,body in replacements.items():assert hashlib.sha256(archive.read(top+'/'+name)).digest()==hashlib.sha256(body).digest()
@@ -111,5 +86,5 @@ def package(source_commit,source_manifest,replace_unpublished=False):
     write(WORK/'CORE.json',dict(engine=engine,archives=archives,textureCompanionsUnchanged=True))
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('action',choices=['stage-sound','package']);p.add_argument('--source-commit');p.add_argument('--source-manifest',type=Path);p.add_argument('--replace-unpublished',action='store_true');a=p.parse_args()
-    stage_sound() if a.action=='stage-sound' else package(a.source_commit,a.source_manifest,a.replace_unpublished)
+    p=argparse.ArgumentParser();p.add_argument('action',choices=['package']);p.add_argument('--source-commit');p.add_argument('--source-manifest',type=Path);p.add_argument('--replace-unpublished',action='store_true');a=p.parse_args()
+    package(a.source_commit,a.source_manifest,a.replace_unpublished)

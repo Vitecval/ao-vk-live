@@ -57,7 +57,7 @@ namespace Horizon {
    {"RVK_Enhance","Graphics enhancements"},{"RVK_ReworkSound","Reworked Sound"},{"RVK_InstantTips","Instant tooltips"},{"RVK_ZoneScreen","Zoning screens"},{"RVK_ZoneClick","Click to continue after zoning"},
    {"RVK_RenderBg","Render while AO is in the background"},{"RVK_SunShadow","Sun shadows"},{"RVK_SunDist","Sun-shadow distance"},
    {"RVK_SunRes","Sun-shadow resolution"},{"RVK_GrassOn","Ground grass"},{"RVK_GrassDist","Grass distance"},
-   {"RVK_GrassBlades","Grass density"},{"RVK_WaterOn","Enhanced water"},{"RVK_WaterQual","Water quality"},
+   {"RVK_GrassFar","Distant grass"},{"RVK_GrassBlades","Grass density"},{"RVK_WaterOn","Enhanced water"},{"RVK_WaterQual","Water quality"},
    {"RVK_ModernTex","World textures"},{"RVK_EnhancedRocks","Enhanced rocks"},{"RVK_Hdr","HDR lighting"},
    {"RVK_AutoMat","Character & equipment materials"},{"RVK_CharacterStyle","Character & equipment artwork"},
    {"RVK_VividTone","Vivid Tone (optional colour enhancement)"},

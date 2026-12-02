@@ -338,6 +338,7 @@ struct DeviceInfo {
     X(ShipLightPower, m_shipLightPower, C|L)          /* bounded nearby ship illumination */ \
     X(ICCArtwork, m_enhancedOriginal, C)              /* original world patterns plus authored fine detail */ \
     X(BuildWear, m_buildWear, C)                        /* building weathering, 0..3 */ \
+    X(GrassFar, m_grassFar, 0)                        /* sparse grass beyond the detailed field */ \
     X(GrassWidth, m_grassWidth, G)                    /* the grass blades' width, x (baked: rebuilds the tiles) */ \
     X(GrassBright, m_grassBright, 0)                  /* the grass against its ground (1 as bright) */ \
     X(WindStorm, m_windStormScale, 0)                 /* a storm's wind, x (wind.cpp) */ \
@@ -2483,6 +2484,8 @@ private:
     bool m_windowActivity = true;
     bool m_grassOn = false;                      // RVK_GrassOn (off: nothing drawn, nothing captured)
     float m_grassDistance = 25.0f;               // RVK_GrassDist (radius around the camera, world units)
+    float m_grassFar = 0.0f;                     // RVK_GrassFar: extend sparse grass by 80 m, up to 160 m
+    float GrassDrawDistance() const { return m_grassFar > 0.0f ? std::min(160.0f, m_grassDistance + 80.0f) : m_grassDistance; }
     float m_grassDensity = 5.0f;                 // RVK_GrassBlades (blades a patch)
     float m_grassHeight = 0.5f;                  // RVK_GrassHeight (world units)
     float m_grassWidth = 1.0f;                   // RVK_GrassWidth: a multiplier on the blades' width
@@ -2527,8 +2530,9 @@ private:
         bool basesOverflow = false;        // ... more than those: any ground texture's re-upload recaptures it
         // The baked blades: in the pool at `first` (in blades), `blades` of them, the first `sparse` a thinned subset.
         uint64_t alloc = 0;                // VmaVirtualAllocation
-        uint32_t first = 0, blades = 0, sparse = 0;
+        uint32_t first = 0, blades = 0, sparse = 0, farSparse = 0;
         bool built = false;
+        bool sparseOnly = false;               // distant tiles store only the stable one-in-sixteen subset
         uint32_t builtVersion = 0;
         float minY = 0.0f, maxY = 0.0f;    // the roots' height range (culling, light masks)
     };
@@ -2691,7 +2695,7 @@ private:
                         const uint16_t* indices, uint32_t indexCount, bool asBase = false, int combinedStage = -1);
     bool GroundAt(float x, float z, float* y, uint32_t* colour, uint32_t* light) const;
     void GroundNormal(float x, float z, float out[3]) const;   // the ground's upward normal (the slope) at x, z
-    bool BuildGrassTile(GrassTile& tile);
+    bool BuildGrassTile(GrassTile& tile, bool sparseOnly);
     void FreeGrassBlades(GrassTile& tile);
     bool GrowGrassPool(uint32_t minBlades);
     bool EnsureGrassIndices(uint32_t blades);

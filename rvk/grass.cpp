@@ -1152,7 +1152,7 @@ void Device::FreeGrassBlades(GrassTile& tile)
     if (tile.alloc)
         m_grassTrash.push_back({tile.alloc, VK_NULL_HANDLE, nullptr, m_frameNumber});
     tile.alloc = 0;
-    tile.first = tile.blades = tile.sparse = 0;
+    tile.first = tile.blades = tile.sparse = tile.farSparse = 0;
 }
 
 // The blade pool, at least `minBlades` big: a new, bigger buffer that the built tiles are copied into (the old one is
@@ -1273,7 +1273,7 @@ bool Device::EnsureGrassIndices(uint32_t blades)
 // Bakes one tile's grass: blades scattered over it where its ground is grass, each varying in height, width, lean,
 // tilt and wind phase, with a low-frequency noise clumping them and leaving bare gaps; colour from the ground's texel,
 // light from its lightmap. The records go to the pool (a rebuild replaces the tile's old ones).
-bool Device::BuildGrassTile(GrassTile& tile)
+bool Device::BuildGrassTile(GrassTile& tile, bool sparseOnly)
 {
     const double since = ProfileCpu();
     const float x0 = float(tile.tx) * kGrassTileSize, z0 = float(tile.tz) * kGrassTileSize;
@@ -1437,9 +1437,10 @@ bool Device::BuildGrassTile(GrassTile& tile)
     auto pack = [](const float c[3]) {
         return RoundU(c[0] * 255.0f, 255) << 16 | RoundU(c[1] * 255.0f, 255) << 8 | RoundU(c[2] * 255.0f, 255);
     };
-    std::vector<GrassBlade> sparseB, denseB;   // the sparse subset is drawn alone for a distant tile (its LOD)
-    sparseB.reserve(size_t(total) / 8);
-    denseB.reserve(size_t(total) / 2);
+    std::vector<GrassBlade> farB, sparseB, denseB;
+    farB.reserve(size_t(total) / 32);
+    if (!sparseOnly) sparseB.reserve(size_t(total) / 8);
+    if (!sparseOnly) denseB.reserve(size_t(total) / 2);
     float minY = 1e30f, maxY = -1e30f;
     const int32_t tileSeed = int32_t(uint32_t(tile.tx) * 73856093u ^ uint32_t(tile.tz) * 19349663u);
     for (int32_t k = 0; k < total; ++k) {
@@ -1447,6 +1448,9 @@ bool Device::BuildGrassTile(GrassTile& tile)
         // rotation (the "rows").
         const uint32_t hp = HashCell(tileSeed, int32_t(uint32_t(k) * 2654435761u));
         const uint32_t hv = HashCell(tileSeed ^ 0x5BF03635, int32_t(uint32_t(k) * 40503u));
+        // Independent hashes make this exactly the subset of a full build: approaching a tile
+        // adds detailed blades without relocating the distant ones. Skip all other work here.
+        if (sparseOnly && (hv % 16u) != 0u) continue;
         uint32_t hw = (hv ^ 0x1B873593u) * 0x85EBCA6Bu;   // a third stream: hv remixed (fmix32), cheaper than a hash
         hw ^= hw >> 13;
         hw *= 0xC2B2AE35u;
@@ -1641,12 +1645,12 @@ bool Device::BuildGrassTile(GrassTile& tile)
                    (uint32_t(Unit(hw * 0x165667B1u) * 32.0f) & 31u) << 27;
         b.head = pack(headRgb) | unorm(canopy, 1.0f, 255) << 24;
         b.inside = unorm(edge, 1.0f, 255);
-        b.spare = 0;
+        b.spare = sparse && (hv % 16u) != 0u ? 1u : 0u; // middle subset fades before the distant one
         m_grassLitBlades += plight ? 1 : 0;
         ++m_grassBuiltBlades;
         minY = std::min(minY, py);
         maxY = std::max(maxY, py);
-        (sparse ? sparseB : denseB).push_back(b);
+        (sparse ? ((hv % 16u) == 0u ? farB : sparseB) : denseB).push_back(b);
     }
     // Each subset near-to-far from the tile's centre: the camera is usually within a tile or so of it, so its nearest
     // blades go first and early-Z rejects what they hide.
@@ -1669,12 +1673,14 @@ bool Device::BuildGrassTile(GrassTile& tile)
             out[counts[ring[i]]++] = v[i];
         v.swap(out);
     };
+    nearFirst(farB);
     nearFirst(sparseB);
     nearFirst(denseB);
-    const uint32_t count = uint32_t(sparseB.size() + denseB.size());
+    const uint32_t count = uint32_t(farB.size() + sparseB.size() + denseB.size());
     FreeGrassBlades(tile);                       // a rebuild: the old records go once no frame draws them
     tile.built = true;
     tile.builtVersion = tile.version;
+    tile.sparseOnly = sparseOnly;
     tile.minY = count ? minY : 0.0f;
     tile.maxY = count ? maxY : 0.0f;
     if (count) {
@@ -1694,8 +1700,9 @@ bool Device::BuildGrassTile(GrassTile& tile)
         EnsureRingSpace(bytes + 64);
         void* cpu;
         const VkDeviceSize staging = Allocate(bytes, 16, &cpu);
-        std::memcpy(cpu, sparseB.data(), sparseB.size() * sizeof(GrassBlade));
-        std::memcpy(static_cast<uint8_t*>(cpu) + sparseB.size() * sizeof(GrassBlade), denseB.data(),
+        std::memcpy(cpu, farB.data(), farB.size() * sizeof(GrassBlade));
+        std::memcpy(static_cast<uint8_t*>(cpu) + farB.size() * sizeof(GrassBlade), sparseB.data(), sparseB.size() * sizeof(GrassBlade));
+        std::memcpy(static_cast<uint8_t*>(cpu) + (farB.size()+sparseB.size()) * sizeof(GrassBlade), denseB.data(),
                     denseB.size() * sizeof(GrassBlade));
         VkBufferCopy region{staging, offset * sizeof(GrassBlade), bytes};
         vkCmdCopyBuffer(UploadCommands(), m_frames[m_frameIndex].ring, m_grassPool, 1, &region);
@@ -1703,7 +1710,8 @@ bool Device::BuildGrassTile(GrassTile& tile)
         tile.alloc = FromVa(a);
         tile.first = uint32_t(offset);
         tile.blades = count;
-        tile.sparse = uint32_t(sparseB.size());
+        tile.farSparse = uint32_t(farB.size());
+        tile.sparse = uint32_t(farB.size() + sparseB.size());
     }
     ++m_grassBuilds;
     m_grassBuildMs += ProfileCpu() - since;
@@ -1787,7 +1795,7 @@ void Device::UpdateGrassTiles()
     }
     // Tiles reaching into the field (plus a margin, so their ground is known before their blades are needed).
     const float half = kGrassTileSize * 0.5f, diag = half * 1.4142136f;
-    const float reach = m_grassDistance + 6.0f + diag;
+    const float reach = GrassDrawDistance() + 6.0f + diag;
     const int32_t tx0 = int32_t(std::floor((m_frameEye[0] - reach) / kGrassTileSize));
     const int32_t tx1 = int32_t(std::floor((m_frameEye[0] + reach) / kGrassTileSize));
     const int32_t tz0 = int32_t(std::floor((m_frameEye[2] - reach) / kGrassTileSize));
@@ -1947,7 +1955,7 @@ void Device::UpdateGrassTrail()
 uint64_t Device::GrassTilesWaiting() const
 {
     // (Within the drawn range: the margin beyond it is only captured, never built.)
-    const float reach = m_grassDistance + kGrassTileSize * 0.5f * 1.4142136f;
+    const float reach = GrassDrawDistance() + kGrassTileSize * 0.5f * 1.4142136f;
     uint64_t n = 0;
     for (const auto& [key, tp] : m_grassTiles) {
         const float dx = (float(tp->tx) + 0.5f) * kGrassTileSize - m_frameEye[0];
@@ -1999,30 +2007,34 @@ void Device::DrawGrassTiles(VkCommandBuffer cmd)
     UpdateGrassTrail();
     const uint64_t frame = m_frameNumber;
     const float half = kGrassTileSize * 0.5f, diag = half * 1.4142136f;
-    const float drawReach = m_grassDistance + diag;
+    const float drawReach = GrassDrawDistance() + diag;
     // Builds: a tile whose ground has settled (fully seen, or nothing new for a few frames) and isn't built, or whose
     // ground changed since it was built. Nearest first, within a time budget (a burst of builds is a stutter).
-    struct Pending { float d2; GrassTile* tile; };
+    struct Pending { float d2; GrassTile* tile; bool sparseOnly; };
     std::vector<Pending> pending;
     for (auto& [key, tp] : m_grassTiles) {
         GrassTile& t = *tp;
         if (!t.seen)
             continue;
         const bool settled = frame - t.lastChange >= 4 || (!t.built && t.seen == uint32_t(GrassTile::kCells));
-        if (!settled || (t.built && t.builtVersion == t.version))
-            continue;
         const float dx = (float(t.tx) + 0.5f) * kGrassTileSize - m_frameEye[0];
         const float dz = (float(t.tz) + 0.5f) * kGrassTileSize - m_frameEye[2];
+        const float nearest = std::hypot(std::max(std::abs(dx) - half, 0.0f), std::max(std::abs(dz) - half, 0.0f));
+        // Prepare full detail 16 m before any dense blade can appear. Retain it for
+        // another 16 m on departure, avoiding rebuild churn when turning around.
+        const bool sparseOnly = m_grassFar > 0.0f && nearest > m_grassDistance * 0.9f +
+            (t.built && !t.sparseOnly ? 32.0f : 16.0f);
+        if (!settled || (t.built && t.builtVersion == t.version && t.sparseOnly == sparseOnly)) continue;
         if (dx * dx + dz * dz > drawReach * drawReach)
             continue;
-        pending.push_back({dx * dx + dz * dz, &t});
+        pending.push_back({dx * dx + dz * dz, &t, sparseOnly});
     }
     std::sort(pending.begin(), pending.end(), [](const Pending& a, const Pending& b) { return a.d2 < b.d2; });
     const double start = ProfileCpu();
     for (const Pending& p : pending) {
         if (p.tile != pending.front().tile && ProfileCpu() - start > 0.6)
             break;                               // ~0.6 ms of building a frame
-        BuildGrassTile(*p.tile);
+        BuildGrassTile(*p.tile, p.sparseOnly);
     }
     if (!m_grassPool || !m_grassIndex)
         return;
@@ -2066,7 +2078,8 @@ void Device::DrawGrassTiles(VkCommandBuffer cmd)
         const float nx = std::max({x0 - m_frameEye[0], 0.0f, m_frameEye[0] - x0 - kGrassTileSize});
         const float nz = std::max({z0 - m_frameEye[2], 0.0f, m_frameEye[2] - z0 - kGrassTileSize});
         const float nearest = std::sqrt(nx * nx + nz * nz);
-        const uint32_t blades = nearest > lodSparse && t.sparse ? t.sparse : t.blades;
+        const uint32_t blades = m_grassFar > 0.0f && nearest > m_grassDistance ? t.farSparse :
+            nearest > lodSparse && t.sparse ? t.sparse : t.blades;
         if (nearest > lodFar)
             visible.push_back({d2, &t, blades * kFarIndices, m_grassIndexBlades * kNearIndices});
         else
@@ -2083,7 +2096,7 @@ void Device::DrawGrassTiles(VkCommandBuffer cmd)
     gf.prevViewProj = m_prevViewProjValid ? MulMatrix(m_prevView, m_prevProj) : gf.viewProj;
     gf.viewport[0] = float(m_scene->m_width);
     gf.viewport[1] = float(m_scene->m_height);
-    gf.viewport[2] = m_grassDistance;
+    gf.viewport[2] = GrassDrawDistance();
     // The plants' wind clock (wrapped hourly: the seconds since boot as a float would step in 1/32 s), and last
     // frame's for the motion vectors.
     gf.wind[0] = float(m_windTime);
@@ -2103,6 +2116,7 @@ void Device::DrawGrassTiles(VkCommandBuffer cmd)
     gf.look[3] = Gusts();
     gf.lod[0] = float(m_scene->m_height) * 0.5f * m_proj.m[1][1];   // pixels per world unit at view depth 1
     gf.lod[1] = 1.0f;                            // blades at least a pixel wide
+    gf.lod[2] = m_grassDistance;                 // dense blades still fade at the original near radius
     // The frame lights (the sun, its cascades, the lights, the pushers) as of now, in this ring: the scene writes them
     // lazily, and an offset from an earlier ring would be another frame's data.
     const bool trails = m_trailValid && m_trailActive > 0;
@@ -2230,6 +2244,13 @@ void Device::DrawGrassTiles(VkCommandBuffer cmd)
     m_cache = StateCache{};                      // this pipeline and its vertex input are not the scene's
     m_arenaBound = m_bindlessBound = false;      // ... and its pushed set 0 replaced the scene's: rebind those too
     if(m_dumpFile) {
+        unsigned fullTiles=0,sparseTiles=0,farDraws=0;uint64_t stored=0;
+        for(const auto& pair:m_grassTiles)if(pair.second->built && pair.second->blades) {
+            (pair.second->sparseOnly ? sparseTiles : fullTiles)++;stored+=pair.second->blades;
+        }
+        for(const auto& v:visible)if(v.d2>m_grassDistance*m_grassDistance)++farDraws;
+        std::fprintf(m_dumpFile,"# Grass distance: near %.1f far %.1f full tiles %u sparse tiles %u stored blades %llu far draws %u\n",
+            m_grassDistance,GrassDrawDistance(),fullTiles,sparseTiles,static_cast<unsigned long long>(stored),farDraws);
         std::fprintf(m_dumpFile,"# Grass pusher culling: %u of %u tile-character pairs retained; reference %u; distance %.1f density %.1f\n",pusherKept,pusherTests,unsigned(referencePushers),m_grassDistance,m_grassDensity);
         unsigned tiles=0,blades=0;float low=1e30f,high=-1e30f;
         for(const auto& pair:m_grassTiles)if(pair.second->surface && pair.second->blades) {

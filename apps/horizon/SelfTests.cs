@@ -22,6 +22,9 @@ namespace Horizon {
    activity.Stop(start.AddSeconds(50));Check(activity.Timing(start.AddMinutes(5))=="Elapsed 0:50","Completed setup timing stops advancing");
    activity.Start("Checking saved setup files",start.AddMinutes(6));Check(activity.Timing(start.AddMinutes(6))=="Elapsed 0:00","Retry clears the previous attempt's elapsed and waiting state");
    var catalog=Catalog.Load();Check(catalog.settings.Count>=200,"Catalog exports every visible renderer setting");
+   var distantGrass=catalog.settings.Single(s=>s.key=="RVK_GrassFar");
+   Check(distantGrass.type==0&&distantGrass.parent=="RVK_GrassOn"&&distantGrass.defaultValue==0&&distantGrass.Quick,"Distant grass is available with ground grass and preserves existing settings");
+   Check(catalog.presets.Single(p=>p.name=="Ultra").values[distantGrass.key]==1&&catalog.presets.Where(p=>p.name!="Ultra").All(p=>!p.values.ContainsKey(distantGrass.key)||p.values[distantGrass.key]==0),"Only Ultra enables distant grass by default");
    var tips=catalog.settings.Single(s=>s.key=="RVK_InstantTips");
    Check(tips.type==0&&tips.defaultValue==0&&tips.section=="General"&&tips.Title=="Instant tooltips"&&tips.Quick&&tips.help=="Show item and interface tooltips without the usual hover delay.","Instant tooltips is a visible default-off General checkbox with exact native-interface help");
    Check(catalog.presets.All(p=>!p.values.ContainsKey(tips.key)),"Graphics presets preserve the tooltip preference");

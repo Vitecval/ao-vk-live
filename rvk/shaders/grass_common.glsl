@@ -73,7 +73,7 @@ struct BladeAt {
 
 // camera: the eye; R: the field radius; wind: x time, yz direction, w strength; gusts: their strength (0 = none);
 // frame: the wind's patterns' frame (wind.glsl WindAxes).
-BladeAt ShapeBlade(Blade bl, uint vi, vec3 camera, float R, vec4 wind, float timeBefore, float gusts, vec2 frame)
+BladeAt ShapeBlade(Blade bl, uint vi, vec3 camera, float R, float nearR, vec4 wind, float timeBefore, float gusts, vec2 frame)
 {
     BladeAt b;
     b.root = bl.a.xyz;
@@ -108,15 +108,21 @@ BladeAt ShapeBlade(Blade bl, uint vi, vec3 camera, float R, vec4 wind, float tim
     // dense blades (three in four) go first, each at its own distance (its rank), the sparse ones - widening to cover
     // for them - last, shrinking towards their roots over the outer third (a whole-blade scale: the world stays put).
     float dist = length(b.root.xz - camera.xz);
-    float fade = clamp((R - dist) / (R * 0.35), 0.0, 1.0);
+    bool extended = R > nearR + 0.01;
+    bool middle = bl.c.w != 0u;
+    float radius = b.dense || (extended && middle) ? nearR : R;
+    float fade = clamp((radius - dist) / (radius * 0.35), 0.0, 1.0);
     b.fade = fade * fade * (3.0 - 2.0 * fade);
     b.widen = 1.0;
     if (b.dense) {
-        float gone = R * (0.5 + 0.4 * b.rank);   // its own distance, by 0.9 R all gone (grass.cpp's sparse-only LOD)
-        float keep = clamp((gone - dist) / (R * 0.08), 0.0, 1.0);
+        float gone = nearR * (0.5 + 0.4 * b.rank);   // dense blades retain their original transition distances
+        float keep = clamp((gone - dist) / (nearR * 0.08), 0.0, 1.0);
         b.fade *= keep * keep * (3.0 - 2.0 * keep);
     } else {
-        b.widen = 1.0 + 0.7 * smoothstep(0.5 * R, 0.9 * R, dist);
+        b.widen = 1.0 + 0.7 * smoothstep(0.5 * nearR, 0.9 * nearR, dist);
+        // One blade in sixteen remains outside the detailed field. Its footprint
+        // expands gradually while the other three sparse blades shrink away.
+        if (extended && !middle) b.widen += 1.5 * smoothstep(0.65 * nearR, nearR, dist);
     }
     b.widen *= 1.0 + 0.3 * b.steep;
     b.pos = b.root + (axis0 - b.root) * b.fade;

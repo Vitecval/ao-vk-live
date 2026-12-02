@@ -1,6 +1,6 @@
 # Rubi-Ka Horizon 0.8.1
 
-Ultra defaults for fresh installations, 587 experimental gameplay sound replacements, scene-lifetime cleanup between mission instances, and clearer display performance diagnostics. Existing settings and verified texture downloads are preserved.
+Ultra defaults for fresh installations, optional distant grass, scene-lifetime cleanup between mission instances, and clearer display performance diagnostics. Existing settings and verified texture downloads are preserved.
 
 Clearer world, armor and creature artwork, smoother Shared Terrain+ hills and cliffs, enhanced snow, gentler Penumbra and Inferno lighting, and optional natural ambience. Display controls offer monitor, resolution and windowed or borderless choices. Existing preferences are preserved.
 

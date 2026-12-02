@@ -2,7 +2,7 @@
 
 New installations without an existing graphics installation or saved settings now start with the Ultra preset. Updates keep your existing choices.
 
-Enhanced gameplay audio adds 587 experimental replacements covering footsteps, weapons, nano effects and selected environmental sounds. Original game audio is retained locally and restored when graphics are uninstalled. These effects are active with the mod installed; the Reworked Sound switch continues to control the separate regional ambience layer. Music, creature and dialogue auditions are not assigned to gameplay.
+Added Distant grass in Plants, enabled in Ultra. A simpler outer layer extends grass by up to 80 m (160 m maximum) and blends into detailed nearby grass to reduce visible fill-in. Existing saved settings are kept; select Ultra or enable Distant grass to use it. The new sound overhaul is deferred from this release.
 
 Fixed retained scene shadows and lighting carrying over between mission instances that reuse the same playfield resource. Added stricter presentation colour-format selection and more detailed display performance diagnostics. The reported Alien Mission FPS recovery, Windows HDR lighting change and Borderless slowdown have not been reproduced in retail gameplay and are not claimed as confirmed fixes.
 

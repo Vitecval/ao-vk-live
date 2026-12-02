@@ -1,11 +1,11 @@
 {
   "revision": 75,
   "version": "0.8.1",
-  "fullSetupBytes": 263269092,
-  "rendererSha256": "5bacf6fc48d83aa419c0ad7da9786df5059525df2ca665532796648e9999f7d2",
-  "fullSetupSha256": "14548a1a382cefaca8fb0964a7608315ce2378bd0ce692016cb1b1251bfa8db8",
-  "sourceCommit": "1784ca9a279efa56daf462dce4153deda53ba0bd",
-  "rendererSourceManifestSha256": "e171bcff9faf65c304c325bf898019458825f62d930a5a46ebeeca1a22dd1472",
+  "fullSetupBytes": 263266588,
+  "rendererSha256": "36aac0f01e2d17914e787445909d1dd9206ce7f7946a936e91daf26565643a91",
+  "fullSetupSha256": "ce7929e04e37105df293abc9acffa98fb71cb43ebce2a231bd52c4ad1c9b5357",
+  "sourceCommit": "8ea8aad4539885ebda218d49576ecfe8c29b4181",
+  "rendererSourceManifestSha256": "98d57a526f460e1f2950ce02e25319ee172a857f7fcb36271fcf3b62ed681998",
   "cacheWarmSha256": "9f281d8b69986fa28abb076889f1015a29503132f70b1eb84cfbe4ad8f7c1563",
   "privateTest": false
 }

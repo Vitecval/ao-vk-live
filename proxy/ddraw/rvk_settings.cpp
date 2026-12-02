@@ -47,7 +47,7 @@ struct Setting {
 Setting g_settings[] = {
     // name               label                                                     section             type    min    max    step   default env                        value parent           choices
     {"RVK_Enhance",    "All enhancements (Ctrl+Shift+E)", "General", Bool, 0, 1, 1, 1, nullptr, 0},
-    {"RVK_ReworkSound","Reworked Sound","Audio",Bool,0,1,1,0,nullptr,0,nullptr,nullptr,"Adds enhanced regional ambience. Original music, combat sounds and voices are unchanged."},
+    {"RVK_ReworkSound","Reworked Sound","Audio",Bool,0,1,1,0,nullptr,0,nullptr,nullptr,"Adds regional ambience. Installed gameplay sound replacements remain active when this switch is Off."},
     {"RVK_SoundVol","Ambience volume","Audio",Float,0,1,.05f,.6f,nullptr,0,nullptr,nullptr,"Volume of the reworked ambience only. Original music, effects and system volume are unchanged."},
     {"RVK_Prepass",    "Depth pre-pass", "General", Bool, 0, 1, 1, 1, nullptr, 0},
     {"RVK_PrepassEq",  "Depth pre-pass: what it covers shaded only where it is seen", "General", Bool, 0, 1, 1, 1, nullptr, 0, "RVK_Prepass"},

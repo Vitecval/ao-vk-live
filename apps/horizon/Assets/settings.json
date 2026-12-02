@@ -1,5 +1,5 @@
 {
-  "rendererRevision": 74,
+  "rendererRevision": 75,
   "settings": [
     {
       "key": "RVK_Enhance",
@@ -51,7 +51,7 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": "Adds regional ambience, including forest birds and quiet underwater bubbles. Off keeps the original sound. Music, combat sounds and voices are unchanged."
+      "help": "Adds regional ambience. Installed gameplay sound replacements remain active when this switch is Off."
     },
     {
       "key": "RVK_SoundVol",

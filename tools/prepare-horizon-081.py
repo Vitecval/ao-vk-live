@@ -53,11 +53,12 @@ def seed_ultra():
     assert all(float(dict(line.split('=',1) for line in text.splitlines() if line.startswith('RVK_'))[k])==v for k,v in ultra['values'].items())
     return p
 
-def package(source_commit,source_manifest):
+def package(source_commit,source_manifest,replace_unpublished=False):
     assert len(source_commit)==40
     old_engine=read(ASSETS/'engine.json');assert old_engine['revision'] in [74,75]
     sound=read(ROOT/'release/sound-overhaul-081.json');seed=seed_ultra()
     replacements={name:(ROOT/'tools'/name).read_bytes() for name in ['install-live.ps1','setup-safety.ps1','native-audio.ps1']}
+    replacements.update({name:(ROOT/name).read_bytes() for name in ['README.md','RELEASE-NOTES.md','THIRD-PARTY-NOTICES.md']})
     replacements.update({'ao-vk.dll':(BUILD/'ao-vk.dll').read_bytes(),'ao-vk-cache-warm.exe':(BUILD/'ao-vk-cache-warm.exe').read_bytes(),'first-install-ultra.ini':seed.read_bytes()})
     for p in (WORK/'sound-payload').rglob('*'):
         if p.is_file():replacements[p.relative_to(WORK/'sound-payload').as_posix()]=p.read_bytes()
@@ -66,12 +67,14 @@ def package(source_commit,source_manifest):
     for edition in ['full-setup','lite']:
         stem='ao-vk-live-0.6.0-preview.24-windows-x86-'+edition
         source=OLD/(stem+'.zip');target=NEW/(stem+'.zip')
-        assert not target.exists(),'Refusing to overwrite an already prepared archive'
+        if target.exists():
+            assert replace_unpublished and target.resolve().parent==NEW.resolve(),'Refusing to overwrite an already prepared archive'
+            target.unlink() # only this unpublished r75 build; r74 remains untouched
         with zipfile.ZipFile(source) as original:
             manifest_name=next(n for n in original.namelist() if n.count('/')==1 and n.endswith('/manifest.json'))
             top=manifest_name.split('/')[0];previous=json.loads(original.read(manifest_name));current=copy.deepcopy(previous)
             assert previous['candidateRevision']==74 and previous['releaseVersion']=='0.8.0'
-            current.update(candidateRevision=75,releaseVersion='0.8.1',candidateStatus='stable',publicDistributionApproved=True,privateTest=False,localEnvironmentTrial=False,sourceCommit=source_commit,rendererSourceManifestSha256=sha(source_manifest),sourceManifestSha256=sha(source_manifest))
+            current.update(candidateRevision=75,setupRevision=21,releaseVersion='0.8.1',candidateStatus='stable',publicDistributionApproved=True,privateTest=False,localEnvironmentTrial=False,sourceCommit=source_commit,rendererSourceManifestSha256=sha(source_manifest),sourceManifestSha256=sha(source_manifest))
             current['addon']['ao-vk.dll']=sha(BUILD/'ao-vk.dll')
             current['cacheWarmup']['sha256']=sha(BUILD/'ao-vk-cache-warm.exe')
             current['nativeAudio']=[{k:r[k] for k in ['path','asset','originalSha256','sha256']} for r in sound['gameplayAssignments']]
@@ -108,5 +111,5 @@ def package(source_commit,source_manifest):
     write(WORK/'CORE.json',dict(engine=engine,archives=archives,textureCompanionsUnchanged=True))
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('action',choices=['stage-sound','package']);p.add_argument('--source-commit');p.add_argument('--source-manifest',type=Path);a=p.parse_args()
-    stage_sound() if a.action=='stage-sound' else package(a.source_commit,a.source_manifest)
+    p=argparse.ArgumentParser();p.add_argument('action',choices=['stage-sound','package']);p.add_argument('--source-commit');p.add_argument('--source-manifest',type=Path);p.add_argument('--replace-unpublished',action='store_true');a=p.parse_args()
+    stage_sound() if a.action=='stage-sound' else package(a.source_commit,a.source_manifest,a.replace_unpublished)

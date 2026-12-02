@@ -373,8 +373,6 @@ std::string FormatValue(const RvkSettingInfo& s, float v)
         std::strcmp(s.name,"RVK_AirTraffic")==0 || std::strcmp(s.name,"RVK_LiveWild")==0 || std::strcmp(s.name,"RVK_BuildWear")==0) {
         const char* names[]={"Off","Low","Medium","High"};return names[std::clamp(int(std::lround(v)),0,3)];
     }
-    if (std::strcmp(s.name,"RVK_Pebbles")==0 && rvk_settings::GetEffective("RVK_TerraBlend")>1)
-        return "1 (Shared Ground+)";
     if ((std::strcmp(s.name,"RVK_GroundAo")==0 || std::strcmp(s.name,"RVK_GroundSun")==0 ||
          std::strcmp(s.name,"RVK_DuneLight")==0 || std::strcmp(s.name,"RVK_GroundBlend")==0 ||
          std::strcmp(s.name,"RVK_SandRipple")==0 || std::strcmp(s.name,"RVK_RippleDepth")==0 ||

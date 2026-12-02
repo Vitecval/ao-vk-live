@@ -15,6 +15,7 @@ using System.Windows.Threading;
 namespace Horizon {
  public partial class MainWindow:Window {
   readonly Catalog catalog;
+  readonly List<Setting> optionRows;
   SettingsStore store;
   readonly Dictionary<string,double> pending=new Dictionary<string,double>(StringComparer.OrdinalIgnoreCase);
   readonly DispatcherTimer saveTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(350)};
@@ -39,13 +40,13 @@ namespace Horizon {
   bool MemoryChanged{get{return memoryEdited&&(detected==null||!detected.MemoryEnabled.HasValue||detected.MemoryEnabled.Value!=(MemoryOption.IsChecked==true));}}
   readonly string preferences=Path.Combine(App.StateRoot,"preferences.json");
   public MainWindow(){
-   InitializeComponent();UpdateWindowCloser=Close;App.Trace("Interface loaded");catalog=Catalog.Load();App.Trace("Settings catalogue loaded");
+   InitializeComponent();UpdateWindowCloser=Close;App.Trace("Interface loaded");catalog=Catalog.Load();optionRows=catalog.OptionsInHierarchy();App.Trace("Settings catalogue loaded");
    foreach(var s in catalog.settings)s.Value=s.defaultValue;
-   AddNav("Graphics","\uE713");AddNav("Display","\uE7F4");AddNav("Installation","\uE896");AddNav("Updates","\uE895");AddNav("Patch notes","\uE8A5");AddNav("Suggestions","\uE82F");AddNav("Report issue","\uE90A");AddNav("About","\uE946");
+   AddNav("Graphics","\uE713");AddNav("Display","\uE7F4","Display Settings");AddNav("Installation","\uE896");AddNav("Updates","\uE895");AddNav("Patch notes","\uE8A5");AddNav("Suggestions","\uE82F");AddNav("Report issue","\uE90A");AddNav("About","\uE946");
    SidebarVersion.Text=SetupService.Version;AboutVersion.Text=SetupService.Version+" · Stable release";CurrentVersionText.Text="Running Horizon: "+SetupService.Version;
-   SectionFilter.Items.Add("Common settings");SectionFilter.Items.Add("All settings");SectionFilter.Items.Add("Keybinds");foreach(var section in catalog.settings.Select(x=>x.section).Distinct().OrderBy(x=>x))SectionFilter.Items.Add(section);SectionFilter.SelectedIndex=0;
-   InitializePresets();InitializeDisplay();PatchNotesText.Text=App.ResourceText("patch-notes.txt");
-   Search.ToolTip="Search "+catalog.settings.Count+" graphics settings";
+   SectionFilter.Items.Add("All settings");SectionFilter.Items.Add("Common settings");SectionFilter.Items.Add("Keybinds");foreach(var section in optionRows.Select(x=>x.Category).Distinct().OrderBy(x=>x))SectionFilter.Items.Add(section);SectionFilter.SelectedIndex=0;
+   InitializePresets();InitializeDisplay();PatchNotesCards.ItemsSource=ReleaseNote.Parse(App.ResourceText("patch-notes.txt"));
+   Search.ToolTip="Search "+catalog.settings.Count(x=>x.VisibleInOptions)+" graphics settings";
    saveTimer.Tick+=(s,e)=>{saveTimer.Stop();SavePending();};refreshTimer.Tick+=async(s,e)=>{if(!busy){RefreshSettings(false);await RefreshInstalled(false);UpdateState();}};
    activityTimer.Tick+=(s,e)=>OperationTiming.Text=activity.Timing(DateTime.UtcNow);
    string chosen=App.ClientArgument;
@@ -61,8 +62,8 @@ namespace Horizon {
    Closed+=(s,e)=>{saveTimer.Stop();refreshTimer.Stop();activityTimer.Stop();lifetime.Cancel();if(trayIcon!=null){trayIcon.Visible=false;trayIcon.Dispose();}if(trayImage!=null)trayImage.Dispose();};
    Loaded+=async(s,e)=>{if(App.RenderingPreview)return;if(App.UpdateTicket.Length>0){await FinishDownloadedUpdate();return;}if(AutoUpdates.IsChecked==true){try{await Task.Delay(1500,lifetime.Token);await CheckForUpdates(false);}catch(OperationCanceledException){}}};
   }
-  void AddNav(string title,string icon){
-   var line=new StackPanel{Orientation=Orientation.Horizontal};line.Children.Add(new TextBlock{Text=icon,FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=15,Width=30,VerticalAlignment=VerticalAlignment.Center});line.Children.Add(new TextBlock{Text=title,FontSize=13});
+  void AddNav(string title,string icon,string label=null){
+   var line=new StackPanel{Orientation=Orientation.Horizontal};line.Children.Add(new TextBlock{Text=icon,FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=15,Width=30,VerticalAlignment=VerticalAlignment.Center});line.Children.Add(new TextBlock{Text=label??title,FontSize=13});
    var button=new Button{Content=line,HorizontalContentAlignment=HorizontalAlignment.Left,Padding=new Thickness(12,11,12,11),Margin=new Thickness(0,0,0,7),BorderBrush=Brushes.Transparent,Background=Brushes.Transparent};button.Click+=(s,e)=>ShowPage(title);Navigation.Children.Add(button);nav.Add(title,button);
   }
   void StartSetupActivity(string message){activity.Start(message,DateTime.UtcNow);SetupActivityPanel.Visibility=Visibility.Visible;DismissSetupButton.IsEnabled=false;SetupProgress.Visibility=Visibility.Visible;ReportSetupActivity(message,-1);activityTimer.Start();}
@@ -93,7 +94,7 @@ namespace Horizon {
    UpdatesPage.Visibility=page=="Updates"?Visibility.Visible:Visibility.Collapsed;ReportPage.Visibility=page=="Report issue"?Visibility.Visible:Visibility.Collapsed;
    PatchNotesPage.Visibility=page=="Patch notes"?Visibility.Visible:Visibility.Collapsed;SuggestionsPage.Visibility=page=="Suggestions"?Visibility.Visible:Visibility.Collapsed;
    foreach(var b in nav)b.Value.Background=b.Key==page?new SolidColorBrush(Color.FromRgb(37,58,65)):Brushes.Transparent;
-   PageTitle.Text=page;
+   PageTitle.Text=page=="Display"?"Display Settings":page;
    PageSubtitle.Text=page=="Display"?"Per-installation window settings. Restart AO after saving.":page=="Graphics"?"Settings are also available in game with Ctrl+Shift+F12.":page=="Installation"?"Manage the selected AO installation.":page=="Updates"?"Keep Horizon and its graphics up to date.":page=="Patch notes"?"What's new in Horizon.":page=="Suggestions"?"Help shape the next version.":page=="Report issue"?"Prepare a diagnostic report.":"Application details.";
   }
   public void PreviewPage(string page){if(nav.ContainsKey(page))ShowPage(page);}
@@ -152,7 +153,7 @@ namespace Horizon {
   }
   public void Change(Setting setting,double value){
    if(store==null||busy)return;
-   try{value=setting.Normalize(value);setting.Value=value;pending[setting.key]=value;Status("Saving your changes…","Only this AO installation will change.");saveTimer.Stop();saveTimer.Start();}
+   try{value=setting.Normalize(value);setting.Value=value;pending[setting.key]=value;if(setting.key=="RVK_TerraBlend"){var legacy=catalog.settings.FirstOrDefault(s=>s.key=="RVK_GroundOn");if(legacy!=null){legacy.Value=0;pending[legacy.key]=0;}}Status("Saving your changes…","Only this AO installation will change.");saveTimer.Stop();saveTimer.Start();}
    catch(Exception ex){Status("Check this setting.",ex.Message);}
   }
   bool SavePending(){
@@ -162,16 +163,21 @@ namespace Horizon {
   }
   internal bool SaveChangesForClose(){return appUpdateExit||SavePending();}
   public void Status(string title,string detail){SaveStatus.Text=title;SaveDetail.Text=detail;}
-  void Filter(){if(!ready||catalog==null)return;string text=Search.Text.Trim(),section=SectionFilter.SelectedItem as string??"Common settings";
+  void Filter(){if(!ready||catalog==null)return;string text=Search.Text.Trim(),section=SectionFilter.SelectedItem as string??"All settings";
    bool keybinds=section=="Keybinds";KeybindsView.Visibility=keybinds?Visibility.Visible:Visibility.Collapsed;SettingsList.Visibility=keybinds?Visibility.Collapsed:Visibility.Visible;PresetControls.Visibility=keybinds?Visibility.Collapsed:Visibility.Visible;
    if(keybinds){var rows=KeybindHelp.All.Where(x=>text.Length==0||x.SearchText.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0).ToList();var view=new System.Windows.Data.ListCollectionView(rows);view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription("Group"));KeybindsList.ItemsSource=view;return;}
-   var result=catalog.settings.Where(x=>(section=="New options"?x.NeedsReview:section=="Common settings"?x.Quick||x.NeedsReview:section=="All settings"||x.section==section)&&
-    (text.Length==0||(x.Title+" "+x.label+" "+x.section+" "+x.key).IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0)).ToList();
+   var options=optionRows;
+   var result=options.Where(x=>(section=="New options"?x.NeedsReview:section=="Common settings"?x.Quick||x.NeedsReview:section=="All settings"||x.Category==section)&&
+    (text.Length==0||(x.Title+" "+x.label+" "+x.Category+" "+x.key).IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0)).ToList();
    // Searching always reaches every setting, independent of the recommended list.
-   if(text.Length>0&&section=="Common settings")result=catalog.settings.Where(x=>(x.Title+" "+x.label+" "+x.section+" "+x.key).IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0).ToList();
-   SettingsList.ItemsSource=result;
+   if(text.Length>0&&section=="Common settings")result=options.Where(x=>(x.Title+" "+x.label+" "+x.Category+" "+x.key).IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0).ToList();
+   catalog.UpdateOptionGuides(result);
+   var settingsView=new System.Windows.Data.ListCollectionView(result);
+   settingsView.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription("Category"));
+   SettingsList.ItemsSource=settingsView;
   }
-  void Filter_Changed(object sender,TextChangedEventArgs e){Filter();}void Section_Changed(object sender,SelectionChangedEventArgs e){Filter();}
+  void ResetSettingsScroll(){if(!ready)return;SettingsList.ApplyTemplate();(SettingsList.Template.FindName("SettingsScroll",SettingsList) as ScrollViewer)?.ScrollToTop();}
+  void Filter_Changed(object sender,TextChangedEventArgs e){Filter();ResetSettingsScroll();}void Section_Changed(object sender,SelectionChangedEventArgs e){Filter();ResetSettingsScroll();}
   void Keybinds_Click(object sender,RoutedEventArgs e){Search.Text="";SectionFilter.SelectedItem="Keybinds";}
   internal void PreviewKeybinds(){ShowPage("Graphics");Keybinds_Click(null,null);}
   void Graphics_Click(object s,RoutedEventArgs e){ShowPage("Graphics");}void Installation_Click(object s,RoutedEventArgs e){ShowPage("Installation");}

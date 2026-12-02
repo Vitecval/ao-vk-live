@@ -1870,6 +1870,7 @@ void Device::BeginRenderingOn(Texture* target)
 {
     VkCommandBuffer cmd = m_frames[m_frameIndex].main;
     EnsureDepth(target->m_width, target->m_height);
+    const bool freshMain = target == m_ldrMain && target->m_layout == VK_IMAGE_LAYOUT_UNDEFINED;
     Transition(cmd, target, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     if (m_depthLayout != VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL) {
         ImageBarrier(cmd, m_depth, VK_IMAGE_ASPECT_DEPTH_BIT, m_depthLayout, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
@@ -1882,7 +1883,11 @@ void Device::BeginRenderingOn(Texture* target)
     VkRenderingAttachmentInfo color{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
     color.imageView = target->m_view;
     color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    color.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+    // Original graphics draw directly into this SDR framebuffer. Its first
+    // partial login/loading frame must not expose discarded GPU memory (white
+    // on affected drivers). Later frames still LOAD their authored contents.
+    color.loadOp = freshMain ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+    color.clearValue.color = {{0.0f, 0.0f, 0.0f, 1.0f}};
     color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     VkRenderingAttachmentInfo depth{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
     depth.imageView = m_depthView;

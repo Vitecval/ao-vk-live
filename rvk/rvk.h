@@ -155,6 +155,7 @@ public:
 
 private:
     friend class Device;
+    friend struct TargetResizeFailureCheck; // isolated GPU-content discard/readback regression
     std::atomic<MaterialState> m_materialState{MaterialState::Original};
     std::atomic<uint64_t> m_materialDrawFrame{0};
     uint64_t m_materialResidentFrame=0;

@@ -1,3 +1,15 @@
+# Rubi-Ka Horizon 0.8.2
+
+Settings now open with all available options grouped by category. Sub-options sit beneath their parent settings, with indents and cyan connector lines. Display is now called Display Settings. Patch notes have a separate rectangular card for each version.
+
+Terrain rendering, water and smoke quality, sky styles, ambient life and upscalers use named dropdown choices. Existing custom numeric values are retained until you choose another option.
+
+SharedGround+ terrain controls are grouped beneath Terrain rendering with clear SharedGround+ names. Pebbles, rocks and scree, surface detail, cliff controls and snow options remain visible. Unused Enhanced Ground and ICC Tiles options are hidden without deleting stored settings. SharedGround+ pebble density now follows your setting: 0 turns it off, 1 keeps the standard sparse look, and 2 doubles it.
+
+Fixed a white-frame initialization bug on loading/login screens with enhancements off. Fresh SDR framebuffers now start black before partial interface drawing; existing frame contents are retained after that first use.
+
+The sound overhaul remains deferred. Existing graphics settings, downloaded textures and prepared caches are preserved. Fresh installations still start in Ultra with distant grass enabled.
+
 # Rubi-Ka Horizon 0.8.1
 
 New installations without an existing graphics installation or saved settings now start with the Ultra preset. Updates keep your existing choices.

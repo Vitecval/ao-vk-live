@@ -38,6 +38,7 @@ void operator delete[](void* p,std::size_t) noexcept {::operator delete(p);}
 namespace rvk {
 struct TargetResizeFailureCheck {
     static void Quiesce(Device& d){d.WaitIdle();d.m_completed=d.m_submitted;d.CollectGarbage();}
+    static void DiscardMainContents(Device& d){d.m_ldrMain->m_layout=VK_IMAGE_LAYOUT_UNDEFINED;}
     static auto Targets(const Device& d){return std::make_tuple(d.m_width,d.m_height,d.m_renderScale,
         d.m_ldrMain,d.m_scene,d.m_glow,d.m_localFraction,d.m_motionVectors,d.m_albedo,d.m_main,d.m_target,
         d.m_depth,d.m_depthView,d.m_depthAllocation,d.m_depthLayout,d.m_depthWidth,d.m_depthHeight,
@@ -96,15 +97,39 @@ std::vector<uint32_t> Read(rvk::Device& device){
     std::vector<uint32_t> pixels(size_t(device.Width())*device.Height());
     assert(device.ReadPixels(nullptr,pixels.data()));return pixels;
 }
+void LoginOverlay(rvk::Device& device,uint32_t colour,float x){
+    using namespace rvk::d3d;
+    struct Vertex{float x,y,z,rhw;uint32_t colour;};
+    const Vertex vertices[]={{x,8,0,1,colour},{x+24,8,0,1,colour},{x,24,0,1,colour},{x+24,24,0,1,colour}};
+    device.SetRenderState(RS_LIGHTING,0);device.SetRenderState(RS_ZENABLE,0);device.SetRenderState(RS_ALPHABLENDENABLE,0);device.SetRenderState(RS_CULLMODE,CULL_NONE);
+    device.SetTexture(0,nullptr);device.SetTextureStageState(0,TSS_COLOROP,TOP_SELECTARG2);device.SetTextureStageState(0,TSS_COLORARG2,TA_DIFFUSE);
+    device.DrawPrimitive(TriangleStrip,FVF_XYZRHW|FVF_DIFFUSE,vertices,4);
+}
+void LoginOriginalFrames(rvk::Device& device){
+    using namespace rvk::d3d;
+    device.SetKnob(rvk::Knob::LoginScene,1);device.SetHdr(false);
+    // Poison real GPU memory, then discard its defined contents as on a newly
+    // allocated/recreated target. A LOAD must not expose its old white pixels.
+    device.BeginFrame();device.Clear(CLEAR_TARGET|CLEAR_ZBUFFER,0xffffffff,1);device.EndFrame();rvk::TargetResizeFailureCheck::Quiesce(device);
+    rvk::TargetResizeFailureCheck::DiscardMainContents(device);
+    device.BeginFrame();device.Clear(CLEAR_ZBUFFER,0,1);LoginOverlay(device,0xff40c080,8);device.EndFrame();rvk::TargetResizeFailureCheck::Quiesce(device);
+    auto pixels=Read(device);std::printf("Discarded SDR background: %08x (expected opaque black ff000000)\n",pixels.back());assert(pixels.back()==0xff000000);assert(pixels[16*device.Width()+16]==0xff40c080);
+    device.BeginFrame();LoginOverlay(device,0xff5070c0,48);device.EndFrame();rvk::TargetResizeFailureCheck::Quiesce(device);
+    pixels=Read(device);assert(pixels.back()==0xff000000&&pixels[16*device.Width()+16]==0xff40c080&&pixels[16*device.Width()+56]==0xff5070c0);
+    assert(device.Resize(112,80));device.BeginFrame();device.Clear(CLEAR_ZBUFFER,0,1);LoginOverlay(device,0xff40c080,8);device.EndFrame();rvk::TargetResizeFailureCheck::Quiesce(device);
+    pixels=Read(device);assert(pixels.back()==0xff000000&&pixels[16*device.Width()+16]==0xff40c080);
+    std::puts("PASS enhancements-off login: discarded white GPU contents replaced by black; authored overlay, partial-frame persistence and fresh resized targets retained");
+}
 }
 
-int main(){
+int main(int argc,char** argv){
     using rvk::TargetResizeFailureCheck;
     std::setvbuf(stdout,nullptr,_IONBF,0);
     unsigned cases=0;
     {
         rvk::Device device;std::string error;
         assert(device.Init(nullptr,W,H,&error));
+        if(argc==2&&std::string(argv[1])=="--login-original"){LoginOriginalFrames(device);return 0;}
         for(unsigned i=0;i<3;++i)Paint(device);
         const auto reference=Read(device);
         assert(reference.size()==W*H);

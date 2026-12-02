@@ -13,7 +13,31 @@ namespace Horizon {
  public class Catalog {
   public int rendererRevision{get;set;} public List<Setting> settings{get;set;} public List<Preset> presets{get;set;}
   public static Catalog Load(){return new JavaScriptSerializer{MaxJsonLength=4000000}.Deserialize<Catalog>(App.ResourceText("settings.json"));}
+  public List<Setting> OptionsInHierarchy(){
+   var visible=settings.Where(s=>s.VisibleInOptions).ToList();var byKey=visible.ToDictionary(s=>s.key);
+   Func<Setting,bool> hasParent=s=>!string.IsNullOrEmpty(s.OptionParent)&&byKey.ContainsKey(s.OptionParent)&&byKey[s.OptionParent].Category==s.Category;
+   var children=visible.Where(hasParent).ToLookup(s=>s.OptionParent);var rows=new List<Setting>();var visited=new HashSet<string>();
+   Action<Setting,int> add=null;add=(setting,depth)=>{if(!visited.Add(setting.key))return;setting.OptionDepth=depth;rows.Add(setting);foreach(var child in children[setting.key])add(child,depth+1);};
+   foreach(string category in visible.Select(s=>s.Category).Distinct()){
+    foreach(var root in visible.Where(s=>s.Category==category&&!hasParent(s)))add(root,0);
+    // Keep every option reachable even if future metadata contains a parent cycle.
+    foreach(var remaining in visible.Where(s=>s.Category==category))add(remaining,0);
+   }
+   return rows;
+  }
+  public void UpdateOptionGuides(List<Setting> shown){
+   var indices=shown.Select((setting,index)=>new{setting.key,index}).ToDictionary(x=>x.key,x=>x.index);
+   var guides=shown.ToDictionary(s=>s.key,s=>new List<OptionGuide>());
+   for(int start=0;start<shown.Count;start++){
+    var parent=shown[start];var children=shown.Where(s=>s.OptionParent==parent.key&&s.Category==parent.Category&&indices[s.key]>start).ToList();
+    if(children.Count==0)continue;
+    int end=children.Max(s=>indices[s.key]);
+    for(int i=start;i<=end;i++)guides[shown[i].key].Add(new OptionGuide{Depth=parent.OptionDepth,StartsHere=i==start,EndsHere=i==end,Branch=shown[i].OptionParent==parent.key});
+   }
+   foreach(var setting in settings){List<OptionGuide> segments;setting.OptionGuides=guides.TryGetValue(setting.key,out segments)?segments:new List<OptionGuide>();}
+  }
  }
+ public sealed class OptionGuide {public int Depth;public bool StartsHere,EndsHere,Branch;}
  public class Preset {public string name{get;set;}public string customId{get;set;}public Dictionary<string,double> values{get;set;}public override string ToString(){return name+(string.IsNullOrEmpty(customId)?"":" (Custom)");}}
  public class Choice {public double Value{get;set;} public string Label{get;set;}public override string ToString(){return Label;}}
  public class Setting:INotifyPropertyChanged {
@@ -25,10 +49,19 @@ namespace Horizon {
   public bool NeedsReview{get{return needsReview;}set{if(needsReview==value)return;needsReview=value;Notify("NeedsReview");}}
   public double Value{get{return current;}set{if(Math.Abs(current-value)<.00000001)return;current=value;Notify("Value");Notify("DisplayValue");}}
   public string DisplayValue{get{return type==4?((int)Value).ToString("X6"):Value.ToString("0.###",CultureInfo.InvariantCulture);}}
-  public string Title{get{string v;return Titles.TryGetValue(key,out v)?v:label;}}
+  public string Title{get{string v;return OptionPresentation.Title(key)??(Titles.TryGetValue(key,out v)?v:label);}}
   public string Description{get{return Titles.ContainsKey(key)&&!string.Equals(label,Title,StringComparison.OrdinalIgnoreCase)?label:"";}}
   public bool Quick{get{return Titles.ContainsKey(key);}}
+  [ScriptIgnore] public bool VisibleInOptions{get{return OptionPresentation.Visible(key);}}
+  [ScriptIgnore] public string Category{get{return OptionPresentation.Category(this);}}
+  [ScriptIgnore] public string OptionParent{get{return OptionPresentation.Parent(this);}}
+  [ScriptIgnore] public string DisplayHelp{get{return OptionPresentation.Help(this);}}
+  [ScriptIgnore] public bool UsesDropdown{get{return type==3||OptionPresentation.Named(key);}}
+  [ScriptIgnore] public int OptionDepth{get;internal set;}
+  List<OptionGuide> optionGuides=new List<OptionGuide>();
+  [ScriptIgnore] public List<OptionGuide> OptionGuides{get{return optionGuides;}internal set{optionGuides=value;Notify("OptionGuides");}}
   public List<Choice> Options(){
+   var named=OptionPresentation.Choices(key);if(named!=null)return named;
    var parts=(choices??"").Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
    var words=label.Contains(":")?label.Substring(label.IndexOf(':')+1).Split('/'):new string[0];
    var result=new List<Choice>();

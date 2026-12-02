@@ -681,7 +681,7 @@ float V(const char* name)
     if (std::strcmp(name, "RVK_TerraBlend") == 0) return cyber && Stored("RVK_GroundOn")==0 ? s->value : 0.0f;
     // Shared Ground+ uses these geometry controls for Penumbra's native
     // patches; other regions retain their submitted surface boundaries.
-    if (plus && std::strcmp(name,"RVK_Pebbles")==0) return 0.15f;
+    if (plus && std::strcmp(name,"RVK_Pebbles")==0) return 0.15f * s->value;
     if (plus && (std::strcmp(name,"RVK_GroundAo")==0 || std::strcmp(name,"RVK_GroundSun")==0 ||
                  std::strcmp(name,"RVK_DuneLight")==0 || std::strcmp(name,"RVK_GroundBlend")==0 ||
                  std::strcmp(name,"RVK_SandRipple")==0 || std::strcmp(name,"RVK_RippleDepth")==0 ||

@@ -75,6 +75,14 @@ int main(int argc,char** argv) {
     if(!set||!get||!count||!preset||!effective)return 2;
     auto check=[](bool ok,const char* why){if(!ok){std::printf("FAILED %s\n",why);std::exit(3);}};
     auto info=[&](const char* name){for(uint32_t i=0;i<count();++i){RvkSettingInfo s{};s.size=sizeof(s);if(get(i,&s)&&std::strcmp(s.name,name)==0)return s;}check(false,name);return RvkSettingInfo{};};
+    if(argc==2 && std::strcmp(argv[1],"--shared-ground-082")==0){
+        set("RVK_Enhance",1);set("RVK_ModernTex",2);set("RVK_GroundOn",0);set("RVK_TerraBlend",2);
+        for(float amount:{0.f,.5f,1.f,2.f}){set("RVK_Pebbles",amount);check(std::fabs(effective("RVK_Pebbles")-.15f*amount)<1e-6f,"SharedGround+ pebble control reaches effective rendering settings");check(std::fabs(info("RVK_Pebbles").value-amount)<1e-6f,"pebble preference remains unscaled in storage/UI");}
+        set("RVK_TerraBlend",1);check(effective("RVK_Pebbles")==0,"Shared Ground does not inherit SharedGround+ decorations");
+        set("RVK_TerraBlend",2);set("RVK_Enhance",0);check(effective("RVK_Pebbles")==0,"Original graphics disable SharedGround+ pebbles");
+        set("RVK_Enhance",1);set("RVK_GroundOn",1);check(effective("RVK_Pebbles")==2,"legacy Enhanced Ground density remains unchanged");
+        std::puts("SharedGround+ pebble settings: off, fractional, standard, doubled; mode transitions and saved values passed");return 0;
+    }
     if(argc==4 && std::strcmp(argv[1],"--check-material-defaults")==0) {
         const float terrain=float(std::atof(argv[2])),building=float(std::atof(argv[3]));
         check(info("RVK_TerrainHD").defaultValue==1 && info("RVK_BuildingHD").defaultValue==1,"fresh material loader defaults enabled");
@@ -223,7 +231,7 @@ int main(int argc,char** argv) {
     set("RVK_TimeOfDay",14);set("RVK_TimeSpeed",20);
     check(info("RVK_InstantTime").value==0 && effective("RVK_TimeOfDay")==14,"custom clock independent of shortcut");
     set("RVK_InstantTime",0);
-    check(effective("RVK_Pebbles")==.15f,"Shared Ground+ sparse pebble density");
+    set("RVK_Pebbles",1);check(effective("RVK_Pebbles")==.15f,"Shared Ground+ sparse pebble density");
     check(info("RVK_ZoneClick").defaultValue==0 && std::strcmp(info("RVK_ZoneClick").parent,"RVK_ZoneScreen")==0,"click-to-continue is optional and off by default");
     set("RVK_ZoneClick",1);
     set("RVK_ZoneScreen",0);check(info("RVK_ZoneScreen").value==0 && effective("RVK_ZoneClick")==0,"disabled zoning also disables the continue gate");

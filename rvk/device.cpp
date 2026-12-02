@@ -6,6 +6,8 @@
 #include "fsr_support.h"
 #include "win32_path.h"
 #include "presentation_policy.h"
+#include "swapchain_policy.h"
+#include "display_color_win32.h"
 
 #include <algorithm>
 #include <chrono>
@@ -1131,9 +1133,14 @@ bool Device::CreateSwapchain(std::string* error)
     std::vector<VkSurfaceFormatKHR> formats(n);
     if (!Check(vkGetPhysicalDeviceSurfaceFormatsKHR(m_physical, m_surface, &n, formats.data()), "surface formats", error))
         return false;
-    VkSurfaceFormatKHR format = formats[0];
-    for (auto& f : formats)
-        if (f.format == VK_FORMAT_B8G8R8A8_UNORM || f.format == VK_FORMAT_R8G8B8A8_UNORM) { format = f; break; }
+    formats.resize(n);
+    const auto selectedFormat=presentation::SdrSurfaceFormat(formats);
+    if(!selectedFormat){
+        if(error)*error="The display has no compatible SDR UNORM/sRGB presentation format";
+        Log("presentation: no compatible SDR format among %u surface format/colour-space pairs",n);
+        return false;
+    }
+    const VkSurfaceFormatKHR format=*selectedFormat;
     m_swapExtent = caps.currentExtent.width != UINT32_MAX ? caps.currentExtent : VkExtent2D{
         std::clamp(m_width, caps.minImageExtent.width, caps.maxImageExtent.width),
         std::clamp(m_height, caps.minImageExtent.height, caps.maxImageExtent.height)};
@@ -1165,14 +1172,22 @@ bool Device::CreateSwapchain(std::string* error)
     // MAILBOX or IMMEDIATE like D7VK: a FIFO swapchain can block indefinitely on Wayland when the
     // compositor stops sending frame callbacks (e.g. while the window is hidden or not focused).
     uint32_t modeCount = 0;
-    vkGetPhysicalDeviceSurfacePresentModesKHR(m_physical, m_surface, &modeCount, nullptr);
+    if(!Check(vkGetPhysicalDeviceSurfacePresentModesKHR(m_physical,m_surface,&modeCount,nullptr),"surface present modes",error) || !modeCount)return false;
     std::vector<VkPresentModeKHR> modes(modeCount);
-    vkGetPhysicalDeviceSurfacePresentModesKHR(m_physical, m_surface, &modeCount, modes.data());
-    auto hasMode = [&](VkPresentModeKHR m) { return std::find(modes.begin(), modes.end(), m) != modes.end(); };
-    ci.presentMode = hasMode(VK_PRESENT_MODE_MAILBOX_KHR)     ? VK_PRESENT_MODE_MAILBOX_KHR
-                     : hasMode(VK_PRESENT_MODE_IMMEDIATE_KHR) ? VK_PRESENT_MODE_IMMEDIATE_KHR
-                                                              : VK_PRESENT_MODE_FIFO_KHR;
-    Log("swapchain %ux%u, present mode %d\n", m_swapExtent.width, m_swapExtent.height, ci.presentMode);
+    if(!Check(vkGetPhysicalDeviceSurfacePresentModesKHR(m_physical,m_surface,&modeCount,modes.data()),"surface present modes",error))return false;
+    modes.resize(modeCount);
+    // Private comparison override: process-local, no saved setting or default change.
+    char preferenceName[32]{};
+    const DWORD preferenceLength=GetEnvironmentVariableA("RANDYVK_PRESENT_MODE",preferenceName,sizeof(preferenceName));
+    auto preference=preferenceLength<sizeof(preferenceName) ? presentation::ParsePresentPreference(preferenceName):presentation::PresentPreference::Invalid;
+    if(preference==presentation::PresentPreference::Invalid)Log("presentation: invalid RANDYVK_PRESENT_MODE; using auto");
+    ci.presentMode=presentation::PresentMode(modes,preference);
+    const auto desktop=presentation::QueryDesktopColor(m_window);
+    Log("swapchain %ux%u, present mode %d; SDR format %d colour space %d, %u images; requested mode %s",
+        m_swapExtent.width,m_swapExtent.height,ci.presentMode,int(format.format),int(format.colorSpace),ci.minImageCount,
+        preferenceLength && preferenceLength<sizeof(preferenceName) ? preferenceName:"auto");
+    Log("presentation desktop: %ux%u %u Hz %u bits; advanced colour query %ld supported %u enabled %u; SDR white %.1f nits; renderer output SDR",
+        desktop.width,desktop.height,desktop.refresh,desktop.bits,desktop.queryResult,unsigned(desktop.supported),unsigned(desktop.enabled),double(desktop.sdrWhiteNits));
     ci.clipped = VK_TRUE;
     // RVK_FrameGen: the frame interpolation swapchain (framegen.cpp); a plain one if it can't be made.
     bool fg = false;
@@ -2276,6 +2291,7 @@ void Device::EndFrame()
             }
         }
     }
+    ProfileCpuAdd("swapchain acquire",presentStart);
     if (present) {
         VkImage dst = m_swapImages[imageIndex];
         ImageBarrier(f.main, dst, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
@@ -2328,7 +2344,9 @@ void Device::EndFrame()
         si.pSignalSemaphores = &m_renderDone[imageIndex];
     }
     f.serial = ++m_submitted;
+    const double submitStart=ProfileCpu();
     VkResult submitted = SubmitGpuWork(1, &si, f.fence);
+    ProfileCpuAdd("queue submit",submitStart);
     if (submitted != VK_SUCCESS) {
         Log("frame submit failed: %d; rendering stops (restart the client)", int(submitted));
         m_deviceLost = true;
@@ -2345,7 +2363,9 @@ void Device::EndFrame()
         pi.swapchainCount = 1;
         pi.pSwapchains = &m_swapchain;
         pi.pImageIndices = &imageIndex;
+        const double queuePresentStart=ProfileCpu();
         VkResult r = m_fg ? FgPresent(&pi) : vkQueuePresentKHR(m_queue, &pi);
+        ProfileCpuAdd("queue present",queuePresentStart);
         if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) {
             startup::Finish();
             // Original has neither HDR nor Living camera capture. Its ordinary

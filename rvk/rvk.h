@@ -858,7 +858,7 @@ public:
     // Tests: the sky weather's clock (seconds, as UTC; < 0 the wall clock).
     void SetSkyTime(double t) { m_skyTime = t; }
     // The playfield the game is in (its resource id; 0 none): its climate leans the sky (sky.cpp SkyZoneLean).
-    void SetSkyPlayfield(uint32_t playfield);
+    void SetSkyPlayfield(uint32_t playfield, uint64_t generation=0);
     void SetLivingContext(uint32_t playfield,bool outdoor,uint64_t generation=0);
     void SetEffectGlow(float gain) { if (m_effectGlow != gain) { m_effectGlow = gain; m_constantsDirty = true; } }
     float EffectGlow() const { return m_effectGlow; }
@@ -1125,6 +1125,7 @@ private:
     friend struct LivingRuntimeProbe;
     friend struct SkinLifetimeCheck;
     friend struct StabilityAuditCheck;
+    friend struct PlayfieldContextCheck;
     friend struct TargetResizeFailureCheck;      // isolated allocation-failure/readback regression
     friend struct SmokeRingCheck;                 // regression fixture: force a flush at the smoke pass
     struct Frame {
@@ -1757,6 +1758,7 @@ private:
     double m_skyTime = -1.0;                     // a test's sky clock (SetSkyTime; < 0: the wall clock)
     float m_skyZoneLean = 0.0f;                  // the playfield's climate: - clearer, + cloudier (SetSkyPlayfield)
     uint32_t m_skyPlayfield = 0;
+    uint64_t m_skyPlayfieldGeneration = 0;
     float m_skySheets = 1.0f;                    // the game's sheets' strength by the sky (none when clear)
     double SkyClock() const;
     float SkyCloudiness() const;

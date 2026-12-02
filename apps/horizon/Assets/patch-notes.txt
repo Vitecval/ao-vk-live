@@ -1,3 +1,13 @@
+Rubi-Ka Horizon 0.8.1
+
+New installations without an existing graphics installation or saved settings now start with the Ultra preset. Updates keep your existing choices.
+
+Enhanced gameplay audio adds 587 experimental replacements covering footsteps, weapons, nano effects and selected environmental sounds. Original game audio is retained locally and restored when graphics are uninstalled. These effects are active with the mod installed; the Reworked Sound switch continues to control the separate regional ambience layer. Music, creature and dialogue auditions are not assigned to gameplay.
+
+Fixed retained scene shadows and lighting carrying over between mission instances that reuse the same playfield resource. Added stricter presentation colour-format selection and more detailed display performance diagnostics. The reported Alien Mission FPS recovery, Windows HDR lighting change and Borderless slowdown have not been reproduced in retail gameplay and are not claimed as confirmed fixes.
+
+Controlled validation included 299 scene transitions and 11,362 GPU frames, plus real windowed and borderless presentation checks. Close the game before updating. Existing graphics settings, texture downloads and personal files are preserved.
+
 Rubi-Ka Horizon 0.8.0
 
 Updating Horizon also updates graphics when they are already installed, keeping your Lite or Full HD edition. If graphics are not installed, updating the app leaves them uninstalled.

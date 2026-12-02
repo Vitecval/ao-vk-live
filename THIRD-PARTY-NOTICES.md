@@ -34,3 +34,8 @@ Local-only copying and user authorization do not establish Funcom permission.
 
 Native Vulkan adaptation of VividTone 1.2.1 by Barbatos, licensed under MIT as
 identified by the supplied shader. See licenses/Barbatos-VividTone.txt.
+
+
+## Enhanced gameplay sound (0.8.1)
+
+The 587 runtime deliveries include original procedural sound design, CC0 source components, and Fantozzi's Footsteps by Fantozzi (OpenGameArt, CC0 1.0). Per-source credits and provenance accompany the runtime effects in `randy-vk/audio/effects/CREDITS.txt` and `manifest.json`; the source inventory is `release/sound-overhaul-081.json`. No original game audio is distributed. Original game audio is retained only within each player's own installation for restoration.

@@ -18,6 +18,10 @@ namespace Horizon {
    if(sound.type!=0||sound.defaultValue!=0||sound.min!=0||sound.max!=1||sound.Title!="Reworked Sound"||!sound.Quick)throw new Exception("Reworked Sound must be a visible default-off toggle.");
    if(soundCatalog.presets.Any(p=>!p.values.ContainsKey("RVK_ReworkSound")||p.values["RVK_ReworkSound"]!=0))throw new Exception("A shipped preset enables Reworked Sound without an explicit choice.");
    var checks=new List<string>();
+   string initialRoot=Path.Combine(root,"fresh-ultra-selection");Directory.CreateDirectory(initialRoot);var initialStore=new PresetStore(initialRoot);
+   initialStore.RememberInitial("C:\\fixture-client",soundCatalog,null);Check(initialStore.Selection("C:\\fixture-client")==null,"Existing clients without the fresh-install marker receive no forced preset",checks);
+   initialStore.RememberInitial("C:\\fixture-client",soundCatalog,"Ultra");Check(initialStore.Selection("C:\\fixture-client").BuiltIn=="Ultra","Fresh Ultra is reflected in the preset picker without rewriting settings",checks);
+   initialStore.Select("C:\\fixture-client",soundCatalog.presets.First(p=>p.name=="Classic+"),soundCatalog);initialStore.RememberInitial("C:\\fixture-client",soundCatalog,"Ultra");Check(initialStore.Selection("C:\\fixture-client").BuiltIn=="Classic+","The fresh-install marker never overrides a later user preset choice",checks);
    foreach(var key in new[]{"RVK_TerrainHD","RVK_BuildingHD"}){
     var material=soundCatalog.settings.Single(s=>s.key==key);
     Check(material.defaultValue==1&&material.Normalize(material.defaultValue)==1,"Fresh catalog enables material loading: "+key,checks);

@@ -82,17 +82,22 @@ namespace Horizon {
    var j=new JavaScriptSerializer{MaxJsonLength=32000000};var lite=j.Deserialize<Dictionary<string,object>>(App.ResourceText("lite-manifest.json"));
    string client=Path.Combine(root,"AO isolated setup fixture");Directory.CreateDirectory(client);
    foreach(var p in (Dictionary<string,object>)lite["client"]){string source=Path.Combine(stock,p.Key);if(SetupService.Hash(source)!=(string)p.Value)throw new Exception("Stock fixture differs: "+p.Key);File.Copy(source,Path.Combine(client,p.Key),true);}
+   if(lite.ContainsKey("nativeAudio"))foreach(Dictionary<string,object> sound in (System.Collections.IEnumerable)lite["nativeAudio"]){string relative=Path.Combine("cd_image","sound",((string)sound["path"]).Replace('/',Path.DirectorySeparatorChar));string source=SetupService.GuardUnder(stock,Path.Combine(stock,relative));if(SetupService.Hash(source)!=(string)sound["originalSha256"])throw new Exception("Stock audio fixture differs: "+relative);string target=SetupService.GuardUnder(client,Path.Combine(client,relative));Directory.CreateDirectory(Path.GetDirectoryName(target));File.Copy(source,target,true);}
    File.WriteAllText(Path.Combine(client,"AnarchyOnline.exe"),"dummy never executed");File.WriteAllText(Path.Combine(client,"Anarchy.exe"),"dummy never executed");File.WriteAllText(Path.Combine(client,"randy-vk.ini"),"Personal=73");File.WriteAllText(Path.Combine(client,"personal.txt"),"preserve");
    Action<string,int> report=(m,p)=>File.AppendAllText(Path.Combine(root,"setup-test.log"),m+Environment.NewLine);
    string litePackage=Path.Combine(SetupService.PackageRoot,"Rubi-Ka Horizon r59 lite"),cachedScript=Path.Combine(litePackage,"install-live.ps1");
    foreach(string action in new[]{"Install","Update","Repair","Uninstall"}){
     if(action=="Update")File.WriteAllText(cachedScript,"old cached installer fixture; never execute");
     await SetupService.Run(action,client,"lite",report,true);
+    if(lite.ContainsKey("nativeAudio"))foreach(Dictionary<string,object> sound in (System.Collections.IEnumerable)lite["nativeAudio"]){string target=Path.Combine(client,"cd_image","sound",((string)sound["path"]).Replace('/',Path.DirectorySeparatorChar));if(SetupService.Hash(target)!=(string)sound[action=="Uninstall"?"originalSha256":"sha256"])throw new Exception("Gameplay sound lifecycle failed: "+target);}
     if(action=="Update"&&!Directory.GetFiles(litePackage,"install-live.ps1.previous-*").Any(p=>File.ReadAllText(p)=="old cached installer fixture; never execute"))throw new Exception("Update did not refresh and preserve the older cached installer.");
    }
    if(File.Exists(Path.Combine(client,"ao-vk.dll"))||File.ReadAllText(Path.Combine(client,"randy-vk.ini"))!="Personal=73"||File.ReadAllText(Path.Combine(client,"personal.txt"))!="preserve")throw new Exception("Uninstall or personal file preservation failed.");
    await SetupService.Run("Reset settings",client,"lite",report,true);
    if(File.Exists(Path.Combine(client,"randy-vk.ini")))throw new Exception("Settings reset failed.");
+   await SetupService.Run("Install",client,"lite",report,true);
+   var seeded=new SettingsStore(client,Catalog.Load().settings);var ultra=Catalog.Load().presets.Single(p=>p.name=="Ultra");var fresh=seeded.Read();foreach(var option in ultra.values){string value;if(!fresh.TryGetValue(option.Key,out value)||double.Parse(value,System.Globalization.CultureInfo.InvariantCulture)!=option.Value)throw new Exception("Fresh Ultra preset differs: "+option.Key);}if(seeded.FirstInstallPreset!="Ultra")throw new Exception("Fresh preset marker missing.");
+   await SetupService.Run("Uninstall",client,"lite",report,true);await SetupService.Run("Reset settings",client,"lite",report,true);
    var packages=Path.Combine(SetupService.PackageRoot,"Rubi-Ka Horizon r59 lite");if(Directory.Exists(Path.Combine(packages,".ao-vk-downloads")))throw new Exception("Lite created a texture download cache.");
    await SetupService.Run("Reset settings",client,"full",report,true);
    var full=JsonFull();var first=(Dictionary<string,object>)((System.Collections.IList)full["materialParts"])[0];

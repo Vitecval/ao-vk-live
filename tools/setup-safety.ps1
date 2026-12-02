@@ -102,6 +102,9 @@ function Write-AoSetupFailure($ErrorRecord) {
 }
 
 function Test-AoSetupAssetPath([string]$Relative) {
+    if($Relative -cin @('randy-vk/audio/effects/manifest.json','randy-vk/audio/effects/CREDITS.txt')){return $true}
+    if($Relative -cmatch '^randy-vk/audio/effects/sfx/(env|foots|spells|weapons)/[A-Za-z0-9_./-]+\.wav$' -and
+       !(@($Relative.Split('/')|Where-Object {$_ -in @('','.', '..')}).Count)){return $true}
     if($Relative -cmatch '^randy-vk/audio/ambience/((grid|city|desert|forest|cold|inferno|underwater)\.wav|manifest\.json|CREDITS\.txt)$'){return $true}
     if($Relative -cmatch '^randy-vk/packs/EnhancedRocks/(rock_face_03_(diff_2k|nor_gl_2k|arm_1k)\.jpg|rock-face-03-source\.json)$'){return $true}
     if($Relative -ceq 'randy-vk/packs/ao-penumbra-078/CREDITS.txt'){return $true}
@@ -121,7 +124,9 @@ function Assert-AoTransaction($Journal, [string]$Client, [scriptblock]$ProgressC
         if ($target.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)) {
             $relative=$target.Substring($prefix.Length).Replace('\','/')
             $valid=$relative -cin @('ao-vk.dll','ddraw.dll','ao-vk-live.install.json','randy-vk.ini','AnarchyOnline.exe','Anarchy.exe') -or
-                (Test-AoSetupAssetPath $relative) -or $relative -cmatch '^\.ao-vk-laa/(client|loader)-Anarchy(Online)?\.exe\.[a-f0-9]{64}\.bak$'
+                (Test-AoSetupAssetPath $relative) -or $relative -cmatch '^\.ao-vk-laa/(client|loader)-Anarchy(Online)?\.exe\.[a-f0-9]{64}\.bak$' -or
+                ($relative -cmatch '^(cd_image/sound|randy-vk/audio/originals)/sfx/(env|foots|spells|weapons)/[A-Za-z0-9_./-]+\.wav$' -and
+                 !(@($relative.Split('/')|Where-Object {$_ -in @('','.', '..')}).Count))
         } else {
             $valid=$Journal.loader -and ([IO.Path]::GetDirectoryName($target) -ieq [string]$Journal.loader) -and
                 ([IO.Path]::GetFileName($target) -cin @('ddraw.dll','AnarchyOnline.exe'))

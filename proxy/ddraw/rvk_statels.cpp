@@ -76,13 +76,15 @@ void StatelFrame()
     if(id!=g_contextId||ground!=g_contextOutdoor||pf!=g_contextPlayfield){++g_contextGeneration;g_contextId=id;g_contextOutdoor=ground;g_contextPlayfield=pf;}
     // Heartbeat also initializes a recreated renderer whose address happens to match its predecessor.
     if(living)dev->SetLivingContext(id,pf&&ground,g_contextGeneration);
+    // Mission instances can reuse the resource ID. Carry the observed scene
+    // lifetime as well, including transitions through a null playfield.
+    dev->SetSkyPlayfield(id,g_contextGeneration);
     if (pf == g_lastPlayfield && id == g_lastId && dev == g_lastDevice)
         return;
     g_lastPlayfield = pf;
     g_lastId = id;
     g_lastDevice = dev;
     SetIccPlayfield(id);
-    dev->SetSkyPlayfield(id);                    // (its climate leans the sky: rvk sky.cpp)
     if (!pf || !ground) {
         if (pf)
             RvkLog("statels: playfield %u is indoors - no placed objects' shadows", id);

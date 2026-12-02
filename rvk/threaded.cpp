@@ -1133,9 +1133,9 @@ void ThreadedDevice::LoadStatels(const char* path, uint32_t playfield)
 void ThreadedDevice::SetLivingContext(uint32_t playfield,bool outdoor,uint64_t generation)
 { Enqueue([this,playfield,outdoor,generation](const uint8_t*) { m_device.SetLivingContext(playfield,outdoor,generation); }); }
 
-void ThreadedDevice::SetSkyPlayfield(uint32_t playfield)
+void ThreadedDevice::SetSkyPlayfield(uint32_t playfield, uint64_t generation)
 {
-    Enqueue([this, playfield](const uint8_t*) { m_device.SetSkyPlayfield(playfield); });
+    Enqueue([this, playfield, generation](const uint8_t*) { m_device.SetSkyPlayfield(playfield, generation); });
 }
 
 void ThreadedDevice::SetStatelMode(uint32_t mode)

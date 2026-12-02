@@ -89,12 +89,13 @@ constexpr ZoneSky kZoneSkies[] = {
 
 }  // namespace
 
-void Device::SetSkyPlayfield(uint32_t playfield)
+void Device::SetSkyPlayfield(uint32_t playfield, uint64_t generation)
 {
-    if (playfield == m_skyPlayfield)
+    if (playfield == m_skyPlayfield && generation == m_skyPlayfieldGeneration)
         return;
     // Visibility is not a deletion signal. Clear retained scenery explicitly at
     // the playfield boundary, including zones without a statel pack.
+    const size_t retainedCasters=m_casterCache.size(),previousLights=m_lightsPrev.size();
     while (!m_casterCache.empty()) ForgetCachedCaster(m_casterCache.begin());
     m_casterStreaks.clear();
     m_casterMotion.clear();
@@ -103,10 +104,29 @@ void Device::SetSkyPlayfield(uint32_t playfield)
     std::fill(std::begin(m_shadowStaticCandidates),std::end(m_shadowStaticCandidates),0);
     m_shadowValid = false;
     m_cascadeCount = 0;
+    m_casters.clear();
+    m_shadowItems.clear();
+    m_animatedItems.clear();
+    m_shadowOrder.clear();
+    m_shadowOrderBox.clear();
+    m_shadowOrderCached.clear();
+    // Previous-frame lamps, their cube identities and smoothed daylight belong
+    // to the departed scene, even when the new instance has the same ID.
+    m_lightsPrev.clear();
+    m_lightsCur.clear();
+    m_pointShadowCount=0;
+    std::fill(std::begin(m_pointShadowLights),std::end(m_pointShadowLights),PointShadowLight{});
+    m_churnLeft.clear();
+    m_daylight=0;
+    m_sunLuminance=0;
+    m_sunLightClock=-1;
+    ResetTemporalHistory(TemporalEpoch());
+    m_vividHistoryValid=false;
     if(m_living || m_livingAttempt) DestroyLiving();
     m_skyPlayfield = playfield;
-    for(auto* lights:{&m_lightsPrev,&m_lightsCur})
-        lights->erase(std::remove_if(lights->begin(),lights->end(),[](const auto& light){return light.lava;}),lights->end());
+    m_skyPlayfieldGeneration = generation;
+    Log("scene context: playfield %u generation %llu; cleared %zu retained casters and %zu previous-frame lights",
+        playfield,static_cast<unsigned long long>(generation),retainedCasters,previousLights);
     m_constantsDirty=m_frameLightsDirty=true; // zone-specific authored light response
     for(auto& beacons:m_shipBeacons)beacons=ShipBeaconSet{};
     m_ambientOriginCount=0;m_ambientRefresh=-1.0;m_ambientPlayfield=~0u;

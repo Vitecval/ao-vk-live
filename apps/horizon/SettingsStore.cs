@@ -19,6 +19,7 @@ namespace Horizon {
   readonly Stack<Change> history=new Stack<Change>();
   class Change {public Dictionary<string,string> Before,After;}
   public bool CanUndo{get{return history.Count>0;}}
+  internal string FirstInstallPreset{get{string value;return ReadSection("Horizon").TryGetValue("FirstInstallPreset",out value)?value:null;}}
   public SettingsStore(string directory,IEnumerable<Setting> settings){
    DirectoryPath=Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar);
    if(!Directory.Exists(DirectoryPath)||!File.Exists(Path.Combine(DirectoryPath,"AnarchyOnline.exe"))||!File.Exists(Path.Combine(DirectoryPath,"randy31.dll")))throw new InvalidOperationException("Choose the classic AO folder containing AnarchyOnline.exe and randy31.dll.");

@@ -43,7 +43,7 @@ struct StabilityAuditCheck {
    auto m=detail::Identity();m.m[1][1]=z;m.m[1][2]=y;m.m[2][1]=-y;m.m[2][2]=z;
    m.m[3][0]=-x;m.m[3][1]=-8*z-16*y;m.m[3][2]=-8*y+16*z;return m;
  }
- static bool Run(double duration,unsigned framesPerZone,bool mixed,bool limited){
+ static bool Run(double duration,unsigned framesPerZone,bool mixed,bool limited,bool sameResource=false){
    using namespace d3d;Device::SetFixedClock(1./60.);
    Device d;std::string error;if(!d.Init(nullptr,384,256,&error)){std::printf("init: %s\n",error.c_str());return false;}
    d.SetHdr(true);d.SetShadows(true);d.SetSkyTime(1000);d.SetPixelLighting(true);
@@ -67,7 +67,9 @@ struct StabilityAuditCheck {
    std::fprintf(stats,"seconds,zones,frames,private_mib,working_mib,handles,textures,texture_bytes,dead_textures,grass_pool_blades,grass_tiles,material_owners,render_targets,render_target_bytes,cpp_live_bytes,cpp_live_allocations,caster_cache,cover_meshes,caster_streaks,terrain_fits,terrain_bases,mesh_info,grass_covers,grass_chunks,plant_meshes,samplers,static_snapshots,vma_blocks,vma_allocations,vma_block_bytes,vma_live_bytes\n");
    const ULONGLONG started=GetTickCount64();unsigned zone=0;uint64_t frames=0;uint32_t expectedTextures=0;uint64_t expectedBytes=0;bool okay=true;
    while(double(GetTickCount64()-started)/1000.<duration&&!std::filesystem::exists("STOP")){
-     const float x=(zone%2)*1000.f;d.SetSkyPlayfield(650+zone%2);d.SetGrassField(true,80,12,.3f,true);
+     const float x=(zone%2)*1000.f;
+     d.SetSkyPlayfield(sameResource?650:650+zone%2,sameResource?uint64_t(zone)+1:0);
+     d.SetGrassField(true,80,12,.3f,true);
      if(mixed){
        static constexpr uint32_t sizes[][2]={{384,256},{640,360},{320,240},{800,600}};
        if(!d.Resize(sizes[zone%4][0],sizes[zone%4][1])){okay=false;break;}
@@ -124,4 +126,4 @@ int main(int argc,char**argv){
 #ifdef AOVK_TEST_HEAP_TRACE
 if(argc>1&&std::strcmp(argv[1],"--heap-self-test")==0){const bool good=AoAuditHeapSelfTest();std::printf("heap allocation tracing: %s\n",good?"PASS":"FAIL");return good?0:1;}
 #endif
-const double seconds=argc>1?std::atof(argv[1]):60;const unsigned frames=argc>2?std::max(1,std::atoi(argv[2])):120;const bool limited=argc>3&&std::strcmp(argv[3],"--mixed-limited")==0;return rvk::StabilityAuditCheck::Run(seconds,frames,limited||(argc>3&&std::strcmp(argv[3],"--mixed")==0),limited)?0:1;}
+const double seconds=argc>1?std::atof(argv[1]):60;const unsigned frames=argc>2?std::max(1,std::atoi(argv[2])):120;const bool limited=argc>3&&std::strcmp(argv[3],"--mixed-limited")==0;return rvk::StabilityAuditCheck::Run(seconds,frames,limited||(argc>3&&std::strcmp(argv[3],"--mixed")==0),limited,argc>4&&std::strcmp(argv[4],"--same-resource")==0)?0:1;}

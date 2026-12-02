@@ -1,12 +1,12 @@
-# Rubi-Ka Horizon 0.8.0
+# Rubi-Ka Horizon 0.8.1
 
-Safer app and graphics updates, faster setup file checks, a default-off system tray option, more reliable HD texture recovery, and ships that respect the Shadowlands setting.
+Ultra defaults for fresh installations, 587 experimental gameplay sound replacements, scene-lifetime cleanup between mission instances, and clearer display performance diagnostics. Existing settings and verified texture downloads are preserved.
 
 Clearer world, armor and creature artwork, smoother Shared Terrain+ hills and cliffs, enhanced snow, gentler Penumbra and Inferno lighting, and optional natural ambience. Display controls offer monitor, resolution and windowed or borderless choices. Existing preferences are preserved.
 
 Choose Full graphics for the complete reviewed texture collection. Choose AnarchyHD world artwork and Reworked character artwork to use the new paintings; Lite avoids the large texture downloads.
 
-[Download Rubi-Ka Horizon](https://github.com/Vitecval/ao-vk-live/releases/latest/download/Rubi-Ka-Horizon-Setup.exe) · [Player patch notes](https://github.com/Vitecval/ao-vk-live/releases/tag/v0.8.0)
+[Download Rubi-Ka Horizon](https://github.com/Vitecval/ao-vk-live/releases/latest/download/Rubi-Ka-Horizon-Setup.exe) · [Player patch notes](https://github.com/Vitecval/ao-vk-live/releases/tag/v0.8.1)
 
 ## AO-VK Live Preview 24 engine
 

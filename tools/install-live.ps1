@@ -180,6 +180,25 @@ function Test-OwnedHash($Target, $Hash) {
     }
     return $false
 }
+$nativeAudioPlan=@{records=@();changes=@()}
+if($manifest.nativeAudio -or $receipt.nativeAudio){
+    if((Get-AoSetupHash (Join-Path $package 'native-audio.ps1')) -cne $manifest.payload.'native-audio.ps1'){throw 'Enhanced sound setup helper integrity failed.'}
+    . (Join-Path $package 'native-audio.ps1')
+    $nativeAudioPlan=Get-AoNativeAudioPlan $client $package $manifest $receipt ([bool]$Uninstall)
+    foreach($change in $nativeAudioPlan.changes){
+        if($fileSpecs.ContainsKey($change.target)){throw 'Duplicate enhanced sound target.'}
+        $fileSpecs[$change.target]=$change;$targets.Add($change.target)
+    }
+}
+$firstInstallPreset=''
+if(!$Uninstall -and !$receipt -and !(Test-Path -LiteralPath (Join-Path $client 'randy-vk.ini')) -and $manifest.firstInstallPreset){
+    $seed=$manifest.firstInstallPreset
+    if($seed.name -cne 'Ultra' -or $seed.file -cne 'first-install-ultra.ini' -or
+       $seed.sha256 -cnotmatch '^[a-f0-9]{64}$' -or (Get-AoSetupHash (Join-Path $package $seed.file)) -cne $seed.sha256){throw 'Fresh-install preset integrity failed.'}
+    $target=Join-Path $client 'randy-vk.ini'
+    $fileSpecs[$target]=@{relative='randy-vk.ini';hash=[string]$seed.sha256;oldHash=$null;special=$true;bytes=[IO.File]::ReadAllBytes((Join-Path $package $seed.file))}
+    $targets.Add($target);$firstInstallPreset='Ultra'
+}
 $unchangedTargets = New-Object 'Collections.Generic.List[string]'
 $changingTargets = New-Object 'Collections.Generic.List[string]'
 $preservedTargets = New-Object 'Collections.Generic.List[string]'
@@ -414,7 +433,9 @@ $record = [ordered]@{
     assets = $manifest.assets
     edition = $manifest.edition
     largeAddressAware = @($memoryPlan.records)
+    nativeAudio = @($nativeAudioPlan.records)
 }
+if($firstInstallPreset){$record.firstInstallPreset=$firstInstallPreset}
 if ($preserveMeshIndex) {
     # Do not claim ownership of a pre-existing compatible index or remove it on uninstall.
     $recordAssets = [ordered]@{}

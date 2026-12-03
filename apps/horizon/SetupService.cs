@@ -129,6 +129,21 @@ namespace Horizon {
       if(rel.Equals("manifest.json",StringComparison.OrdinalIgnoreCase)){
        byte[] manifestBytes=new UTF8Encoding(false).GetBytes(App.ResourceText(edition+"-manifest.json"));using(var manifestStream=new MemoryStream(manifestBytes)){string pin=Hash(manifestStream,manifestStream.Length);RefreshCachedFile(package,target,pin,p=>File.WriteAllBytes(p,manifestBytes));}continue;
       }
+      if(edition=="lite"&&rel.Replace('\\','/').Equals("randy-vk/cache/materials/tree-recipes.tsv",StringComparison.Ordinal)){
+       // The bootstrap carries Full recipes too. Lite uses only recipes whose
+       // source maps it installs; the result must match the bundled Lite pin.
+       string portable=rel.Replace('\\','/');
+       if(Hash(file)!=coreHashes[portable])throw new IOException("The bundled tree catalogue could not be verified.");
+       var liteManifest=Json().Deserialize<Dictionary<string,object>>(App.ResourceText("lite-manifest.json"));
+       var assets=(Dictionary<string,object>)liteManifest["assets"];
+       var lines=File.ReadAllLines(file);
+       if(lines.Length<2||lines[0]!="RVK-RECIPES-1")throw new IOException("The bundled tree catalogue is invalid.");
+       var rows=lines.Skip(1).Where(line=>{var fields=line.Split('\t');return fields.Length==11&&fields.Skip(1).All(p=>p.Length==0||assets.ContainsKey(p));}).ToArray();
+       byte[] bytes=new UTF8Encoding(false).GetBytes("RVK-RECIPES-1\n"+string.Join("\n",rows)+"\n");
+       string expected=(string)assets[portable];
+       using(var data=new MemoryStream(bytes)){if(Hash(data,data.Length)!=expected)throw new IOException("The Lite tree catalogue does not match its integrity pin.");}
+       RefreshCachedFile(package,target,expected,p=>File.WriteAllBytes(p,bytes));continue;
+      }
       string resource=rel.Equals("install-live.ps1",StringComparison.OrdinalIgnoreCase)?"Horizon.InstallLive.ps1":rel.Equals("material-cache.ps1",StringComparison.OrdinalIgnoreCase)?"Horizon.MaterialCache.ps1":rel.Equals("setup-safety.ps1",StringComparison.OrdinalIgnoreCase)?"Horizon.SetupSafety.ps1":null;
       if(resource!=null){
        // Installer resources are independently verified against the bundled

@@ -14,7 +14,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: Vitecval/ao-vk-live
-      EXPECTED_COMMIT: 1a43f1410becb10a8b9a580bd5ff0c6cf257d875
+      EXPECTED_COMMIT: 03ef7bd1e7e13515c1651339d46c72e97884669a
     steps:
       - name: Check the unpublished release and source tag
         shell: bash
@@ -27,6 +27,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          gh release download v0.8.3 --pattern horizon-083-final-app.zip
+          echo 'e01e5bf4e956af7e5b3d7c3a5a040ae1f54274e1538bde8cc3409bc9484f7aaf  horizon-083-final-app.zip' | sha256sum --check
           gh release download v0.8.3 --pattern horizon-083-transfer.zip
           echo '37654617ffe341ad5685af4b98b56625f98bd844b69780e0bc945f76c4268fd3  horizon-083-transfer.zip' | sha256sum --check
           gh release download v0.8.2 --pattern ao-vk-live-0.6.0-preview.24-windows-x86-full-setup.zip --pattern ao-vk-live-0.6.0-preview.24-windows-x86-lite.zip --dir base
@@ -36,6 +38,8 @@ jobs:
           set -euo pipefail
           python3 -c "import zipfile; from pathlib import Path; z=zipfile.ZipFile('horizon-083-transfer.zip'); Path('assemble.py').write_bytes(z.read('assemble.py'))"
           python3 assemble.py
+          python3 -c "import zipfile; from pathlib import Path; z=zipfile.ZipFile('horizon-083-final-app.zip'); Path('apply-final.py').write_bytes(z.read('apply-final.py'))"
+          python3 apply-final.py
           cd assembled
           sha256sum --check SHA256SUMS.txt
       - name: Upload assets to the draft

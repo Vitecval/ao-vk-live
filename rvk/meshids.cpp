@@ -13,6 +13,9 @@
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <filesystem>
+#include <fstream>
+#include <cmath>
 
 namespace rvk {
 
@@ -36,6 +39,22 @@ static_assert(sizeof(FileEntry) == 32, "mesh-ids.bin entry");
 
 bool Device::LoadMeshIds(const char* path)
 {
+    const char* previewDirectory=std::getenv("RANDYVK_TREE_PREVIEW_DIR");
+    m_treePreviewDirectory=(previewDirectory?std::filesystem::path(previewDirectory):std::filesystem::path(path).parent_path()/"packs/ao-trees-083-preview").string();
+    m_treePreviewWood.clear();m_treePreviewCanopy.clear();m_treePreviewLibrary=false;
+    {
+        std::ifstream in(std::filesystem::path(m_treePreviewDirectory)/"tree-library.bin",std::ios::binary);
+        char magic[8];uint32_t count=0;
+        bool valid=bool(in.read(magic,8))&&std::memcmp(magic,"RVT083I1",8)==0&&bool(in.read(reinterpret_cast<char*>(&count),4))&&count>0&&count<32768;
+        for(uint32_t i=0;valid&&i<count;++i){
+            uint64_t geo=0;uint32_t entry[4]{};
+            valid=bool(in.read(reinterpret_cast<char*>(&geo),8))&&bool(in.read(reinterpret_cast<char*>(entry),16))&&geo&&entry[2]<=1&&entry[3]>0&&entry[3]<65536;
+            if(valid)(entry[2]?m_treePreviewCanopy:m_treePreviewWood).insert(geo);
+        }
+        m_treePreviewLibrary=valid;
+        if(!valid){m_treePreviewWood.clear();m_treePreviewCanopy.clear();m_treePreviewWood.insert(0xcc6369a9b33cf527ull);}
+        else Log("tree preview: %zu enhanced wood pieces, %zu canopy pieces; all detail levels",m_treePreviewWood.size(),m_treePreviewCanopy.size());
+    }
     m_meshIds.clear();
     m_meshIdNames.clear();
     FILE* f = std::fopen(path, "rb");
@@ -66,6 +85,106 @@ bool Device::LoadMeshIds(const char* path)
     }
     Log("mesh ids: %zu static mesh pieces from %s", m_meshIds.size(), path);
     return true;
+}
+
+// Exact-identity tree library. CPU templates are shared by repeated instances,
+// bounded in memory, and copied into the ordinary draw/shadow path at each LOD.
+bool Device::DrawTreePreview(uint32_t primitive,uint32_t fvf,const void* vertices,uint32_t vertexCount,
+                             const uint16_t* indices,uint32_t indexCount)
+{
+    if(m_treePreviewDrawing || !m_leaf.on || !m_leaf.own || !m_pixelLighting || m_external || m_drawSkin ||
+       !m_drawMesh || !m_treePreviewWood.count(m_drawMesh->geo) || primitive!=d3d::TriangleList ||
+       !vertices || !indices || !vertexCount || !indexCount)return false;
+    struct Vertex {float p[3],n[3];uint32_t colour;float uv[2];};
+    struct Level {std::vector<Vertex> vertices;std::vector<uint16_t> indices;std::vector<uint32_t> sourceColour;};
+    struct Asset {bool ready=false;Level levels[3];uint64_t used=0;size_t bytes=0;};
+    struct Transition {std::array<float,3> weights{};double clock=0;uint64_t frame=0;bool ready=false;};
+    struct Cache {std::string path;std::unordered_map<uint64_t,Asset> assets;std::unordered_map<uint64_t,Transition> transitions;size_t bytes=0;};
+    static thread_local Cache cache;
+    if(cache.path!=m_treePreviewDirectory){cache=Cache{};cache.path=m_treePreviewDirectory;}
+    const uint64_t geo=m_drawMesh->geo;
+    auto it=cache.assets.find(geo);
+    if(it==cache.assets.end()) {
+        // No GPU object references these CPU templates. Least recently used
+        // templates can be discarded immediately, without touching material caches.
+        constexpr size_t limit=32u*1024u*1024u;
+        while(cache.bytes>limit&&!cache.assets.empty()){
+            auto oldest=std::min_element(cache.assets.begin(),cache.assets.end(),[](const auto& a,const auto& b){return a.second.used<b.second.used;});
+            cache.bytes-=oldest->second.bytes;cache.assets.erase(oldest);
+        }
+        Asset asset;char filename[48];std::snprintf(filename,sizeof(filename),"trunks/%016llx.rvt",static_cast<unsigned long long>(geo));
+        const auto path=std::filesystem::path(m_treePreviewDirectory)/(m_treePreviewLibrary?filename:"oak-wood.rvt");
+        std::ifstream in(path,std::ios::binary);char magic[8]{};
+        bool valid=bool(in.read(magic,8))&&(std::memcmp(magic,"RVT083W1",8)==0||std::memcmp(magic,"RVT083W2",8)==0);
+        const bool colours=std::memcmp(magic,"RVT083W2",8)==0;
+        for(auto& level:asset.levels) {
+            uint32_t counts[2]{};valid=valid&&bool(in.read(reinterpret_cast<char*>(counts),8));
+            if(!valid||counts[0]==0||counts[0]>65535||counts[1]<3||counts[1]>48000||counts[1]%3){valid=false;break;}
+            level.vertices.resize(counts[0]);level.indices.resize(counts[1]);level.sourceColour.resize(counts[0]);
+            valid=bool(in.read(reinterpret_cast<char*>(level.vertices.data()),level.vertices.size()*sizeof(Vertex)))&&
+                  bool(in.read(reinterpret_cast<char*>(level.indices.data()),level.indices.size()*sizeof(uint16_t)));
+            for(size_t j=0;j<level.vertices.size();++j){
+                const auto& v=level.vertices[j];level.sourceColour[j]=colours?v.colour:0;
+                valid=valid&&level.sourceColour[j]<vertexCount;
+                for(float x:{v.p[0],v.p[1],v.p[2],v.n[0],v.n[1],v.n[2],v.uv[0],v.uv[1]})valid=valid&&std::isfinite(x)&&std::abs(x)<10000;
+            }
+            for(uint16_t i:level.indices)valid=valid&&i<level.vertices.size();
+            asset.bytes+=level.vertices.size()*(sizeof(Vertex)+4)+level.indices.size()*2;
+        }
+        asset.ready=valid;asset.used=m_frameNumber;
+        if(valid){cache.bytes+=asset.bytes;Log("tree preview: enhanced trunk %016llx (%zu CPU bytes)",static_cast<unsigned long long>(geo),asset.bytes);}
+        else {asset=Asset{};Log("tree preview: missing or invalid %s; original mesh retained",path.string().c_str());}
+        it=cache.assets.emplace(geo,std::move(asset)).first;
+    }
+    auto& asset=it->second;asset.used=m_frameNumber;if(!asset.ready)return false;
+    float centre[3],extent[3];DrawWorldBox(centre,extent);
+    float distance=0;for(int i=0;i<3;++i)distance+=(centre[i]-m_frameEye[i])*(centre[i]-m_frameEye[i]);
+    const float range=std::sqrt(distance);
+    auto smooth=[](float t){t=std::clamp(t,0.f,1.f);return t*t*(3.f-2.f*t);};
+    std::array<float,3> weights{};
+    if(!m_leaf.smooth)weights[range<35?0:range<90?1:2]=1.f;
+    else if(range<28)weights[0]=1.f;
+    else if(range<42){const float t=smooth((range-28)/14);weights={1-t,t,0};}
+    else if(range<74)weights[1]=1.f;
+    else if(range<106){const float t=smooth((range-74)/32);weights={0,1-t,t};}
+    else weights[2]=1.f;
+    const uint64_t identity=HashBytes(&m_world,sizeof(m_world),geo^0x5452454546414445ull);
+    if(m_leaf.smooth){
+        if((m_frameNumber&255)==0)for(auto p=cache.transitions.begin();p!=cache.transitions.end();){if(p->second.frame+600<m_frameNumber)p=cache.transitions.erase(p);else ++p;}
+        if(cache.transitions.size()<16384 || cache.transitions.count(identity)){
+            auto& transition=cache.transitions[identity];
+            if(transition.ready && transition.frame<=m_frameNumber && transition.frame+60>=m_frameNumber && m_frameClock>=transition.clock){
+                const float step=1.f-std::exp(-float(std::clamp(m_frameClock-transition.clock,0.,.1))/.18f);
+                if(transition.frame!=m_frameNumber)for(unsigned i=0;i<3;++i)transition.weights[i]+=(weights[i]-transition.weights[i])*step;
+                weights=transition.weights;
+            }
+            transition.weights=weights;transition.ready=true;transition.clock=m_frameClock;transition.frame=m_frameNumber;
+        }
+    }
+    float sum=0;for(float& weight:weights){if(weight<.001f)weight=0;sum+=weight;}
+    if(sum<=0)weights={1,0,0};else for(float& weight:weights)weight/=sum;
+    const auto layout=detail::DecodeFvf(fvf);
+    const auto slot=m_drawSlot;const auto buffer=m_drawStaticBuffer,indexBuffer=m_drawStaticIndexBuffer;const auto serial=m_drawStaticSerial;
+    const auto savedIdentity=m_treeDrawIdentity;const auto savedLod=m_treeDrawLod;const bool mayDiscard=m_drawMayDiscard;
+    float savedBlend[4];std::memcpy(savedBlend,m_treeBlend,sizeof(savedBlend));
+    auto restore=[&]{m_treePreviewDrawing=false;m_drawSlot=slot;m_drawStaticBuffer=buffer;m_drawStaticIndexBuffer=indexBuffer;m_drawStaticSerial=serial;
+        m_treeDrawIdentity=savedIdentity;m_treeDrawLod=savedLod;m_drawMayDiscard=mayDiscard;std::memcpy(m_treeBlend,savedBlend,sizeof(savedBlend));};
+    m_treePreviewDrawing=true;m_drawSlot=nullptr;m_drawStaticBuffer=m_drawStaticIndexBuffer=VK_NULL_HANDLE;m_drawStaticSerial=0;m_treeDrawIdentity=identity;
+    float begin=0;
+    try{for(unsigned lod=0;lod<3;++lod){
+        const float end=begin+weights[lod];if(weights[lod]<=0)continue;
+        auto& level=asset.levels[lod];
+        for(size_t j=0;j<level.vertices.size();++j){
+            uint32_t colour=0xffffffff;
+            if(layout.offset[2]>=0)std::memcpy(&colour,static_cast<const uint8_t*>(vertices)+size_t(level.sourceColour[j])*layout.stride+layout.offset[2],4);
+            level.vertices[j].colour=colour;
+        }
+        m_treeBlend[0]=begin;m_treeBlend[1]=end;m_treeBlend[2]=float(identity&1023u)/1024.f;m_treeBlend[3]=weights[lod]<.9999f?1.f:0.f;m_treeDrawLod=lod;
+        if(m_dumpFile)std::fprintf(m_dumpFile,"# tree preview: %016llx LOD %u, %zu triangles; enhanced at %.1f units; blend %.4f interval %.4f..%.4f\n",static_cast<unsigned long long>(geo),lod,level.indices.size()/3,range,weights[lod],begin,end);
+        Draw(primitive,d3d::FVF_XYZ|d3d::FVF_NORMAL|d3d::FVF_DIFFUSE|(1u<<8),level.vertices.data(),uint32_t(level.vertices.size()),level.indices.data(),uint32_t(level.indices.size()));
+        begin=end;
+    }}catch(...){restore();throw;}
+    restore();return true;
 }
 
 const char* Device::MeshIdName(const MeshIdEntry& e) const

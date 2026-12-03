@@ -13,6 +13,7 @@
 // (ffp.vert BranchSway, D.leaf), and each leaf flutters on its own.
 #include "internal.h"
 #include "foliage_alpha.h"
+#include "tree_detail.h"
 
 #include <algorithm>
 #include <cmath>
@@ -135,6 +136,7 @@ Device::Canopy Device::CanopyKind(uint32_t primitive, uint32_t fvf, uint32_t str
                                   uint32_t vertexCount, const uint16_t* indices, uint32_t indexCount)
 {
     Texture* tex = m_textures[0];
+    const bool knownTree=m_drawMesh&&m_treePreviewCanopy.count(m_drawMesh->geo);
     if (m_target != m_scene || !tex || tex->m_alphaMask.empty() || !m_rs[d3d::RS_LIGHTING] || m_drawIsLabel ||
         (fvf & d3d::FVF_POSITION_MASK) != d3d::FVF_XYZ || IsTerrain(fvf) || !m_rs[d3d::RS_ZWRITEENABLE] ||
         !(m_rs[d3d::RS_ALPHATESTENABLE] || m_rs[d3d::RS_ALPHABLENDENABLE]) || vertexCount < 3 || vertexCount > 4096 ||
@@ -145,12 +147,15 @@ Device::Canopy Device::CanopyKind(uint32_t primitive, uint32_t fvf, uint32_t str
     uint32_t sum = 0;
     for (uint8_t a : tex->m_alphaMask) sum += a;
     const float mean = float(sum) / (255.0f * float(tex->m_alphaMask.size()));
-    if (mean < 0.05f || mean > 0.65f)
+    // Reviewed oak canopies are denser than the old heuristic (the live brown
+    // oak is ~73% coverage). Explicit leaf art is positive evidence; retain all
+    // the static geometry, lighting, edge, size and non-character safeguards.
+    if (mean < 0.05f || mean > (knownTree ? 1.0f : tex->m_leafArt ? 0.99f : 0.65f))
         return Canopy::None;
     // A soft card - a lamp's glow or beam, smoke, a halo - has no hard edges between leaf and hole: crossed glow
     // stripes under a billboard's lamps took leaves and swayed as a tree (dump 225132; over the game's textures the
     // glows score 0, foliage from ~0.004).
-    if (!foliage::HasFoliageEdges(tex->m_rdbType, tex->m_rdbId, tex->m_opaque, tex->m_alphaHardEdges))
+    if (!knownTree && !foliage::HasFoliageEdges(tex->m_rdbType, tex->m_rdbId, tex->m_opaque, tex->m_alphaHardEdges))
         return Canopy::None;
     const auto& w = m_world.m;
     int axis = 0;
@@ -170,11 +175,11 @@ Device::Canopy Device::CanopyKind(uint32_t primitive, uint32_t fvf, uint32_t str
         const float len = std::sqrt(w[i][0] * w[i][0] + w[i][1] * w[i][1] + w[i][2] * w[i][2]);
         across = std::max(across, (m_drawMesh->boundsMax[i] - m_drawMesh->boundsMin[i]) * len);
     }
-    if (height < 0.2f || height > 45.0f || across > 60.0f || (height <= 3.0f && across > 6.0f))
+    if (height < 0.2f || (!knownTree && (height > 45.0f || across > 60.0f || (height <= 3.0f && across > 6.0f))))
         return Canopy::None;
     if (m_drawMesh->flatShape < 0)
         m_drawMesh->flatShape = OnePlane(primitive, stride, vertices, vertexCount, indices, indexCount) ? 1 : 0;
-    if (m_drawMesh->flatShape == 1)
+    if (m_drawMesh->flatShape == 1 && !knownTree)
         return Canopy::None;
     // A palm's (or a fern's) fronds: each card one long frond, its texture at least 2.5 times as long as wide.
     const uint32_t lo = std::min(tex->m_width, tex->m_height), hi = std::max(tex->m_width, tex->m_height);
@@ -212,6 +217,11 @@ void Device::CanopyParams(uint32_t primitive, uint32_t fvf, const FvfLayout& lay
     }
     LeafSet& set = it->second;
     set.lastFrame = m_frameNumber;
+    if(set.classifiedAlphaVersion!=tex->m_alphaVersion || set.classifiedArtVersion!=tex->m_leafArtVersion) {
+        const auto kind=CanopyKind(primitive,fvf,layout.stride,vertices,vertexCount,indices,indexCount);
+        if(kind!=set.kind && set.baked){FreeLeaves(set);set.baked=false;set.radius=0.f;}
+        set.kind=kind;set.classifiedAlphaVersion=tex->m_alphaVersion;set.classifiedArtVersion=tex->m_leafArtVersion;
+    }
     if (set.kind == Canopy::None)
         return;
     if (!m_leaf.on) {                            // (the crown shading alone, RVK_CrownShade: its crown, no leaves)
@@ -237,7 +247,7 @@ void Device::CanopyParams(uint32_t primitive, uint32_t fvf, const FvfLayout& lay
         return;
     }
     // A tree with its own leaf art (RVK_LeafOwn): baked from it (again when the art changes - hot reload).
-    Texture* art = set.kind == Canopy::Tree && m_leaf.own ? tex->m_leafArt : nullptr;
+    Texture* art = (set.kind == Canopy::Tree || set.kind == Canopy::Shrub) && m_leaf.own ? tex->m_leafArt : nullptr;
     if (!set.baked || set.texVersion != tex->m_alphaVersion || set.settingsVersion != m_leafVersion || set.art != art ||
         (art && set.artVersion != tex->m_leafArtVersion)) {
         if (m_leafBakesThisFrame >= kBakesPerFrame)
@@ -262,7 +272,8 @@ void Device::CanopyParams(uint32_t primitive, uint32_t fvf, const FvfLayout& lay
     const float keep = std::clamp((reach - dist) / (0.5f * reach), 0.0f, 1.0f);
     m_drawLeaves = &set;
     m_drawLeafKey = key;
-    m_drawLeafCount = uint32_t(float(set.count) * keep * keep);
+    set.distant=m_leaf.distant&&(set.art||m_leaf.volume)&&m_treePreviewCanopy.count(m_drawMesh->geo);
+    m_drawLeafCount = foliage::DetailCount(set.count,dist,m_leaf.distance,set.distant);
     // Falling leaves: a few slots a tree (one a shrub), each now and then a leaf drifting down (ffp.vert FallingLeaf).
     if (m_drawLeafCount && m_leaf.fall > 0.0f && !set.art) {   // (our own canopy: a whole sprig would fall - later)
         m_drawLeafFall = std::min<uint32_t>(uint32_t(std::lround((set.kind == Canopy::Shrub ? 1.0f : 5.0f) * m_leaf.fall * keep)), 60u);
@@ -362,7 +373,7 @@ void Device::BakeOwnCanopy(LeafSet& set, uint32_t primitive, const FvfLayout& la
     const V3 half{std::max(0.5f * (hi[0] - lo[0]), 0.05f), std::max(0.5f * (hi[1] - lo[1]), 0.05f),
                   std::max(0.5f * (hi[2] - lo[2]), 0.05f)};
     const float heightW = 2.0f * std::fabs(Dot(half, V3{std::fabs(up.x), std::fabs(up.y), std::fabs(up.z)})) * scale;
-    const float sizeW = std::clamp(0.12f * heightW, 1.0f, 3.4f) * std::clamp(m_leaf.size, 0.25f, 3.5f);
+    const float sizeW = std::clamp(0.10f * heightW, 0.18f, 2.1f) * std::clamp(m_leaf.size, 0.25f, 3.5f);
     const float size = sizeW / scale;            // model units
     const float perArea = 4.5f * std::clamp(m_leaf.density, 0.1f, 4.0f) / (0.45f * size * size);
     // Random numbers of their own for each triangle and each sample (from the mesh's content and where they are), not
@@ -409,7 +420,7 @@ void Device::BakeOwnCanopy(LeafSet& set, uint32_t primitive, const FvfLayout& la
             V3 n = Normalize(V3{d.x / (half.x * half.x), d.y / (half.y * half.y), d.z / (half.z * half.z)});
             // Two layers: one about the card, one deeper in the crown (volume: one layer on the cards was thin).
             for (int layer = 0; layer < 2; ++layer) {
-                const float depth = layer == 0 ? 0.4f * (rng.Unit() - 0.5f) : -(0.4f + 0.8f * rng.Unit());
+                const float depth = layer == 0 ? 0.4f * (rng.Unit() - 0.5f) : -(0.2f + 0.45f * rng.Unit());
                 V3 p = onCard + n * (depth * size);
                 V3 r{rng.Unit() - 0.5f, rng.Unit() - 0.5f, rng.Unit() - 0.5f};
                 V3 tangent = Normalize(r - n * Dot(r, n));
@@ -420,7 +431,7 @@ void Device::BakeOwnCanopy(LeafSet& set, uint32_t primitive, const FvfLayout& la
                     across = Cross(reach, up);
                 across = Normalize(across);
                 V3 hu = across * (0.5f * size), hv = reach * (-0.5f * size);   // (v: towards the twig's base)
-                V3 mid = p + reach * (0.45f * size);
+                V3 mid = p + reach * (0.12f * size);
                 const uint32_t cell = rng.Next() % 16u;
                 LeafRecord rec{};
                 rec.centre[0] = mid.x;
@@ -461,9 +472,9 @@ bool Device::BakeLeaves(LeafSet& set, uint32_t primitive, const FvfLayout& layou
     CrownOf(set);
     const V3 centre{set.centre[0], set.centre[1], set.centre[2]};
 
-    const float win = 0.0625f * std::clamp(m_leaf.size, 0.25f, 3.5f);   // a sprig's half size in the texture
-    const bool volume = set.kind == Canopy::Tree && m_leaf.volume;
-    const float perArea = (volume ? 3.0f : 2.2f) * std::clamp(m_leaf.density, 0.1f, 4.0f) / (4.0f * win * win);
+    const bool volume = (set.kind == Canopy::Tree || set.kind == Canopy::Shrub) && m_leaf.volume;
+    const float win = (volume ? 0.05f : 0.0625f) * std::clamp(m_leaf.size, 0.25f, 3.5f);
+    const float perArea = (volume ? 3.8f : 2.2f) * std::clamp(m_leaf.density, 0.1f, 4.0f) / (4.0f * win * win);
     std::vector<LeafRecord> leaves;
     Rng rng(ContentSeed(vertices, layout.stride, vertexCount, indices, indexCount) ^ 0x5EEDull);
     const uint32_t count = indices ? indexCount : vertexCount;
@@ -566,8 +577,11 @@ bool Device::BakeLeaves(LeafSet& set, uint32_t primitive, const FvfLayout& layou
     // Shuffled: any first part of the set is an even thinning (the distance level of detail draws a first part).
     for (size_t i = leaves.size(); i > 1; --i)
         std::swap(leaves[i - 1], leaves[rng.Next() % i]);
-    if (leaves.size() > kMaxLeavesPerSet)
-        leaves.resize(kMaxLeavesPerSet);
+    // Shuffle first, then cap: large crowns retain an even whole-tree sample.
+    // New atlas clusters are richer than the original sprigs; bound their cost.
+    const uint32_t maximum=(set.art || (m_drawMesh&&m_treePreviewCanopy.count(m_drawMesh->geo))) ? 6144u : kMaxLeavesPerSet;
+    if (leaves.size() > maximum)
+        leaves.resize(maximum);
     const uint32_t n = uint32_t(leaves.size());
     if (n) {
         VmaVirtualAllocationCreateInfo ai{};
@@ -798,7 +812,7 @@ void Device::DrawLeafShadows(VkCommandBuffer cmd)
             d2 += d * d;
         }
         const float keep = std::clamp((reach - std::sqrt(d2)) / (0.5f * reach), 0.0f, 1.0f);
-        const uint32_t count = uint32_t(float(set.count) * keep * keep);
+        const uint32_t count = foliage::DetailCount(set.count,std::sqrt(d2),m_leaf.distance,set.distant);
         if (!count)
             continue;
         if (!bound) {

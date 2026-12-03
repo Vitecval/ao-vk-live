@@ -1,3 +1,4 @@
+#include <fstream>
 // Boots the game's real renderer (randy31.dll, i.e. the proxy in front of randy31_orig.dll) the way
 // DisplaySystem does, draws a test frame through Randy's own exports and saves the back buffer as a BMP.
 // Must run from the client folder (copied there as randy_harness.exe) so it loads the same DLLs as the
@@ -1632,6 +1633,7 @@ int main(int argc, char** argv)
     bool cyberPackTest = false;                      // --cyber-pack-test: both styles, shared props, terrain and quality variants
     void* materialRecoverySurface=nullptr;
     unsigned materialRecoveryId=0;
+    bool enhancementRecoveryTest=false;
     bool materialPressureTest = false;               // reserve address space while optional artwork loads
     bool sharedTerrainLoaderTest = false;
     bool terrainSettingsTest=false;
@@ -1681,6 +1683,7 @@ int main(int argc, char** argv)
         else if (a == "--cyber-pack-test") { cyberPackTest = modernPackTest = true; }
         else if (a == "--material-recovery-test" && i+1<argc) {materialRecoveryId=unsigned(std::strtoul(argv[++i],nullptr,10));frames=std::max(frames,720);}
         else if (a == "--material-pressure-test") { materialPressureTest = cyberPackTest = modernPackTest = true; }
+        else if (a=="--enhancement-recovery-test" && i+1<argc) {enhancementRecoveryTest=true;materialRecoveryId=unsigned(std::strtoul(argv[++i],nullptr,10));frames=480;}
         else if (a=="--terrain-settings-test") terrainSettingsTest=true;
         else if (a=="--preview21-settings-test") preview21SettingsTest=true;
         else if (a=="--terrain-settings-restart" && i+1<argc) terrainSettingsRestart=std::atoi(argv[++i]);
@@ -1866,6 +1869,9 @@ int main(int argc, char** argv)
         auto saved=[&](const char* name) {
             for (uint32_t i=0;i<count();++i) {RvkSettingInfo info{};info.size=sizeof(info);
                 if(get(i,&info) && std::strcmp(info.name,name)==0)return info.value;}
+            // Hidden legacy keys are intentionally absent from the UI API.
+            std::ifstream ini("randy-vk.ini");std::string line,prefix=std::string(name)+"=";
+            while(std::getline(ini,line))if(line.compare(0,prefix.size(),prefix)==0)return std::strtof(line.c_str()+prefix.size(),nullptr);
             return -999.0f;
         };
         auto check=[&](const char* name,float wanted) {
@@ -1875,7 +1881,7 @@ int main(int argc, char** argv)
         if (terrainSettingsRestart>=0) {
             if(saved("RVK_TerraBlend")!=float(terrainSettingsRestart) || saved("RVK_GroundOn")!=0 || saved("RVK_Pebbles")!=2) return 3;
             check("RVK_GroundOn",0);
-            check("RVK_Pebbles",terrainSettingsRestart==2 ? 1.0f : 0.0f);
+            check("RVK_Pebbles",terrainSettingsRestart==2 ? .30f : 0.0f);
             check("RVK_GroundAo",0);check("RVK_GroundSun",0);
             check("RVK_GroundBlend",0);
             if(saved("RVK_GroundBlend")!=1)return 3;
@@ -1891,23 +1897,23 @@ int main(int argc, char** argv)
                 set("RVK_GroundOn",mode.second);set("RVK_TerraBlend",mode.first);
                 const bool on=mode.second!=0,plus=mode.first>1 && !on;
                 check("RVK_TerraBlend",on ? 0:mode.first);
-                check("RVK_GroundOn",on ? 1:0);check("RVK_Pebbles",on ? 2:plus ? 1:0);
+                check("RVK_GroundOn",on ? 1:0);check("RVK_Pebbles",on ? 2:plus ? .30f:0);
                 check("RVK_GroundRocks",on || plus ? 1:0);check("RVK_CliffTex",1);check("RVK_CliffRock",1);
                 check("RVK_GroundAo",on && !plus ? .6f:0);check("RVK_GroundSun",on && !plus ? 1:0);
                 check("RVK_DuneLight",on && !plus ? 1:0);
                 check("RVK_GroundBlend",on && !plus ? 1:0);
-                check("RVK_GroundTess",on ? 1:0);check("RVK_CliffDepth",on ? .4f:0);
-                if(plus) {check("RVK_SandRipple",0);check("RVK_RippleDepth",0);check("RVK_WaterRipple",0);}
+                check("RVK_GroundTess",on || plus ? 1:0);check("RVK_CliffDepth",on || plus ? .4f:0);
+                if(plus) {check("RVK_SandRipple",0);check("RVK_RippleDepth",0);check("RVK_WaterRipple",1);}
                 std::printf("terrain settings mode %.0f raw GroundOn %.0f: native %d; pebbles %.0f; AO %.1f; sun %.0f passed\n",
                             mode.first,mode.second,int(on),effective("RVK_Pebbles"),effective("RVK_GroundAo"),effective("RVK_GroundSun"));
             }
             set("RVK_GroundOn",0);set("RVK_Enhance",0);check("RVK_GroundOn",0);check("RVK_Pebbles",0);
-            set("RVK_Enhance",1);check("RVK_GroundOn",0);check("RVK_Pebbles",1);
+            set("RVK_Enhance",1);check("RVK_GroundOn",0);check("RVK_Pebbles",.30f);
             set("RVK_ModernTex",0);check("RVK_GroundOn",0);check("RVK_Pebbles",0);
-            set("RVK_ModernTex",2);check("RVK_GroundOn",0);check("RVK_Pebbles",1);
+            set("RVK_ModernTex",2);check("RVK_GroundOn",0);check("RVK_Pebbles",.30f);
             auto preset=Export<int(__cdecl*)(uint32_t)>("RvkPresets_Apply");
             if(!preset(3))return 3;
-            check("RVK_TerraBlend",2);check("RVK_GroundOn",0);check("RVK_Pebbles",1);check("RVK_GroundAo",0);check("RVK_GroundSun",0);
+            check("RVK_TerraBlend",2);check("RVK_GroundOn",0);check("RVK_Pebbles",.15f);check("RVK_GroundAo",0);check("RVK_GroundSun",0);
             check("RVK_GroundBlend",0);
             if(saved("RVK_GroundOn")!=0 || saved("RVK_GroundAo")!=.6f || saved("RVK_GroundSun")!=1 || saved("RVK_GroundBlend")!=1) return 3;
             set("RVK_TerraBlend",1);check("RVK_GroundOn",0);check("RVK_Pebbles",0);
@@ -1915,7 +1921,7 @@ int main(int argc, char** argv)
             set("RVK_GroundOn",0);set("RVK_TerraBlend",2);set("RVK_Pebbles",2);
             set("RVK_ModernTex",1);
             if(saved("RVK_ModernTex")!=2) return 3;
-            check("RVK_ModernTex",2);check("RVK_GroundOn",0);check("RVK_Pebbles",1);
+            check("RVK_ModernTex",2);check("RVK_GroundOn",0);check("RVK_Pebbles",.30f);
             std::puts("AnarchyHD legacy style upgrade and selector compatibility passed");
             set("RVK_ImprovedTiles",0);check("RVK_ImprovedTiles",0);
             set("RVK_DayCycle",2);set("RVK_ModernTex",0);set("RVK_AutoMat",0);
@@ -2056,6 +2062,7 @@ int main(int argc, char** argv)
         Export<int(__cdecl*)(uint32_t)>("RvkPresets_Apply")(0);
         set("RVK_Enhance",1);set("RVK_ModernTex",2);set("RVK_Albedo",1);
         set("RVK_RenderThread",0);set("RVK_RenderBg",1);set("RVK_FsrMode",0);set("RVK_FrameGen",0);
+        if(enhancementRecoveryTest){set("RVK_AutoMat",1);set("RVK_MatStrength",1);set("RVK_DayCycle",0);set("RVK_Hdr",0);set("RVK_PixelLight",0);}
         materialRecoverySurface=TestTextureStream(materialRecoveryId,1010004,128,128);
         if(!materialRecoverySurface)return 3;
     }
@@ -2346,7 +2353,9 @@ int main(int argc, char** argv)
             }
         }
 
-        if(materialRecoveryId && (frame<80 || frame>=380)) {
+        if(enhancementRecoveryTest && (frame==100 || frame==120 || frame==350 || frame==370))
+            Export<int(__cdecl*)(const char*,float)>("RvkSettings_Set")("RVK_Enhance",(frame==120 || frame==370)?1.f:0.f);
+        if(materialRecoveryId && (enhancementRecoveryTest || frame<80 || frame>=380)) {
             auto* dd=*static_cast<IDirect3DDevice7**>(render);
             auto** surf=Export<GetSurfacePointerFn>("?GetSurfacePointer@surface_t@@QAEPAPAUIDirectDrawSurface7@@XZ")(materialRecoverySurface,nullptr);
             D3DMATRIX identity{};identity._11=identity._22=identity._33=identity._44=1;
@@ -2363,11 +2372,11 @@ int main(int argc, char** argv)
             dd->SetTexture(0,nullptr);
         }
         close(viewport, nullptr);
-        if (frame == frames - 1 || (materialRecoveryId && frame==75)) {
+        if (frame == frames - 1 || (materialRecoveryId && frame==75) || (enhancementRecoveryTest && frame==110)) {
             void* bb = backBuffer(randy, nullptr);
             IDirectDrawSurface7** surface = bb ? surfacePtr(bb, nullptr) : nullptr;
             if (surface && *surface)
-                SaveSurface(*surface, (frame==75 ? shot+".warm.bmp":shot).c_str());
+                SaveSurface(*surface, (frame==75 ? shot+".warm.bmp":frame==110 ? shot+".off.bmp":shot).c_str());
             else
                 std::printf("no back buffer surface\n");
         }

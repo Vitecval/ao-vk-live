@@ -29,8 +29,8 @@ namespace Horizon {
    Check(tips.type==0&&tips.defaultValue==0&&tips.section=="General"&&tips.Title=="Instant tooltips"&&tips.Quick&&tips.help=="Show item and interface tooltips without the usual hover delay.","Instant tooltips is a visible default-off General checkbox with exact native-interface help");
    Check(catalog.presets.All(p=>!p.values.ContainsKey(tips.key)),"Graphics presets preserve the tooltip preference");
    var dayCycle=catalog.settings.Single(s=>s.key=="RVK_DayCycle");
-   Check(dayCycle.Options().Count==5&&dayCycle.Options().Single(o=>o.Value==3).Label=="PermaDay"&&dayCycle.Options().Single(o=>o.Value==4).Label=="PermaNight","Day/Night Cycle includes permanent day and night");
-   Check(dayCycle.Normalize(3)==3&&dayCycle.Normalize(4)==4,"Permanent cycle selections serialize without clamping");
+   Check(dayCycle.Title=="Sunlight"&&dayCycle.Options().Count==2&&dayCycle.Options().Single(o=>o.Value==0).Label=="Original"&&dayCycle.Options().Single(o=>o.Value==2).Label=="Enhanced Daylight (happier)","Sunlight presents the two named player choices");
+   Check(dayCycle.Normalize(0)==0&&dayCycle.Normalize(2)==2,"Sunlight selections serialize without clamping");
    Check(KeybindHelp.All.Length>=45&&KeybindHelp.All.All(k=>k.Keys.Length>0&&k.Title.Length>0&&k.Description.Length>0),"Keybinds provide searchable explanations for graphics, options, diagnostics, camera and console controls");
    Check(catalog.settings.Single(s=>s.key=="RVK_VividTone").defaultValue==0&&catalog.presets.All(p=>!p.values.ContainsKey("RVK_VividTone")),"Vivid Tone is off by default and presets preserve the user's choice");
    Check(catalog.settings.Single(s=>s.key=="RVK_VividAmt").defaultValue==.5,"Vivid Tone overall strength defaults to 0.5");
@@ -66,7 +66,8 @@ namespace Horizon {
    Check(!SetupService.UsesSelectedFolder(client,Path.Combine(client+" other","AnarchyOnline.exe")),"Setup does not confuse a sibling AO installation with the selected folder");
    Check(SetupService.UsesSelectedFolder(client.ToUpperInvariant(),Path.Combine(client,"Anarchy.exe")),"The selected-client guard respects Windows path casing");
    var lite=new JavaScriptSerializer{MaxJsonLength=32000000}.Deserialize<Dictionary<string,object>>(App.ResourceText("lite-manifest.json"));
-   Check(!lite.ContainsKey("materialDownload")&&!lite.ContainsKey("preparedMaterials")&&!lite.ContainsKey("materialParts"),"Lite has no texture download or prepared-cache metadata");
+   Check(!lite.ContainsKey("materialDownload")&&!lite.ContainsKey("materialParts"),"Lite has no separate texture downloads");
+   Check(Convert.ToInt32(((Dictionary<string,object>)lite["preparedMaterials"])["files"])==10&&Convert.ToInt32(((Dictionary<string,object>)lite["preparedMaterials"])["recipes"])==41,"Lite embeds the ten shared tree cache payloads for all 41 tree recipes");
    var full=new JavaScriptSerializer{MaxJsonLength=32000000}.Deserialize<Dictionary<string,object>>(App.ResourceText("full-manifest.json"));
    var parts=((System.Collections.IList)full["materialParts"]).Cast<Dictionary<string,object>>().ToList();
    Check(parts.Count==21&&parts.Count(p=>!p.ContainsKey("sourceVersion"))==19,"Full retains all 19 verified companions and adds two texture downloads");
@@ -74,7 +75,7 @@ namespace Horizon {
    Check(parts.Single(p=>(string)p["name"]=="ao-vk-live-0.7.8-materials-environment-001.zip")["files"] is System.Collections.IList&&
     ((System.Collections.IList)parts.Single(p=>(string)p["name"]=="ao-vk-live-0.7.8-materials-environment-001.zip")["files"]).Count==3516&&
     ((System.Collections.IList)parts.Single(p=>(string)p["name"]=="ao-vk-live-0.7.8-materials-characters-001.zip")["files"]).Count==1940,"Full includes every reviewed world and character texture map");
-   Check(Convert.ToInt32(((Dictionary<string,object>)full["preparedMaterials"])["files"])==14345,"Full retains 14,345 prepared cache files");
+   Check(Convert.ToInt32(((Dictionary<string,object>)full["preparedMaterials"])["files"])==14395,"Full retains 14,345 prepared cache files and adds 50 shared tree payloads");
    string appDir=Path.Combine(root,"Installed Horizon"),shortcut=Path.Combine(root,"Horizon test.lnk");
    string installed=SetupService.InstallAppAt(appDir,shortcut,false);Check(SetupService.Hash(installed)==SetupService.Hash(SetupService.ExePath),"App installation preserves every bundled EXE byte");
    SetupService.InstallAppAt(appDir,shortcut,false);Check(File.Exists(shortcut)&&File.Exists(Path.Combine(appDir,"horizon-install.json")),"Repeated app installation keeps a valid shortcut and ownership record");

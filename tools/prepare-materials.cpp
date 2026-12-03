@@ -44,6 +44,16 @@ int main(int argc,char** argv) try {
     if(!catalog.empty()){recipes.open(catalog,std::ios::binary);if(!recipes)throw std::runtime_error("Cannot create recipe catalogue");recipes<<"RVK-RECIPES-1\n";}
     const auto began=std::chrono::steady_clock::now();
     const std::regex pattern("([0-9]+)_([0-9]+)_(d|n|h|orm|ao|r|m|e|leaves|leaves_n)\\.png",std::regex::icase);
+    // Match the production preview's independent foliage channel while keeping
+    // every existing world material recipe intact. Older cache files remain.
+    std::map<std::pair<uint32_t,uint32_t>,std::map<std::string,std::string>> foliage;
+    const fs::path foliageFolder=client/"randy-vk/packs/ao-trees-083-preview";
+    if(fs::is_directory(foliageFolder))for(const auto& entry:fs::directory_iterator(foliageFolder)) {
+        if(!entry.is_regular_file())continue;
+        std::smatch m;std::string name=entry.path().filename().string();
+        if(std::regex_match(name,m,pattern))
+            foliage[{uint32_t(std::stoul(m[1])),uint32_t(std::stoul(m[2]))}][m[3]]=entry.path().string();
+    }
     for(const auto& folder:folders) {
         std::map<std::pair<uint32_t,uint32_t>,std::map<std::string,std::string>> sets;
         for(const auto& entry:fs::directory_iterator(folder)) {
@@ -62,8 +72,15 @@ int main(int argc,char** argv) try {
             f.normal=files["n"];f.height=files["h"];f.packed=files["orm"];
             f.parts[0]=files["ao"];f.parts[1]=files["r"];f.parts[2]=files["m"];
             f.albedo=files["d"];f.emissive=files["e"];f.leaves=files["leaves"];f.leavesNormal=files["leaves_n"];
+            if(auto found=foliage.find(id);found!=foliage.end()) {
+                auto& extra=found->second;
+                if(!extra["leaves"].empty()){f.leaves=extra["leaves"];f.leavesNormal=extra["leaves_n"];}
+                if(!extra["d"].empty())f.albedo=extra["d"];
+            }
             f.maxSize=modern?512:2048;
+            if(foliage.count(id)&&!foliage[id]["leaves"].empty())f.maxSize=std::max(f.maxSize,1024u);
             f.preserveAlbedoAlpha=(high&&id.first!=1010006)||name=="ao-cyber-characters"||name=="ao-reworked-characters";
+            if(foliage.count(id)&&!foliage[id]["d"].empty())f.preserveAlbedoAlpha=true;
             // Match FilesFor's eligibility rules. In particular, an unreviewed
             // ground repaint is never loaded by the game and needs no cache.
             const bool completedGround=name=="ao-cyber-world"&&rvk::materials::Preview23CompletedGround(id.first,id.second)&&

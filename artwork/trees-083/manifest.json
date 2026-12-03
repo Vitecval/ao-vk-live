@@ -1,0 +1,201 @@
+{
+  "version": "0.8.3",
+  "state": "local asset prototype",
+  "species": "Rubi-Ka brown oak",
+  "source_identity": "1010001:21025",
+  "source_name": "large-brown-tree1.abiff",
+  "source_geometry_hashes": [
+    "cc6369a9b33cf527",
+    "c2b9bf36a82c9ea9"
+  ],
+  "original_triangles": 803,
+  "original_bounds": [
+    [
+      -8.369598388671875,
+      -0.23956677317619324,
+      -8.122539520263672
+    ],
+    [
+      8.435115814208984,
+      18.929790496826172,
+      8.604336738586426
+    ]
+  ],
+  "lods": [
+    {
+      "level": 0,
+      "parts": [
+        {
+          "file": "oak-lod0-wood.npz",
+          "texture": "C:\\AOSharp\\AO-VK\\ao-vk-main\\artwork\\trees-083\\source-art\\oak-bark.png",
+          "cutout": false,
+          "vertices": 8041,
+          "triangles": 10296,
+          "bounds": [
+            [
+              -6.834872722625732,
+              -0.3595667779445648,
+              -7.363765716552734
+            ],
+            [
+              7.822379112243652,
+              18.93022346496582,
+              7.133240699768066
+            ]
+          ]
+        },
+        {
+          "file": "oak-lod0-foliage.npz",
+          "texture": "C:\\AOSharp\\AO-VK\\ao-vk-main\\artwork\\trees-083\\source-art\\oak-leaf-clusters.png",
+          "cutout": true,
+          "vertices": 9216,
+          "triangles": 4608,
+          "bounds": [
+            [
+              -9.009254455566406,
+              4.304329872131348,
+              -8.565590858459473
+            ],
+            [
+              9.42936897277832,
+              20.012306213378906,
+              9.306306838989258
+            ]
+          ]
+        }
+      ],
+      "triangles": 14904,
+      "material_groups": 2
+    },
+    {
+      "level": 1,
+      "parts": [
+        {
+          "file": "oak-lod1-wood.npz",
+          "texture": "C:\\AOSharp\\AO-VK\\ao-vk-main\\artwork\\trees-083\\source-art\\oak-bark.png",
+          "cutout": false,
+          "vertices": 3612,
+          "triangles": 3328,
+          "bounds": [
+            [
+              -6.834930419921875,
+              -0.3595667779445648,
+              -7.363810062408447
+            ],
+            [
+              7.822630405426025,
+              18.93021011352539,
+              7.133281707763672
+            ]
+          ]
+        },
+        {
+          "file": "oak-lod1-foliage.npz",
+          "texture": "C:\\AOSharp\\AO-VK\\ao-vk-main\\artwork\\trees-083\\source-art\\oak-leaf-clusters.png",
+          "cutout": true,
+          "vertices": 3872,
+          "triangles": 1936,
+          "bounds": [
+            [
+              -9.489636421203613,
+              4.04118537902832,
+              -9.168713569641113
+            ],
+            [
+              9.715128898620605,
+              20.61084747314453,
+              9.638578414916992
+            ]
+          ]
+        }
+      ],
+      "triangles": 5264,
+      "material_groups": 2
+    },
+    {
+      "level": 2,
+      "parts": [
+        {
+          "file": "oak-lod2-wood.npz",
+          "texture": "C:\\AOSharp\\AO-VK\\ao-vk-main\\artwork\\trees-083\\source-art\\oak-bark.png",
+          "cutout": false,
+          "vertices": 1403,
+          "triangles": 1344,
+          "bounds": [
+            [
+              -6.834930419921875,
+              -0.3595667779445648,
+              -7.363810062408447
+            ],
+            [
+              7.822630405426025,
+              18.930252075195312,
+              7.133281707763672
+            ]
+          ]
+        },
+        {
+          "file": "oak-lod2-foliage.npz",
+          "texture": "C:\\AOSharp\\AO-VK\\ao-vk-main\\artwork\\trees-083\\source-art\\oak-leaf-clusters.png",
+          "cutout": true,
+          "vertices": 1012,
+          "triangles": 506,
+          "bounds": [
+            [
+              -10.599129676818848,
+              2.5593786239624023,
+              -9.72560977935791
+            ],
+            [
+              10.750113487243652,
+              20.22702980041504,
+              10.958372116088867
+            ]
+          ]
+        }
+      ],
+      "triangles": 1850,
+      "material_groups": 2
+    }
+  ],
+  "root_footprint": {
+    "source": "Original oak lower-trunk extrema",
+    "tips": [
+      [
+        -2.014007329940796,
+        -0.07324256002902985,
+        -3.1735517978668213
+      ],
+      [
+        1.1655980348587036,
+        -0.048165831714868546,
+        -1.3603217601776123
+      ],
+      [
+        2.2695465087890625,
+        -0.06347019970417023,
+        0.20988163352012634
+      ],
+      [
+        1.5913363695144653,
+        -0.08887861669063568,
+        2.6809659004211426
+      ],
+      [
+        -1.8981690406799316,
+        -0.2197662591934204,
+        3.8486196994781494
+      ],
+      [
+        -2.6324269771575928,
+        -0.2385450005531311,
+        0.04167032614350319
+      ]
+    ],
+    "broad_buttresses": true,
+    "footprint_retained_in_every_lod": true
+  },
+  "in_game_verified": false,
+  "automatic_replacement_enabled": false,
+  "note": "Actual meshes for visual review. Distance thresholds, transition and runtime mapping remain to validate."
+}

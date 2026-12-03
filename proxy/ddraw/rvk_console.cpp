@@ -376,8 +376,7 @@ std::string FormatValue(const RvkSettingInfo& s, float v)
     if ((std::strcmp(s.name,"RVK_GroundAo")==0 || std::strcmp(s.name,"RVK_GroundSun")==0 ||
          std::strcmp(s.name,"RVK_DuneLight")==0 || std::strcmp(s.name,"RVK_GroundBlend")==0 ||
          std::strcmp(s.name,"RVK_SandRipple")==0 || std::strcmp(s.name,"RVK_RippleDepth")==0 ||
-         std::strcmp(s.name,"RVK_SandGlint")==0 || std::strcmp(s.name,"RVK_SandPrints")==0 ||
-         std::strcmp(s.name,"RVK_WaterRipple")==0) &&
+         std::strcmp(s.name,"RVK_SandGlint")==0 || std::strcmp(s.name,"RVK_SandPrints")==0) &&
         rvk_settings::GetEffective("RVK_TerraBlend")>1) return "off (Shared Ground+)";
     if (std::strcmp(s.name,"RVK_ICCArtwork")==0) return v>0 ? "Enhanced Original" : "AnarchyHD";
     if (std::strcmp(s.name,"RVK_CharacterStyle")==0) return v>0 ? "Reworked" : "Standard Enhanced";
@@ -387,7 +386,7 @@ std::string FormatValue(const RvkSettingInfo& s, float v)
     }
     if(std::strcmp(s.name,"RVK_SkyStyle")==0)return v>.5f ? "Soft skies and starry nights":"Current / custom sky";
     if (std::strcmp(s.name,"RVK_DayCycle")==0) {
-        const char* names[]={"Rely on Server Sided day/night", "Longer Day / Shorter Night", "Enhanced Daylights (happier)", "PermaDay", "PermaNight"};
+        const char* names[]={"Original", "Legacy custom day length", "Enhanced Daylight (happier)", "Legacy permanent day", "Legacy permanent night"};
         return names[std::clamp(int(std::lround(v)),0,4)];
     }
     if(std::strcmp(s.name,"RVK_InstantTime")==0) {

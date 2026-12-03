@@ -58,7 +58,10 @@ inline uint64_t BoundKey(const fs::path& root,uint64_t key) {
         auto bytes=fs::file_size(file,ec);if(ec||bytes>(32u<<20))return 0;
         std::ifstream in(file);std::string line;
         if(!std::getline(in,line)||line!="RVK-BINDINGS-1")return 0;
-        const auto client=root.parent_path().parent_path().parent_path();
+        // The live worker supplies ".../cache/materials/". parent_path() on
+        // that trailing separator counts the directory itself as one level,
+        // accidentally making every recipe point at randy-vk/randy-vk/packs.
+        const auto client=(root/".."/".."/"..").lexically_normal();
         unsigned records=0;
         try {while(std::getline(in,line)){
             if(++records>30000||line.size()>20000)throw std::runtime_error("limit");

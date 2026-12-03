@@ -588,6 +588,8 @@ void Device::RecordShadowCaster(uint32_t primitive, uint32_t fvf, uint32_t strid
     c.world = m_world;
     c.generation = m_ringGeneration;
     ShadowCutout(fvf, &c.texture, &c.texOffset, &c.alphaRef);
+    std::memcpy(c.treeBlend,m_treeBlend,sizeof(c.treeBlend));
+    if(m_treeBlend[3]>.5f && m_textures[0]){c.texture=m_textures[0];c.texOffset=DecodeFvf(fvf).offset[4];c.alphaRef=std::max(c.alphaRef,0.f);}
     if (std::strncmp(m_drawVisualName, "RCATMesh", 8) == 0 && m_characterSpots.size() < 256)
         m_characterSpots.push_back({m_world.m[3][0], m_world.m[3][1], m_world.m[3][2]});   // (a character's body)
     // Its key and box: kept with its object (the per-object cache, objects.cpp) while CasterKey's other inputs - the
@@ -599,6 +601,7 @@ void Device::RecordShadowCaster(uint32_t primitive, uint32_t fvf, uint32_t strid
                                 c.texture ? uint32_t(c.texture->m_format) : ~0u, uint32_t(c.texOffset + 1),
                                 (m_drawSway[3] > 0.5f ? 1u : 0u) | (m_drawLeaves ? 2u : 0u), primitive ^ fvf << 8};
         stamp = HashBytes(in, sizeof(in), 0xCA57E5ull) | 1u;
+        if(m_treePreviewDrawing)stamp=HashBytes(&m_treeDrawLod,sizeof(m_treeDrawLod),stamp)|1u;
     }
     uint64_t key;
     if (object && object->casterStamp == stamp && !m_objectVerify) {
@@ -608,6 +611,7 @@ void Device::RecordShadowCaster(uint32_t primitive, uint32_t fvf, uint32_t strid
     } else {
         key = CasterKey(primitive, fvf, stride, vertices, vertexCount, indices, indexCount, c.texture, c.texOffset,
                         c.boundsMin, c.boundsMax);
+        if(m_treePreviewDrawing)key=HashBytes(&m_treeDrawLod,sizeof(m_treeDrawLod),key^0x545245454c4f44ull);
         if (object) {
             if (object->casterStamp == stamp &&      // (RANDYVK_OBJECT_VERIFY: worked out again; must be the same)
                 (object->casterKey != key || std::memcmp(object->casterMin, c.boundsMin, sizeof(c.boundsMin)) != 0 ||
@@ -662,7 +666,15 @@ void Device::RecordShadowCaster(uint32_t primitive, uint32_t fvf, uint32_t strid
             if(movingScenery)c.animated=true;
         }
     }
+    if(m_treePreviewDrawing && m_treeDrawIdentity && (m_treeCasterKeys.size()<32768 || m_treeCasterKeys.count(m_treeDrawIdentity))){
+        auto& variants=m_treeCasterKeys[m_treeDrawIdentity];
+        for(uint64_t old:variants)if(old && (old!=key || m_treeBlend[3]>.5f)){
+            auto stale=m_casterCache.find(old);if(stale!=m_casterCache.end())ForgetCachedCaster(stale);
+        }
+        variants[m_treeDrawLod]=key;
+    }
     m_casters.push_back(c);
+    if(m_treeBlend[3]>.5f)return; // transient fade masks must never be retained as opaque cached shadows
     // Moving hulls keep their current sun/point shadow, never a frozen pose.
     // N3's Static visual category is not evidence that a flying ship is static.
     if(movingHull || movingScenery){++m_cacheRefusedMoving;return;}
@@ -892,6 +904,7 @@ void Device::CacheCaster(uint64_t key, const ShadowCaster& c, const void* vertic
     e.texture = c.texture;
     e.texOffset = c.texOffset;
     e.alphaRef = c.alphaRef;
+    std::memcpy(e.treeBlend,c.treeBlend,sizeof(e.treeBlend));
     e.kind = c.kind;
     e.leafKey = c.leafKey;
     std::memcpy(e.plantSway, c.sway, sizeof(e.plantSway));
@@ -1246,6 +1259,7 @@ void Device::CollectShadowItems()
         it.texture = c.texture;
         it.texOffset = c.texOffset;
         it.alphaRef = c.alphaRef;
+        std::memcpy(it.treeBlend,c.treeBlend,sizeof(it.treeBlend));
         it.world = c.world;
         TransformBounds(c.boundsMin, c.boundsMax, c.world, it.boundsMin, it.boundsMax);
         it.cached = false;
@@ -1278,6 +1292,7 @@ void Device::CollectShadowItems()
         it.texture = e.texture;
         it.texOffset = e.texOffset;
         it.alphaRef = e.alphaRef;
+        std::memcpy(it.treeBlend,e.treeBlend,sizeof(it.treeBlend));
         it.world = SwayPose(e);
         std::memcpy(it.boundsMin, e.boundsMin, sizeof(it.boundsMin));
         std::memcpy(it.boundsMax, e.boundsMax, sizeof(it.boundsMax));
@@ -1580,6 +1595,7 @@ void Device::DrawShadowItem(VkCommandBuffer cmd, ShadowBind& bind, ShadowItem& i
     if (item.record == ~0u) {
         ShadowRecord r{};
         r.world = item.world;
+        std::memcpy(r.treeBlend,item.treeBlend,sizeof(r.treeBlend));
         r.alpha[0] = item.alphaRef;
         r.alpha[1] = r.alpha[2] = r.alpha[3] = 0.0f;
         // A swaying plant (only with its texture bound - sway.glsl reads it): the wind in model space, so the matrices

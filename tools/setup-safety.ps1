@@ -102,6 +102,7 @@ function Write-AoSetupFailure($ErrorRecord) {
 }
 
 function Test-AoSetupAssetPath([string]$Relative) {
+    if($Relative -cmatch '^randy-vk/packs/ao-trees-083-preview/(1010004_[0-9]+_(d|leaves)\.png|oak-wood\.rvt|tree-library\.bin|manifest\.json|tree-library\.json|trunks/[a-f0-9]{16}\.rvt)$'){return $true}
     if($Relative -cin @('randy-vk/audio/effects/manifest.json','randy-vk/audio/effects/CREDITS.txt')){return $true}
     if($Relative -cmatch '^randy-vk/audio/effects/sfx/(env|foots|spells|weapons)/[A-Za-z0-9_./-]+\.wav$' -and
        !(@($Relative.Split('/')|Where-Object {$_ -in @('','.', '..')}).Count)){return $true}
@@ -111,7 +112,7 @@ function Test-AoSetupAssetPath([string]$Relative) {
     # Published078 character PNGs and the exact bootstrap metadata only. Keep
     # decoded native references, arbitrary subfolders and other file types out.
     if($Relative -cmatch '^randy-vk/packs/ao-reworked-characters/([A-Za-z0-9_-]+\.png|CREDITS\.txt|LICENSE-TEXTURES\.md|manifest\.json|prompts\.json|README\.md|SOURCE-ART-INVENTORY\.json)$'){return $true}
-    return $Relative -cmatch '^randy-vk/(mesh-ids\.bin|cache/materials/([a-f0-9]{16}\.rvkm|recipes\.tsv|bindings\.tsv)|loading/[A-Za-z0-9_-]+\.png|packs/ao-((modern|cyber)-icc|icc-enhanced-original|cyber-characters|cyber-world|penumbra-078)/(source-art/)?[A-Za-z0-9_-]+\.(png|json|md)|living/[A-Za-z0-9_.-]+\.(lrs|lrm|lrg|ini|txt|json))$'
+    return $Relative -cmatch '^randy-vk/(mesh-ids\.bin|cache/materials/([a-f0-9]{16}\.rvkm|(tree-)?recipes\.tsv|bindings\.tsv)|loading/[A-Za-z0-9_-]+\.png|packs/ao-((modern|cyber)-icc|icc-enhanced-original|cyber-characters|cyber-world|penumbra-078)/(source-art/)?[A-Za-z0-9_-]+\.(png|json|md)|living/[A-Za-z0-9_.-]+\.(lrs|lrm|lrg|ini|txt|json))$'
 }
 function Assert-AoTransaction($Journal, [string]$Client, [scriptblock]$ProgressCallback) {
     if ($Journal.version -ne 1 -or $Journal.client -ine $Client -or $Journal.token -cnotmatch '^[a-f0-9]{32}$' -or !@($Journal.entries).Count) { throw 'Invalid interrupted setup record. Preserve it for diagnosis.' }

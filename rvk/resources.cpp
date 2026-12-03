@@ -652,6 +652,20 @@ void Device::UpdateTexture(Texture* t, uint32_t level, uint32_t x, uint32_t y, u
                 if (!PixelsAlphaMask(t->m_format, data, t->m_width, t->m_height, pitch, mask.data(), mw, mh))
                     mask.clear();
             }
+            for(float& channel:t->m_leafMean)channel=-1.0f;
+            if(!mask.empty()) {
+                double colour[3]={},weight=0;
+                for(uint32_t j=0;j<mh;++j)for(uint32_t i=0;i<mw;++i) {
+                    const uint8_t alpha=mask[size_t(j)*mw+i];
+                    if(alpha<128)continue;
+                    uint8_t rgb[3];
+                    const uint32_t px=std::min((2*i+1)*t->m_width/(2*mw),t->m_width-1);
+                    const uint32_t py=std::min((2*j+1)*t->m_height/(2*mh),t->m_height-1);
+                    if(!TexelRgb(t->m_format,static_cast<const uint8_t*>(data),pitch,px,py,rgb))continue;
+                    weight+=alpha;for(int c=0;c<3;++c)colour[c]+=double(rgb[c])*alpha;
+                }
+                if(weight>0)for(int c=0;c<3;++c)t->m_leafMean[c]=float(colour[c]/(255.0*weight));
+            }
             if (mask != t->m_alphaMask) {
                 t->m_alphaHardEdges = 1.0f;
                 t->m_alphaSoftShare = 0.0f;

@@ -49,9 +49,14 @@ if ($ProgressCallback) { & $ProgressCallback 'Reading setup manifest...' -1 }
 $manifest = Read-AoSetupJson (Join-Path $package 'manifest.json')
 Assert-AoSetupManifest $manifest
 if (!$Uninstall -and $manifest.version -ceq '0.6.0-preview.24' -and $manifest.edition -ceq 'lite') {
-    if ($manifest.materialParts -or $manifest.materialDownload -or $manifest.preparedMaterials -or $manifest.optionalTexturePack -or
-        @($manifest.assets.PSObject.Properties | Where-Object { $_.Name -match '^randy-vk/(packs|materials|cache)/' }).Count) {
-        throw 'Lite must not contain or download replacement textures or prepared materials.'
+    $treeCache = $manifest.preparedMaterials -and $manifest.preparedMaterials.catalog -ceq 'randy-vk/cache/materials/tree-recipes.tsv'
+    $otherAssets = @($manifest.assets.PSObject.Properties | Where-Object {
+        $_.Name -match '^randy-vk/(packs|materials|cache)/' -and
+        (!$treeCache -or $_.Name -cnotmatch '^randy-vk/(packs/ao-trees-083-preview/|cache/materials/([a-f0-9]{16}\.rvkm|tree-recipes\.tsv)$)')
+    })
+    if ($manifest.materialParts -or $manifest.materialDownload -or $manifest.optionalTexturePack -or
+        ($manifest.preparedMaterials -and !$treeCache) -or $otherAssets.Count) {
+        throw 'Lite permits only the bundled tree artwork and its prepared cache, without separate texture downloads.'
     }
 }
 if (!$Uninstall -and $manifest.assets) {
@@ -155,9 +160,15 @@ foreach ($relative in $assetHashes.Keys) {
 $bindingsRelative = 'randy-vk/cache/materials/bindings.tsv'
 $bindingsTarget = Join-Path $client $bindingsRelative
 if (!$Uninstall -and $manifest.preparedMaterials) {
-    if ($manifest.version -cne '0.6.0-preview.24' -or $manifest.edition -cne 'full' -or
-        $manifest.preparedMaterials.format -ne 1 -or $manifest.preparedMaterials.catalog -cne 'randy-vk/cache/materials/recipes.tsv' -or
-        !$manifest.assets.'randy-vk/cache/materials/recipes.tsv' -or $manifest.assets.$bindingsRelative) { throw 'Invalid portable material-cache descriptor.' }
+    $primaryCatalog=[string]$manifest.preparedMaterials.catalog
+    $validCatalog=($manifest.edition -ceq 'full' -and $primaryCatalog -ceq 'randy-vk/cache/materials/recipes.tsv') -or
+        ($manifest.edition -ceq 'lite' -and $primaryCatalog -ceq 'randy-vk/cache/materials/tree-recipes.tsv')
+    if ($manifest.version -cne '0.6.0-preview.24' -or !$validCatalog -or
+        $manifest.preparedMaterials.format -ne 1 -or !$manifest.assets.$primaryCatalog -or $manifest.assets.$bindingsRelative) { throw 'Invalid portable material-cache descriptor.' }
+    if($manifest.preparedMaterials.additionalCatalogs){
+        $extraCatalogs=@($manifest.preparedMaterials.additionalCatalogs)
+        if($manifest.edition -cne 'full' -or $extraCatalogs.Count -ne 1 -or $extraCatalogs[0] -cne 'randy-vk/cache/materials/tree-recipes.tsv' -or !$manifest.assets.$($extraCatalogs[0])){throw 'Invalid additional portable material-cache descriptor.'}
+    }
     if (!$fileSpecs.ContainsKey($bindingsTarget)) { $targets.Add($bindingsTarget) }
     $fileSpecs[$bindingsTarget] = @{ relative=$bindingsRelative; hash=('0'*64); oldHash=$oldAssetHashes[$bindingsRelative]; asset=$true; generated=$true }
 }

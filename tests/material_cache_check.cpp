@@ -11,7 +11,24 @@ void Same(Decoded& a,Decoded& b){
     Require(a.height==b.height&&a.preserveAlbedoAlpha==b.preserveAlbedoAlpha,"Material flags differ");
 }
 int main(int argc,char** argv)try{
-    if(argc==4&&std::string(argv[1])=="--probe"){
+    if(argc==4 && std::string(argv[1])=="--probe-catalog"){
+        const auto client=std::filesystem::absolute(argv[2]);const auto cache=client/"randy-vk/cache/materials";
+        std::ifstream catalog(argv[3]);std::string line;Require(bool(std::getline(catalog,line))&&line=="RVK-RECIPES-1","Recipe header");unsigned count=0;
+        while(std::getline(catalog,line)){
+            std::istringstream row(line);std::string key;std::getline(row,key,'\t');MaterialFiles f;
+            std::string* paths[]={&f.normal,&f.height,&f.packed,&f.parts[0],&f.parts[1],&f.parts[2],&f.albedo,&f.emissive,&f.leaves,&f.leavesNormal};
+            for(auto* path:paths){Require(bool(std::getline(row,*path,'\t')) || row.eof(),"Recipe field");if(!path->empty())*path=(client/ *path).string();}
+            prepared::Header h{};std::ifstream payload(cache/(key+".rvkm"),std::ios::binary);Require(bool(payload.read(reinterpret_cast<char*>(&h),sizeof(h))),"Recipe payload");
+            for(bool alpha:{false,true})for(bool smaller:{false,true}){
+                f.maxSize=smaller?256:h.maxSize;f.maxAlbedoSize=smaller?256:h.maxAlbedoSize;f.maxAlbedoPixels=smaller?256*256:h.maxAlbedoPixels;f.preserveAlbedoAlpha=alpha;
+                Decoded loaded;Require(prepared::Load(cache.string()+"/",f,loaded),"Relocated portable cache miss");
+                auto fresh=Decode(f);Require(!fresh.decodeFailed,"Recipe fresh decode failed");Same(fresh,loaded);
+            }
+            ++count;
+        }
+        Require(count>0,"Empty catalogue");std::cout<<"PASS: "<<count<<" relocated portable recipes match fresh pixels at both quality and alpha policies\n";return 0;
+    }
+    if(argc==4&&(std::string(argv[1])=="--probe"||std::string(argv[1])=="--probe-overlay")){
         const std::string prefix=argv[2];MaterialFiles f;
         auto path=[&](const char* suffix){auto p=prefix+suffix;return std::filesystem::exists(p)?p:std::string{};};
         f.normal=path("_n.png");f.height=path("_h.png");f.packed=path("_orm.png");f.albedo=path("_d.png");f.emissive=path("_e.png");
@@ -19,7 +36,17 @@ int main(int argc,char** argv)try{
         const std::string pack=std::filesystem::path(prefix).parent_path().filename().string();f.maxSize=512;
         f.preserveAlbedoAlpha=pack!="ao-modern-icc";
         if(pack!="ao-cyber-characters"&&pack!="ao-modern-icc"){f.maxAlbedoSize=2048;f.maxAlbedoPixels=1024*1024;}
+        if(std::string(argv[1])=="--probe-overlay") {
+            const auto source=std::filesystem::path(prefix);
+            const auto overlay=source.parent_path().parent_path()/"ao-trees-083-preview"/source.filename();
+            auto extra=[&](const char* suffix){const auto p=overlay.string()+suffix;return std::filesystem::exists(p)?p:std::string{};};
+            if(auto leaves=extra("_leaves.png");!leaves.empty()){f.leaves=leaves;f.leavesNormal=extra("_leaves_n.png");f.maxSize=1024;}
+            if(auto albedo=extra("_d.png");!albedo.empty()){f.albedo=albedo;f.preserveAlbedoAlpha=true;}
+        }
         Decoded loaded;if(!prepared::Load(argv[3],f,loaded))return 2;
+        Decoded trailing;
+        Require(prepared::Load(std::string(argv[3])+"/",f,trailing),"Live worker trailing-separator cache lookup failed");
+        Same(loaded,trailing);
         auto fresh=Decode(f);Require(!fresh.decodeFailed,"Probe source decode failed");Same(fresh,loaded);
         f.maxSize=f.maxAlbedoSize=256;f.maxAlbedoPixels=256*256;
         Require(prepared::Load(argv[3],f,loaded),"Probe 256-pixel reuse failed");fresh=Decode(f);Same(fresh,loaded);

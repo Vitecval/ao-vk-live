@@ -10,6 +10,7 @@
 #include "interior_lighting.h"
 #include "environment_materials.h"
 #include "foliage_alpha.h"
+#include "foliage_preview.h"
 #include "caustic_policy.h"
 
 #include <algorithm>
@@ -2934,6 +2935,11 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
     m_drawIsBlobShadow = !m_external && !m_drawGpu && BlobShadowShape(primitive, fvf, vertices, vertexCount, indexCount);
     if (m_drawIsBlobShadow && IsBlobShadow(primitive, fvf, vertices, vertexCount, indexCount))
         return;                                  // replaced by sun shadows
+    if(!m_external && m_scenePhase && m_target==m_scene && WaterReady() &&
+       m_waterParams.swimRipples>0.f && m_waterSimPipeline && m_waterSim[0] &&
+       (m_pendingWaterCount || !m_waterMaps.empty()) &&
+       std::strcmp(m_drawVisualName,"GfxVisualWaterRing")==0)
+        return; // swimming rings and wakes now come from the surface simulation
     if (m_drawIsCloudPuff && !m_external && m_scenePhase && m_target == m_scene && ProcSkyReady() &&
         m_skyPlayfield && !m_indoors && m_skyClouds > .5f && !m_cloudParams.enable) {
         if(m_dumpFile)std::fprintf(m_dumpFile,"  (the game's cloud sheet: replaced by enhanced sky clouds)\n");
@@ -2988,6 +2994,19 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
             CaptureTerrain(primitive, layout, vertices, vertexCount, indices, indexCount, true);
     }
     DrawMeshInfo(fvf, layout.stride, vertices, vertexCount, indices, indexCount);
+    if(DrawTreePreview(primitive,fvf,vertices,vertexCount,indices,indexCount))return;
+    // A few registered leaf meshes use opaque RGB textures and geometric leaf
+    // outlines. Their volume sprigs need alpha-tested round rims even though
+    // the source polygon did not need an alpha test. Restore state per draw.
+    struct TreeLeafAlphaScope {
+        Device* device;uint32_t test,reference,function;bool changed=false;
+        ~TreeLeafAlphaScope(){if(changed){device->m_rs[d3d::RS_ALPHATESTENABLE]=test;device->m_rs[d3d::RS_ALPHAREF]=reference;device->m_rs[d3d::RS_ALPHAFUNC]=function;device->m_constantsDirty=true;}}
+    } treeLeafAlpha{this,m_rs[d3d::RS_ALPHATESTENABLE],m_rs[d3d::RS_ALPHAREF],m_rs[d3d::RS_ALPHAFUNC]};
+    if(m_leaf.on&&m_drawMesh&&m_treePreviewCanopy.count(m_drawMesh->geo)&&!m_external&&!m_drawGpu&&
+       m_rs[d3d::RS_LIGHTING]&&m_rs[d3d::RS_ZWRITEENABLE]&&!m_rs[d3d::RS_ALPHABLENDENABLE]&&!m_rs[d3d::RS_ALPHATESTENABLE]){
+        treeLeafAlpha.changed=true;m_rs[d3d::RS_ALPHATESTENABLE]=1;m_rs[d3d::RS_ALPHAFUNC]=d3d::CMP_GREATER;
+        m_rs[d3d::RS_ALPHAREF]=64;m_constantsDirty=true;
+    }
     ProfileDrawSection("draw: setup (mesh info)", since);
     NoteMeshPiece();
     // The object's entry in the per-object cache (objects.cpp): a static mesh at its world matrix.
@@ -3123,13 +3142,14 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
     // Per-draw world matrix: written into this draw's record.
     void* cpu;
     DrawTransform dt{};
+    std::memcpy(dt.treeBlend,m_treeBlend,sizeof(dt.treeBlend));
     if (m_drawLeaves) {                          // a canopy with leaves: its branches sway (ffp.vert BranchSway)
         dt.leaf[0] = m_drawLeaves->centre[0];
         dt.leaf[1] = m_drawLeaves->centre[1];
         dt.leaf[2] = m_drawLeaves->centre[2];
         dt.leaf[3] = m_drawLeaves->kind == Canopy::Palm ? -m_drawLeaves->radius : m_drawLeaves->radius;
         dt.leafSet[0] = m_drawLeaves->first;
-        dt.leafSet[1] = m_drawLeafCount | m_drawLeafFall << 16 | (m_drawLeaves->art ? 0x80000000u : 0u);   // (bit 31:
+        dt.leafSet[1] = m_drawLeafCount | m_drawLeafFall << 16 | (m_drawLeaves->art ? 0x80000000u : 0u) | (m_drawLeaves->distant ? 0x40000000u:0u);   // (bit 31:
                                                  // our own canopy - its cards fade out, ffp.vert)
         dt.leafSet[2] = m_drawLeaves->count;
         std::memcpy(&dt.leafSet[3], &m_drawLeafGround, 4);
@@ -3635,7 +3655,7 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
     if (m_rs[d3d::RS_ALPHABLENDENABLE] && m_rs[d3d::RS_SRCBLEND] == d3d::BLEND_SRCALPHA &&
         m_rs[d3d::RS_DESTBLEND] == d3d::BLEND_INVSRCALPHA)
         flags |= F_BLENDED;                      // (the cut-out pre-pass: such a pixel hides what is behind at alpha 1)
-    m_drawMayDiscard = (flags & (F_ALPHATEST | F_CUTOUT)) != 0u;   // else the no-discard pipeline keeps early-Z
+    m_constantsMayDiscard = m_drawMayDiscard = (flags & (F_ALPHATEST | F_CUTOUT)) != 0u;   // else the no-discard pipeline keeps early-Z
     // Self-lit surfaces: opaque 3D surfaces drawn unlit (like windows and signs) or with an emissive material - not
     // effects, the sky, the ground or lighting passes. The night glow's (by night their bright texels glow), and an
     // emissive map on one only says where it glows (ffp_main: one glow per surface) - so marked with the night glow
@@ -3777,6 +3797,7 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
     }
     m_constIndex = constIndex;
     }
+    m_drawMayDiscard=m_constantsMayDiscard || m_treeBlend[3]>.5f; // fade never leaks into cached material state
     if (!m_drawMayDiscard) ++m_noCutDraws;       // per draw (the block above runs only when the constants change)
     // Two-pass foliage (RVK_FolEdges, see FlushEdges): a 3D blended cut-out that writes depth - not characters (their
     // own passes), labels, particles or water.
@@ -4406,6 +4427,9 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
         FlushGroup();
         extending = false;
     }
+    if(m_textures[0] && (dt.mat[2]&kMatAlbedo) &&
+       foliage::PreviewLeafSurface(m_textures[0]->m_rdbType,m_textures[0]->m_rdbId))
+        dt.mat[2]|=kMatLeafSurface;
     uint32_t recordIndex = AppendRecord(constIndex, dt);
     // A tree's own canopy (leaves.cpp): its sprigs drawn with the type's atlas - their own record, the canopy's but for
     // the textures (its material maps are laid on the game's cards, not on the atlas).
@@ -4415,7 +4439,13 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
         ld.texIdx[0] = BindlessImage(m_drawLeaves->art);
         Texture* artNormal = m_textures[0] ? m_textures[0]->m_leafArtNormal : nullptr;   // (the canopy texture's)
         ld.texIdx[3] = BindlessImage(artNormal ? artNormal : m_flatNormal);
-        ld.mat[2] &= ~(kMatPbr | kMatAlbedo | kMatEmissive);
+        ld.mat[2] &= ~(kMatPbr | kMatAlbedo | kMatEmissive | kMatLeafSurface | kMatOriginalAlpha | kMatOriginalAlpha1);
+        // The new cluster art has its own alpha and texture coordinates. Its
+        // colour follows the source species without counting transparent black.
+        for(int c=0;c<3;++c) {
+            const float source=m_textures[0]->m_leafMean[c],art=m_drawLeaves->art->m_leafMean[c];
+            ld.terrainAt[c]=source>=0 && art>.015f ? std::clamp(source/art,.30f,2.0f):1.0f;
+        }
         leafRecord = AppendRecord(constIndex, ld);
     }
     if (m_drawSplit && !m_drawDither) {          // the edges, queued: the same draw, its own record (motion.w = 2)

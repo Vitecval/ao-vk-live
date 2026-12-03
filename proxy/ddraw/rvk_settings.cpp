@@ -1,6 +1,7 @@
 // The renderer's settings table, randy-vk.ini persistence and the exported C interface (rvk_settings.h).
 #include "rvk_settings.h"
 #include "../../rvk/sky_styles.h"
+#include "../../rvk/settings_presentation.h"
 
 #include "rvk_backend.h"
 #include "native/mesh.h"
@@ -71,8 +72,8 @@ Setting g_settings[] = {
     {"RVK_ShipLightPower","Nearby ship light strength","General",Float,0,1,.1f,.6f,nullptr,0,"RVK_ShipLights"},
 
     {"RVK_Darkness",   "Darkness: how dark nights, storms and dim places get (0 lightest, as the blue hour after sunset; 1 ao-vk's earlier nights; 2 very dark)", "Lighting", Float, 0, 2, 0.05f, 0, nullptr, 0, "RVK_Hdr"},
-    {"RVK_DayCycle", "Day/Night Cycle: Server / Longer Day, Shorter Night / Enhanced Daylights (happier) / PermaDay / PermaNight", "Day/Night Cycle", Choice, 0, 4, 1, 0, nullptr, 0, nullptr, "0 1 2 3 4"},
-    {"RVK_InstantTime", "Instant Day/Night: Server / Day (13.5) / Night (0)", "Day/Night Cycle", Choice, 0, 2, 1, 0, nullptr, 0, nullptr, "0 1 2"},
+    {"RVK_DayCycle", "Sunlight", "Sunlight", Choice, 0, 4, 1, 0, nullptr, 0, nullptr, "0 2"},
+    {"RVK_InstantTime", "Instant Day/Night: Server / Day (13.5) / Night (0)", "Sunlight", Choice, 0, 2, 1, 0, nullptr, 0, nullptr, "0 1 2"},
     {"RVK_DarkFloor",  "Darkness: the floor under the land's brightness, x (the exposure raised in the darkest places, as eyes adapt; 0 none)", "Lighting", Float, 0, 2, 0.1f, 1, nullptr, 0, "RVK_Hdr"},
     {"RVK_PixelLight", "Per-pixel lighting",                                       "Lighting",         Bool,  0, 1, 1, 1, "RANDYVK_PIXEL_LIGHTING", 0},
     {"RVK_LightOver",  "All nearby lights (light override)",   "Lighting",         Bool,  0, 1, 1, 1, "RANDYVK_LIGHT_OVERRIDE", 0},
@@ -194,6 +195,8 @@ Setting g_settings[] = {
     {"RVK_LeafOwn",    "Trees: our own canopies where there is leaf art (randy-vk\\materials\\*_leaves.png), not the game's cards", "Plants", Bool, 0, 1, 1, 1, nullptr, 0, "RVK_LeafOn"},
     {"RVK_LeafTrees",  "Leaves on trees",                                           "Plants",     Bool,  0, 1, 1, 1, nullptr, 0, "RVK_LeafOn"},
     {"RVK_TreeVolume", "Fuller 3D tree foliage",                                    "Plants",     Bool,  0, 1, 1, 1, nullptr, 0, "RVK_LeafOn"},
+    {"RVK_TreeFar", "Distant enhanced trees", "Plants", Bool, 0, 1, 1, 1, nullptr, 0, "RVK_LeafOn"},
+    {"RVK_TreeFade", "Smooth tree transitions", "Plants", Bool, 0, 1, 1, 1, nullptr, 0, "RVK_LeafOn"},
     {"RVK_LeafShrubs", "Leaves on shrubs and bushes",                               "Plants",     Bool,  0, 1, 1, 1, nullptr, 0, "RVK_LeafOn"},
     {"RVK_LeafPalms",  "Palm fronds bending in the wind",                           "Plants",     Bool,  0, 1, 1, 1, nullptr, 0, "RVK_LeafOn"},
     {"RVK_LeafShadow", "Leaves cast sun shadows",  "Plants",     Bool,  0, 1, 1, 1, nullptr, 0, "RVK_LeafOn"},
@@ -593,11 +596,13 @@ bool AlwaysOn(const char* name)
 
 bool Hidden(const Setting& s)
 {
+    if(rvk::settings::HiddenOption(s.name))return true;
     if(std::strcmp(s.name,"RVK_AmbientOn")==0 || std::strcmp(s.name,"RVK_AmbientStyle")==0)return true;
     if (std::strcmp(s.section, "Debug") == 0 || AlwaysOn(s.name)) return true;
     for (const char* h : kHidden)
         if (std::strcmp(h, s.name) == 0) return true;
-    const Setting* parent = s.parent && !AlwaysOn(s.parent) ? Find(s.parent) : nullptr;
+    const char* displayParent=rvk::settings::OptionParent(s.name,s.parent);
+    const Setting* parent = displayParent && !AlwaysOn(displayParent) ? Find(displayParent) : nullptr;
     return parent && Hidden(*parent);
 }
 
@@ -685,8 +690,7 @@ float V(const char* name)
     if (plus && (std::strcmp(name,"RVK_GroundAo")==0 || std::strcmp(name,"RVK_GroundSun")==0 ||
                  std::strcmp(name,"RVK_DuneLight")==0 || std::strcmp(name,"RVK_GroundBlend")==0 ||
                  std::strcmp(name,"RVK_SandRipple")==0 || std::strcmp(name,"RVK_RippleDepth")==0 ||
-                 std::strcmp(name,"RVK_SandGlint")==0 || std::strcmp(name,"RVK_SandPrints")==0 ||
-                 std::strcmp(name,"RVK_WaterRipple")==0)) return 0.0f;
+                 std::strcmp(name,"RVK_SandGlint")==0 || std::strcmp(name,"RVK_SandPrints")==0)) return 0.0f;
     if (plus && (std::strcmp(name,"RVK_GroundRocks")==0 || std::strcmp(name,"RVK_GroundOne")==0 ||
                  std::strcmp(name,"RVK_GroundGrain")==0 || std::strcmp(name,"RVK_GroundTess")==0 ||
                  std::strcmp(name,"RVK_CliffDepth")==0)) return s->value;
@@ -723,7 +727,9 @@ float Clamp(const Setting& s, float v)
     if (std::strcmp(s.name,"RVK_ModernTex")==0 && std::round(v)==1) v=2;
     v = std::clamp(v, s.min, s.max);
     if (s.type != Float) v = std::round(v);
-    if (s.type == Choice && s.choices) {         // the nearest allowed value
+    // Sunlight presents two looks, while old custom clock modes remain valid
+    // in saved preferences and explicit console edits.
+    if (s.type == Choice && s.choices && std::strcmp(s.name,"RVK_DayCycle")!=0) {
         float best = v, bestDistance = 1e30f;
         for (const char* c = s.choices; *c;) {
             char* next;
@@ -936,12 +942,12 @@ void ApplyOne(const Setting& s, rvk::ThreadedDevice* d)
     // Static meshes the game culls cast anyway within the shadows' reach (native mesh.cpp; as the renderer's memory of
     // casters: 1.4 x the shadow distance), meshes under a unit across left out.
     if (std::strcmp(n,"RVK_ICCArtwork")==0) {
-        SetIccArtwork(unsigned(V(n)));
+        if(Stored("RVK_Enhance")!=0)SetIccArtwork(unsigned(V(n)));
         d->SetKnob(rvk::Knob::ICCArtwork,V("RVK_ModernTex")==2 ? V(n) : 0.0f);
         return;
     }
     if (is("RVK_CharacterStyle")) {
-        SetCharacterMaterialPack(V("RVK_AutoMat") != 0.0f && V("RVK_MatStrength") > 0.0f,
+        if(Stored("RVK_Enhance")!=0)SetCharacterMaterialPack(V("RVK_AutoMat") != 0.0f && V("RVK_MatStrength") > 0.0f,
                                  unsigned(V(n)));
         return;
     }
@@ -955,7 +961,7 @@ void ApplyOne(const Setting& s, rvk::ThreadedDevice* d)
             for (const char* dependent : {"RVK_Hdr","RVK_PixelLight","RVK_TimeOfDay","RVK_TimeSpeed"})
                 if (const Setting* other=Find(dependent)) ApplyOne(*other,d);
         if (is("RVK_TerraBlend")) {
-            SetSharedTerrainSetting(V(n) > 0.0f);
+            if(Stored("RVK_Enhance")!=0)SetSharedTerrainSetting(V(n) > 0.0f);
             SetSharedGroundDetailSetting(V(n) > 1.0f);
             // Reapply effective parents and children together on mode/style
             // switches. Stored GroundOn and its tuning remain the user's own.
@@ -965,7 +971,7 @@ void ApplyOne(const Setting& s, rvk::ThreadedDevice* d)
                    V(n),V("RVK_GroundOn"),V("RVK_Pebbles"),V("RVK_GroundRocks"),V("RVK_CliffTex"),V("RVK_GroundAo"),V("RVK_GroundSun"));
         }
         if (is("RVK_AutoMat") || is("RVK_MatStrength") || is("RVK_TerrainHD") || is("RVK_BuildingHD")) {
-            SetCharacterMaterialPack(V("RVK_AutoMat") != 0.0f && V("RVK_MatStrength") > 0.0f,
+            if(Stored("RVK_Enhance")!=0)SetCharacterMaterialPack(V("RVK_AutoMat") != 0.0f && V("RVK_MatStrength") > 0.0f,
                                      unsigned(V("RVK_CharacterStyle")));
             for (const char* dependent : {"RVK_PixelLight", "RVK_Pbr", "RVK_Hdr", "RVK_NormalMaps"})
                 if (const Setting* other = Find(dependent)) ApplyOne(*other, d);
@@ -981,7 +987,9 @@ void ApplyOne(const Setting& s, rvk::ThreadedDevice* d)
             if (&other != &s) Apply(other, d);
     }
     else if (is("RVK_ModernTex")) {
-        SetModernTextureStyle(unsigned(V(n)));
+        // Master effects mute the draw paths, not the selected artwork. Keep
+        // resident maps and queued/prepared sets intact for an instant return.
+        if(Stored("RVK_Enhance")!=0)SetModernTextureStyle(unsigned(V(n)));
         if (const Setting* blend = Find("RVK_TerraBlend")) ApplyOne(*blend, d);
         for (const char* dependent : {"RVK_PixelLight", "RVK_NormalMaps", "RVK_Pbr", "RVK_Hdr", "RVK_Ssr"})
             if (const Setting* other = Find(dependent)) ApplyOne(*other, d);
@@ -1044,7 +1052,7 @@ void ApplyOne(const Setting& s, rvk::ThreadedDevice* d)
         d->SetGrassShadows(V("RVK_GrassShadow") != 0.0f);
     else if (is("RVK_GrassEven"))
         d->SetGrassEven(V("RVK_GrassEven"));
-    else if (is("RVK_TreeVolume") || (std::strncmp(n, "RVK_Leaf", 8) == 0 && std::strcmp(n, "RVK_LeafLight") != 0 &&
+    else if (is("RVK_TreeFade") || is("RVK_TreeFar") || is("RVK_TreeVolume") || (std::strncmp(n, "RVK_Leaf", 8) == 0 && std::strcmp(n, "RVK_LeafLight") != 0 &&
              std::strcmp(n, "RVK_LeafLightOn") != 0)) {
         rvk::Device::LeafSettings l;
         l.on = V("RVK_LeafOn") != 0.0f;
@@ -1057,6 +1065,8 @@ void ApplyOne(const Setting& s, rvk::ThreadedDevice* d)
         l.trees = V("RVK_LeafTrees") != 0.0f;
         l.own = V("RVK_LeafOwn") != 0.0f;
         l.volume = V("RVK_TreeVolume") != 0.0f;
+        l.distant = V("RVK_TreeFar") != 0.0f;
+        l.smooth = V("RVK_TreeFade") != 0.0f;
         l.shrubs = V("RVK_LeafShrubs") != 0.0f;
         l.palms = V("RVK_LeafPalms") != 0.0f;
         l.shadows = V("RVK_LeafShadow") != 0.0f;
@@ -1116,7 +1126,7 @@ void ApplyOne(const Setting& s, rvk::ThreadedDevice* d)
     else if (is("RVK_GroundOn")) {
         SetNativeGroundSetting(V(n) != 0.0f);
         d->SetKnob(rvk::Knob::TerraBlend,V("RVK_TerraBlend"));
-        SetSharedTerrainSetting(V("RVK_TerraBlend") > 0.0f);
+        if(Stored("RVK_Enhance")!=0)SetSharedTerrainSetting(V("RVK_TerraBlend") > 0.0f);
         SetSharedGroundDetailSetting(V("RVK_TerraBlend") > 1.0f);
     }
     else if (is("RVK_GroundAo")) { if (g_rvk.device) g_rvk.device->SetNativeGroundAo(V(n)); }
@@ -1612,6 +1622,7 @@ const PresetValue kUltra[] = {   // (the user's own setup, 2026-10-16: Modern's 
     {"RVK_FarScenery",1}, {"RVK_SceneryDist",3}, {"RVK_TerraRough",.6f},
     {"RVK_WindowDepth", 2}, {"RVK_WindowActivity", 1},
     {"RVK_WaterStyle",1},
+    {"RVK_TreeFar",1}, {"RVK_TreeFade",1},
     {"RVK_TerraBlend", 2}, {"RVK_GroundOn", 0}, {"RVK_Pebbles", 1}, {"RVK_DayLook", 0},
     {"RVK_AutoMat", 1}, {"RVK_MatStrength", 1},
     {"RVK_FarHaze", .6f}, {"RVK_HazeStart", 350}, {"RVK_HazeEnd", 1000},
@@ -1784,15 +1795,17 @@ bool Info(uint32_t index, RvkSettingInfo* out, bool* hidden)
     const Setting& s = g_settings[index];
     out->size = sizeof(RvkSettingInfo);
     out->name = s.name;
-    out->label = s.label;
-    out->section = s.section;
+    const char* sharedLabel=rvk::settings::SharedGroundLabel(s.name);
+    out->label = sharedLabel ? sharedLabel:s.label;
+    out->section = sharedLabel ? "Terrain":s.section;
     out->type = s.type;
     out->min = s.min;
     out->max = s.max;
     out->step = s.step;
     out->value = SettingValue(s);
     out->defaultValue = s.defaultValue;
-    out->parent = AlwaysOn(s.parent) ? nullptr : s.parent;
+    const char* displayParent=rvk::settings::OptionParent(s.name,s.parent);
+    out->parent = AlwaysOn(displayParent) ? nullptr : displayParent;
     out->choices = s.choices;
     out->help = s.help;
     if (hidden) *hidden = Hidden(s);
@@ -1837,8 +1850,9 @@ int RvkSettings_Get(uint32_t index, RvkSettingInfo* out)
         return 0;
     const Setting& s = g_settings[Shown()[index]];
     out->name = s.name;
-    out->label = s.label;
-    out->section = s.section;
+    const char* sharedLabel=rvk::settings::SharedGroundLabel(s.name);
+    out->label = sharedLabel ? sharedLabel:s.label;
+    out->section = sharedLabel ? "Terrain":s.section;
     out->type = s.type;
     out->min = s.min;
     out->max = s.max;
@@ -1846,7 +1860,8 @@ int RvkSettings_Get(uint32_t index, RvkSettingInfo* out)
     out->value = SettingValue(s);
     out->defaultValue = s.defaultValue;
     if (out->size >= offsetof(RvkSettingInfo,help)) {
-        out->parent = AlwaysOn(s.parent) ? nullptr : s.parent;   // (grouped by their section instead)
+        const char* displayParent=rvk::settings::OptionParent(s.name,s.parent);
+        out->parent = AlwaysOn(displayParent) ? nullptr : displayParent;   // (grouped by their section instead)
         out->choices = s.choices;
     }
     if(out->size>=sizeof(RvkSettingInfo))out->help=s.help;

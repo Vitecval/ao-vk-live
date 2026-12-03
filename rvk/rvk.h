@@ -189,6 +189,7 @@ private:
     // Not fully opaque: the mean alpha (0..255) on a grid of up to 64 x 64 cells over level 0, for the leaves
     // (leaves.cpp: where a canopy card is leaf and where it is hole). Empty until a full level-0 upload.
     std::vector<uint8_t> m_alphaMask;
+    float m_leafMean[3] = {-1.0f,-1.0f,-1.0f}; // alpha-weighted source colour; transparent padding excluded
     uint32_t m_alphaW = 0, m_alphaH = 0;
     // The share of neighbouring mask cells whose alpha jumps by more than 0.3: a cut-out's hard edges (leaves: from
     // ~0.004 up), none in a soft glow, beam or smoke card (0). Plants are cut-outs (leaves.cpp, SwayParams).
@@ -696,6 +697,8 @@ public:
         float fall = 1.0f;             // leaves coming off and drifting down (more in gusts), lying a while (0 = none)
         bool own = true;               // trees with leaf art (ao-assets leaf-art): our own canopy in place of the cards
         bool volume = true;            // spread tree sprigs through the crown, retaining the original branch cards
+        bool distant = true;           // cheaper enhanced crowns throughout the loaded world
+        bool smooth = true; // blend detail changes rather than switch meshes
     };
     void SetLeaves(const LeafSettings& s)
     {
@@ -1551,6 +1554,7 @@ private:
         uint32_t owner;                          // the character it belongs to (SetDrawVisual), 0: unknown
         uint32_t kind;                           // VisualKind of the visual that drew it (m_drawVisualKind)
         uint64_t leafKey;                        // a canopy with leaves: its leaf set (m_leafSets), 0 = none
+        float treeBlend[4]={};
     };
     // One caster as the shadow passes draw it: from this frame's ring or from the caster cache (own buffer).
     struct ShadowItem {
@@ -1576,6 +1580,7 @@ private:
         uint64_t key = 0;
         uint32_t cascades = 0;                   // (frame dump: the cascades it was drawn into, a bit each)
         uint64_t cacheKey = 0;                   // (frame dump: its caster cache key)
+        float treeBlend[4]={};
     };
     static constexpr uint32_t kNoShadowRecord = ~1u;
     std::vector<ShadowItem> m_shadowItems;       // EndFrame: what the shadow passes draw
@@ -1976,6 +1981,7 @@ private:
         uint64_t leafKey;                        // ShadowCaster leafKey
         uint64_t itemKey;                        // its shadow item's batch key (ShadowItemKey), 0: not yet
         Texture* itemKeyTexture;                 // ... made with this cut-out texture (null: solid)
+        float treeBlend[4]={};
     };
     static constexpr double kSwayStep = 0.05;
     static constexpr size_t kSwaySamples = 80;
@@ -2149,6 +2155,7 @@ private:
     float m_lightGlow = 0.0f;
     float m_sunSoftness = 1.0f, m_leafLight = 1.0f, m_nightGlow = 1.5f, m_contact = 0.6f;
     bool m_drawMayDiscard = true;                // the current draw can cut out (alpha test / F_CUTOUT): pick the variant
+    bool m_constantsMayDiscard=false; // cached material flags, before per-tree fade
     bool m_drawPrepassCutout = false;            // pre-passed with the cut-out pre-pass (prepass_cutout.frag)
     // Two-pass foliage (RVK_FolEdges): a blended cut-out (the game's foliage: blended SRCALPHA / INVSRCALPHA, writing
     // depth, cut out) is drawn as its core (alpha >= 0.95: blended, with depth, its record's motion.w = 1) and its soft
@@ -2282,6 +2289,15 @@ private:
         float printSide = 1.0f;                  // ... and the next one's side (1 left, -1 right)
     };
     std::vector<PushPoint> m_pushTrail;
+    bool DrawTreePreview(uint32_t primitive,uint32_t fvf,const void* vertices,uint32_t vertexCount,const uint16_t* indices,uint32_t indexCount);
+    bool m_treePreviewDrawing=false;
+    float m_treeBlend[4]={};
+    uint64_t m_treeDrawIdentity=0;
+    unsigned m_treeDrawLod=0;
+    std::unordered_map<uint64_t,std::array<uint64_t,3>> m_treeCasterKeys;
+    std::string m_treePreviewDirectory;
+    bool m_treePreviewLibrary=false;
+    std::unordered_set<uint64_t> m_treePreviewWood,m_treePreviewCanopy;
     uint64_t m_drawMeshKey = 0;                  // the current draw's mesh cache key
     void PushCandidateDraw(uint32_t fvf);
     void UpdatePushTrail();                      // at the start of a frame
@@ -2714,6 +2730,18 @@ private:
     bool m_grassDrawnThisFrame = false;            // the blades go in before the game's transparent pass (see Draw)
     // The water (water.cpp).
     WaterParams m_waterParams;
+    struct PendingWater {
+        std::vector<WaterVertex> vertices;
+        std::vector<uint16_t> indices;
+        d3d::Matrix view,proj;
+        std::array<uint32_t,d3d::RS_COUNT> states{};
+        Texture* texture=nullptr;
+    };
+    std::vector<PendingWater> m_pendingWater;
+    size_t m_pendingWaterCount=0;
+    bool m_flushingWater=false;
+    void FlushPendingWater();
+    void DiscardPendingWater();
     std::atomic<bool> m_waterReady{false};
     bool m_underwaterScene=false;
     std::atomic<uint64_t> m_underwaterState{0},m_underwaterStamp{0};
@@ -3245,6 +3273,7 @@ private:
     // baked once (model space) into one pool, drawn after the canopy's own draw with its record's state.
     enum class Canopy : uint8_t { None, Shrub, Tree, Palm };
     struct LeafSet {
+        uint32_t classifiedAlphaVersion=~0u,classifiedArtVersion=~0u;
         Canopy kind = Canopy::None;
         uint64_t alloc = 0;                      // its range in m_leafPool (VmaVirtualAllocation), 0 = none
         uint32_t first = 0, count = 0;           // in leaves
@@ -3253,6 +3282,7 @@ private:
         uint64_t lastFrame = 0;
         float centre[3] = {}, radius = 0.0f;     // the crown (model space)
         bool baked = false;
+        bool distant = false;
         // A tree with its own leaf art (the canopy texture's m_leafArt, RVK_LeafOwn): our sprigs in place of its cards.
         Texture* art = nullptr;
         uint32_t artVersion = 0;

@@ -123,7 +123,7 @@ int main(int argc,char** argv) {
         if(std::strcmp(argv[1],"--save-perma")==0) {
             set("RVK_Enhance",1);set("RVK_TimeOfDay",14);set("RVK_TimeSpeed",20);set("RVK_DayCycle",float(mode));
         }
-        check(info("RVK_DayCycle").max==4 && std::strcmp(info("RVK_DayCycle").choices,"0 1 2 3 4")==0,"five cycle options");
+        check(info("RVK_DayCycle").max==4 && std::strcmp(info("RVK_DayCycle").choices,"0 2")==0,"Sunlight choices retain legacy storage range");
         check(info("RVK_DayCycle").value==mode && effective("RVK_TimeOfDay")== (mode==3 ? 13.5f:0.f) && effective("RVK_TimeSpeed")==0,"permanent clock survives process restart");
         set("RVK_DayCycle",0);
         check(effective("RVK_TimeOfDay")==14 && effective("RVK_TimeSpeed")==20,"permanent mode preserves manual clock preferences");
@@ -179,6 +179,8 @@ int main(int argc,char** argv) {
     const char* cosmetics[]={"RVK_LivePeople","RVK_NPCVariety","RVK_ArmoredCivilians","RVK_LiveDrones","RVK_AirTraffic","RVK_PhasefrontTraffic","RVK_OrbitalCraft","RVK_LiveWild","RVK_LiveMachine","RVK_LiveAtmos"};
     for(const char* name:cosmetics)check(set(name,1)==0,"Living control should be absent");
     for(uint32_t i=0;i<count();++i){RvkSettingInfo s{};s.size=sizeof(s);if(get(i,&s))check(std::strcmp(s.section,"Living Rubi-Ka")!=0,"Living section should be absent");}
+    for(uint32_t i=0;i<count();++i){RvkSettingInfo s{};s.size=sizeof(s);if(get(i,&s)){check(std::strcmp(s.name,"RVK_ImprovedTiles")!=0&&std::strcmp(s.name,"RVK_GroundOn")!=0&&std::strcmp(s.name,"RVK_GroundAo")!=0,"obsolete controls stay hidden");if(std::strcmp(s.name,"RVK_Pebbles")==0)check(std::strcmp(s.parent,"RVK_TerraBlend")==0&&std::strncmp(s.label,"SharedGround+ ",13)==0,"SG+ pebbles grouped and named");}}
+    check(std::strcmp(info("RVK_DayCycle").label,"Sunlight")==0&&std::strcmp(info("RVK_DayCycle").choices,"0 2")==0,"Sunlight labels and choices");
     check(info("RVK_ICCArtwork").defaultValue==0,"default artwork");
     const auto gloss=info("RVK_ICCGlossiness");
     check(gloss.min==0 && gloss.max==1 && std::fabs(gloss.step-.1f)<.0001 && gloss.defaultValue==.5f,"slider schema");
@@ -191,7 +193,7 @@ int main(int argc,char** argv) {
     check(info("RVK_VividTone").defaultValue==0,"Vivid Tone defaults off");
     set("RVK_VividTone",1);
     for(unsigned p=0;p<4;++p){check(info("RVK_CharacterStyle").value==1,"presets preserve character artwork");set("RVK_ZoneScreen",0);set("RVK_SkipHugeShadows",1);preset(p);check(info("RVK_SkipHugeShadows").value==0,"every preset defaults huge-shadow skipping off");check(info("RVK_ZoneScreen").value==1,"every preset enables zoning");check(info("RVK_ZoneClick").value==1,"presets preserve the optional continue preference");if(p<3)check(info("RVK_ICCArtwork").value==1 && std::fabs(info("RVK_ICCGlossiness").value-.2f)<.001,"independent ICC preferences");for(const char* name:cosmetics)check(set(name,1)==0,"preset restored Living controls");check(info("RVK_CloudsOn").value==0,"preset clouds default off");}
-    check(info("RVK_ICCArtwork").value==0 && info("RVK_ICCGlossiness").value==.7f && info("RVK_ImprovedTiles").value==0 && info("RVK_ImprovedTiles").defaultValue==0,"Ultra artwork/gloss/tiles off");
+    check(info("RVK_ICCArtwork").value==0 && info("RVK_ICCGlossiness").value==.7f && effective("RVK_ImprovedTiles")==0,"Ultra artwork/gloss/tiles off");
     check(info("RVK_VividTone").value==1,"presets preserve optional Vivid Tone");
     check(current && current()==3,"Ultra reports Ultra before customization");
     set("RVK_ICCGlossiness",.6f);check(current()==-1,"customizing Ultra reports Custom");set("RVK_ICCGlossiness",.7f);

@@ -27,7 +27,8 @@ def main():
  version=re.search(r'public const string VersionTag="v([^"]+)"',(ROOT/'apps/horizon/UpdateService.cs').read_text(encoding='utf8')).group(1)
  report=dict(product='Rubi-Ka Horizon',version=version,state='release-candidate',published=False,
   executable=str(a.output.resolve()),sha256=sha(a.output),bytes=a.output.stat().st_size,
-  engineRevision=metadata['revision'],engineSha256=pin['sha256'],liteTextureDownloads=False,fullPreparedCacheFiles=14345,
+  engineRevision=metadata['revision'],engineSha256=pin['sha256'],liteTextureDownloads=False,
+  fullPreparedCacheFiles=json.loads(gzip.decompress((ROOT/'apps/horizon/Assets/full-manifest.json.gz').read_bytes())).get('preparedMaterials',{}).get('files',0),
   requires='Windows 10/11 x64 with .NET Framework 4.8')
  (a.output.parent/'BUILD.json').write_text(json.dumps(report,indent=2),encoding='utf8');print(json.dumps(report,indent=2))
  # Carry every permanent website/admin download in each stable release.

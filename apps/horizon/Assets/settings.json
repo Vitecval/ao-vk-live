@@ -1289,6 +1289,32 @@
       "help": ""
     },
     {
+      "key": "RVK_TreeFar",
+      "label": "Distant enhanced trees",
+      "section": "Plants",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_LeafOn",
+      "choices": "",
+      "help": "Keep cheaper enhanced tree crowns visible throughout the loaded world. Nearby foliage retains its full detail."
+    },
+    {
+      "key": "RVK_TreeFade",
+      "label": "Smooth tree transitions",
+      "section": "Plants",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_LeafOn",
+      "choices": "",
+      "help": "Gradually blend between tree detail levels as you move."
+    },
+    {
       "key": "RVK_LeafFall",
       "label": "Falling leaves (0 = none)",
       "section": "Plants",
@@ -3633,7 +3659,9 @@
         "RVK_PartBright": 8,
         "RVK_PartTrail": 0.0500000007,
         "RVK_ReworkSound": 0,
-        "RVK_GrassFar": 1
+        "RVK_GrassFar": 1,
+        "RVK_TreeFar": 1,
+        "RVK_TreeFade": 1
       }
     }
   ]

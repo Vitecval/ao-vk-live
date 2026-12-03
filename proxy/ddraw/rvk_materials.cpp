@@ -369,6 +369,9 @@ const Folder& FolderFor(uint32_t type, uint32_t id)
         }
     if (!g_packs.empty() && !HasAny(g_mat, type, id))
         for (const Folder& pack : g_packs) {
+            // Foliage preview is an independent leaf channel. It must never
+            // replace a complete world material merely by supplying an atlas.
+            if (pack.name == "ao-trees-083-preview") continue;
             if (pack.modern == 5 || pack.modern==6) continue; // explicitly selected, never by fallback
             if (pack.modern == 3 ? !g_characterPack.load() : pack.modern && pack.modern != g_modernStyle.load()) continue;
             if (HasAny(pack, type, id)) {
@@ -458,6 +461,16 @@ rvk::maps::MaterialFiles FilesFor(uint32_t type, uint32_t id)
     f.emissive = FindMap(type, id, "_e.png");
     f.leaves = FindMap(type, id, "_leaves.png");
     f.leavesNormal = FindMap(type, id, "_leaves_n.png");
+    for (const Folder& pack:g_packs) if(pack.name=="ao-trees-083-preview") {
+        const auto leaves=FindIn(pack,type,id,"_leaves.png");
+        if(!leaves.empty()) {
+            f.leaves=leaves;f.leavesNormal=FindIn(pack,type,id,"_leaves_n.png");
+            f.maxSize=std::max(f.maxSize,1024u);
+        }
+        // Fronds and single-leaf plants keep their authored UVs and silhouette.
+        const auto leafSurface=FindIn(pack,type,id,"_d.png");
+        if(!leafSurface.empty()) {f.albedo=leafSurface;f.preserveAlbedoAlpha=true;}
+    }
     if (rvk::materials::DeckGround(type,id)) {
         // Completed restorations retain the source tread/edge layout in their
         // albedo. Old packs and all height/normal relief stay suppressed.

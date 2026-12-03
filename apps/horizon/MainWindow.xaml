@@ -97,9 +97,9 @@
     </DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer>
     <ScrollViewer x:Name="SuggestionsPage" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"><StackPanel Margin="0,0,14,16">
      <TextBlock Text="Share a feature idea or improvement. Prepare it first, review the exact text, then choose Send suggestion. No logs are collected." Foreground="#A7BBC3" TextWrapping="Wrap" Margin="0,0,0,16"/>
-     <TextBlock Text="Title" Margin="0,0,0,7"/><TextBox x:Name="SuggestionTitle" MaxLength="90" Margin="0,0,0,13"/>
-     <TextBlock Text="Your suggestion" Margin="0,0,0,7"/><TextBox x:Name="SuggestionDescription" MaxLength="12000" Height="110" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" Margin="0,0,0,13"/>
-     <WrapPanel><Button Content="Prepare suggestion" Click="PrepareSuggestion_Click" Margin="0,0,10,8"/><Button x:Name="SendSuggestionButton" Content="Send suggestion" IsEnabled="False" Click="SendSuggestion_Click" Margin="0,0,10,8"/><Button x:Name="SaveSuggestionButton" Content="Save suggestion ZIP" IsEnabled="False" Click="SaveSuggestion_Click" Margin="0,0,0,8"/></WrapPanel>
+     <TextBlock Text="Title" Margin="0,0,0,7"/><TextBox x:Name="SuggestionTitle" TextChanged="SuggestionEdited" MaxLength="90" Margin="0,0,0,13"/>
+     <TextBlock Text="Your suggestion" Margin="0,0,0,7"/><TextBox x:Name="SuggestionDescription" TextChanged="SuggestionEdited" MaxLength="12000" Height="110" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" Margin="0,0,0,13"/>
+     <WrapPanel><Button x:Name="PrepareSuggestionButton" Content="Prepare suggestion" Click="PrepareSuggestion_Click" Margin="0,0,10,8"/><Button x:Name="SendSuggestionButton" Content="Send suggestion" IsEnabled="False" Click="SendSuggestion_Click" Margin="0,0,10,8"/><Button x:Name="SaveSuggestionButton" Content="Save suggestion ZIP" IsEnabled="False" Click="SaveSuggestion_Click" Margin="0,0,0,8"/></WrapPanel>
      <TextBlock x:Name="SuggestionMessage" Foreground="#A7BBC3" TextWrapping="Wrap" Margin="0,7,0,12"/>
      <TextBox x:Name="SuggestionPreview" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" Height="220" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"/>
     </StackPanel></ScrollViewer>

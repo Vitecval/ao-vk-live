@@ -34,6 +34,7 @@ struct DrawTransform {
                                 // native ground's base pass: x its cells' mean colours' bindless image + 1 (bits); its
                                 // rocks: y 2, its pebbles: y 3 and z the range they sink over the end of; w:
                                 // kTerrainBase / kTerrainLight (0 = not mapped)
+    vec4 treeBlend; // complementary tree LOD interval, seed, enabled
 };
 const uint MAT_PBR = 1u, MAT_BASE = 2u, MAT_ALBEDO = 4u, MAT_EMISSIVE = 8u, MAT_PICKED = 16u, MAT_SKY = 32u, MAT_CLOUDSHEET = 64u, MAT_HEIGHT = 128u, MAT_COMBINED = 256u, MAT_AUTO = 512u, MAT_ORIGINAL_ALPHA = 1024u, MAT_ORIGINAL_ALPHA1 = 2048u;   // D.mat.z: the draw has an
 const uint MAT_WORLD = 4096u, MAT_TERRAIN_HD = 8192u;
@@ -45,6 +46,7 @@ const uint MAT_MATTE_TEMPLE = 8388608u;
 const uint MAT_ICE_SURFACE = 16777216u;
 const uint MAT_READABLE_SIGN = 33554432u;
 const uint MAT_CAUSTIC_LIGHT = 67108864u;
+const uint MAT_LEAF_SURFACE = 134217728u;
 vec4 CausticReceiverClip(vec4 clip,mat4 projection,float tolerance)
 {
     // Project a fixed view-distance tolerance, with one representable clip

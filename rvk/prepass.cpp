@@ -204,6 +204,7 @@ uint32_t Device::PrepassCheck(uint32_t primitive, uint32_t fvf, bool swaying) co
     // (m_drawSplit: blended, its edges drawn later without depth). Other blended cut-outs stay out: a partly
     // transparent pixel of theirs writes depth too, and drawn before an opaque pixel behind it that the pre-pass knew
     // about, it would blend over a background the pre-pass had rejected (outlines on leaves, the tree behind showing).
+    if(m_treeBlend[3]>.5f)return m_prepassCutoutPipeline?kPreIn:kPreDiscard;
     if (m_drawMayDiscard) {
         bool alphaTested = m_rs[d3d::RS_ALPHATESTENABLE] && !m_rs[d3d::RS_ALPHABLENDENABLE];
         if (!m_prepassCutoutPipeline || !(alphaTested || m_drawSplit))

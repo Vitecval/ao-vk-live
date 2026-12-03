@@ -446,6 +446,7 @@ void Device::DestroyHdrResources()
 // Frame start (before rendering begins): with HDR the main target is the float scene until EndScene.
 void Device::BeginScene()
 {
+    DiscardPendingWater();
     if (m_depthSwapped) {                        // (RVK_RenderScale: the scene's own depth again)
         SwapDepth();
         m_depthSwapped = false;
@@ -501,6 +502,7 @@ void Device::EndScene()
 
     if (!m_scenePhase)
         return;
+    FlushPendingWater();
     m_scenePhase = false;
     VkCommandBuffer cmd = m_frames[m_frameIndex].main;
     bool wasMain = m_target == m_scene;

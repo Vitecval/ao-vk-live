@@ -69,6 +69,7 @@ struct DrawTransform {
                                    // native ground's base pass: x its cells' mean colours' bindless image + 1 (bits); its
                                    // rocks: y 2, its pebbles: y 3 and z kPebbleRange; w: kTerrainBase / kTerrainLight
                                    // (0 = not mapped)
+    float treeBlend[4]; // complementary tree LOD interval, seed, enabled
 };
 constexpr float kNativeTessDistance = 60.0f;   // world units: the native ground's tessellation gone from here on
 // The native ground's pebbles (ground_pebbles.cpp): drawn within this of the eye at most (each size its own range,
@@ -84,7 +85,8 @@ enum : uint32_t { kMatPbr = 1, kMatBase = 2, kMatAlbedo = 4, kMatEmissive = 8, k
                   kMatMineral = 16384, kMatHonedStone = 32768,
                   kMatAuthoredGround = 65536, kMatAsphalt = 131072, kMatImmersiveShip = 262144, kMatDistantScenery=524288,
                   kMatEnhancedRock=1048576, kMatRockShape=2097152, kMatTempleBake=4194304, kMatMatteTemple=8388608,
-                  kMatIceSurface=16777216, kMatReadableSign=33554432, kMatCausticLight=67108864 };   // DrawTransform
+                  kMatIceSurface=16777216, kMatReadableSign=33554432, kMatCausticLight=67108864,
+                  kMatLeafSurface=134217728 };   // DrawTransform
                                                  // mat[2]: has an ORM map; it is the ground base's; stage 0 draws an
                                                  // albedo map; has an emissive map; its texture was picked
 // GPU-driven M2: one record a draw (binding 12). `constIndex` selects the shared DrawConstants it draws with; the
@@ -107,8 +109,9 @@ struct ShadowRecord {
     float origin[4];     // world x, z of the object; wind time; RVK_LeafCore (a canopy with leaves)
     float leaf[4];       // a canopy with leaves (leaves.cpp): its crown's centre (model space), radius (0 = none)
     float leafWind[4];   // ... the wind's direction (world x, z), branch sway amount, gusts
+    float treeBlend[4];
 };
-static_assert(sizeof(ShadowRecord) == 160, "shadow record");
+static_assert(sizeof(ShadowRecord) == 176, "shadow record");
 
 enum : uint32_t { F_LIGHTING = 1, F_COLORVERTEX = 2, F_SPECULAR = 4, F_NORMALIZE = 8, F_FOG = 16, F_RANGEFOG = 32,
                   F_LOCALVIEWER = 64, F_TEX0 = 128, F_TEX1 = 256, F_ALPHATEST = 512,

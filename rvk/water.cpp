@@ -441,6 +441,7 @@ bool Device::CreateWaterResources(std::string* error)
 
 void Device::DestroyWaterResources()
 {
+    DiscardPendingWater();
     m_waterReady.store(false, std::memory_order_relaxed);
     for (WaterMap& m : m_waterMaps)
         if (m.texture) DestroyTextureNow(m.texture);
@@ -955,7 +956,6 @@ bool Device::CreateWaterSim(std::string* error)
 
 void Device::StepWaterSim(VkCommandBuffer cmd, const WaterMap* map)
 {
-    if (SharedGroundPlus()) { m_waterSimLive=false; return; }
     m_waterSimLive = false;
     const WaterParams& P = m_waterParams;
     if (!m_waterSimPipeline || !m_waterSim[0] || !map || !(P.swimRipples > 0.0f))
@@ -1514,11 +1514,53 @@ void BuildFallSheet(const MeshVertexOut* out, const std::vector<uint32_t>& steep
 
 }  // namespace
 
+void Device::DiscardPendingWater()
+{
+    for(size_t i=0;i<m_pendingWaterCount;++i) {
+        auto& water=m_pendingWater[i];
+        if(water.texture)DestroyTexture(water.texture);
+        water.texture=nullptr;water.vertices.clear();water.indices.clear();
+    }
+    m_pendingWaterCount=0;
+}
+
+void Device::FlushPendingWater()
+{
+    if(!m_pendingWaterCount || m_flushingWater)return;
+    const auto view=m_view,proj=m_proj;const auto states=m_rs;
+    Texture* texture=m_textures[0];
+    m_flushingWater=true;
+    auto restore=[&] {
+        m_view=view;m_proj=proj;m_rs=states;m_textures[0]=texture;
+        m_flushingWater=false;m_constantsDirty=true;m_frameLightsDirty=true;
+        DiscardPendingWater();
+    };
+    try {
+        for(size_t i=0;i<m_pendingWaterCount;++i) {
+            const auto& water=m_pendingWater[i];
+            m_view=water.view;m_proj=water.proj;m_rs=water.states;m_textures[0]=water.texture;
+            DrawWater(water.vertices.data(),uint32_t(water.vertices.size()),water.indices.data(),uint32_t(water.indices.size()));
+        }
+    } catch(...) {restore();throw;}
+    restore();
+}
+
 void Device::DrawWater(const WaterVertex* vertices, uint32_t vertexCount, const uint16_t* indices, uint32_t indexCount)
 {
     if (!m_inFrame || !vertexCount || indexCount < 3 || !m_waterParams.enable || !m_waterPipeline || !m_waterDetail ||
         !m_scenePhase || m_target != m_scene || !m_scene)
         return;
+    // AO submits water before the swimmer. Defer its depth-writing replacement
+    // until the scene geometry is complete so refraction includes the whole body.
+    if(!m_flushingWater) {
+        if(m_pendingWaterCount>=128)FlushPendingWater();
+        if(m_pendingWaterCount==m_pendingWater.size())m_pendingWater.emplace_back();
+        auto& water=m_pendingWater[m_pendingWaterCount++];
+        water.vertices.assign(vertices,vertices+vertexCount);water.indices.assign(indices,indices+indexCount);
+        water.view=m_view;water.proj=m_proj;water.states=m_rs;water.texture=m_textures[0];
+        if(water.texture)++water.texture->m_materialRefs;
+        return;
+    }
     ++m_frameDraw;
     std::vector<uint32_t>& steep = m_waterSteep;
     WaterMap* map = WaterMapFor(vertices, vertexCount, indices, indexCount, steep);
@@ -1636,7 +1678,7 @@ void Device::DrawWater(const WaterVertex* vertices, uint32_t vertexCount, const 
     wf.look[3] = P.clarity;
     wf.look2[0] = P.foam;
     wf.look2[1] = P.caustics;
-    wf.look2[2] = SharedGroundPlus() ? 0.0f : P.ripples;
+    wf.look2[2] = P.ripples;
     wf.look2[3] = m_textures[0] ? P.gameTexture : 0.0f;
     wf.fall[0] = P.fallSheen;
     wf.fall[1] = P.fallSparkle;
@@ -1660,9 +1702,7 @@ void Device::DrawWater(const WaterVertex* vertices, uint32_t vertexCount, const 
     }
     // The disturbance field the characters stir (StepWaterSim ran when the scene was copied): its normals and foam
     // (water.frag).
-    // Negative means the terrain mode explicitly disables added ripples,
-    // including the rain perturbation; ordinary lake/waterfall rendering stays.
-    wf.ripple[0] = SharedGroundPlus() ? -1.0f : m_waterSimLive ? 1.0f : 0.0f;
+    wf.ripple[0] = m_waterSimLive ? 1.0f : 0.0f;
     wf.ripple[1] = P.swimGain;
     wf.ripple[2] = 1.0f / (m_waterSimCell * float(kSimN));
     wf.ripple[3] = m_waterSimCell;

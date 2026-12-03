@@ -123,6 +123,7 @@ vec3 BranchSway(vec3 modelPos, float time, vec2 originXZ)
 // inner core by as much.
 float LeafKeep()
 {
+    if((D.leafSet.y & 0x40000000u)!=0u)return 1.0;
     vec3 c = (D.world * vec4(D.leaf.xyz, 1.0)).xyz;
     float r = D.leaf.w * length(D.world[1].xyz);
     float d = max(length(C.eyePos.xyz - c) - r, 0.0), reach = FL.leafView.x;
@@ -238,6 +239,11 @@ void LeafVertex(vec2 originXZ)
     vec3 centre = uintBitsToFloat(a.xyz);
     vec2 h0 = unpackHalf2x16(a.w), h1 = unpackHalf2x16(b.x), h2 = unpackHalf2x16(b.y);
     vec3 halfU = vec3(h0, h1.x), halfV = vec3(h1.y, h2);
+    if((D.leafSet.y & 0x40000000u)!=0u){
+        float scale=clamp(sqrt(float(D.leafSet.z)/max(float(drawn),1.0)),1.0,4.0);
+        centre=mix(centre,D.leaf.xyz,min((scale-1.0)*0.1,0.3));
+        halfU*=scale;halfV*=scale;
+    }
     vec2 uv = unpackUnorm2x16(b.z);
     vec2 uvHalf = vec2(float(b.w & 0xFFFu), float((b.w >> 12u) & 0xFFFu)) * (0.25 / 4095.0);
     float phase = float(b.w >> 24u) / 255.0;
@@ -506,8 +512,12 @@ void main()
                 if((D.mat.z & MAT_MATTE_TEMPLE)!=0u)specular.rgb=vec3(0.0);
             }
         }
-        diffuse.rgb *= crownShade * treeTint;
-        vMatAmbient *= crownShade * treeTint;
+        vec3 leafTint=vec3(1.0);
+#ifdef RVK_LEAF
+        if((D.leafSet.y & 0x80000000u)!=0u)leafTint=D.terrainAt.xyz;
+#endif
+        diffuse.rgb *= crownShade * treeTint * leafTint;
+        vMatAmbient *= crownShade * treeTint * leafTint;
         vMatEmissive *= crownShade;
         // Material colours for per-pixel lighting stay unclamped; the fragment shader clamps the lit result.
         bool perPixel = (C.flags.x & (F_LIGHTING | F_PERPIXEL)) == (F_LIGHTING | F_PERPIXEL);

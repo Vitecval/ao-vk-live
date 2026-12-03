@@ -14,6 +14,7 @@ struct ShadowRecord {
     vec4 origin;                // the object's world x, z; wind time; RVK_LeafCore (a canopy with leaves)
     vec4 leaf;                  // a canopy with leaves: its crown's centre (model space), radius (0 = none)
     vec4 leafWind;              // ... the wind's direction (world x, z), branch sway amount, gusts
+    vec4 treeBlend;
 };
 layout(set = 0, binding = 1, std430) readonly buffer ShadowRecords { ShadowRecord records[]; } gRecords;
 // The cascade's / cube face's light view-projection (the records are shared between passes).
@@ -35,9 +36,12 @@ layout(location = 0) out vec2 vTex0;
 layout(location = 1) flat out float vAlphaRef;
 layout(location = 2) out vec2 vLeaf;         // wind.glsl LeafMaskAt: a leaf's card position, a core's thinning
 
+layout(location = 3) flat out vec4 vTreeBlend;
+
 void main()
 {
     ShadowRecord r = gRecords.records[gl_InstanceIndex];
+    vTreeBlend=r.treeBlend;
 #ifdef RVK_LEAF
     uint leaf = uint(gl_VertexIndex) / 6u;
     vec2 corner = kLeafCorner[uint(gl_VertexIndex) % 6u];

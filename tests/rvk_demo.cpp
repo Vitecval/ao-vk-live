@@ -4377,6 +4377,7 @@ float g_mist = 1.0f;              // --mist X: RVK_Mist
 bool g_cloudLayer = true;         // --cloud-puffs: RVK_CloudLayer off (a volume per puff)
 bool g_cloudsHalf = true;         // --clouds-full: RVK_CloudHalf off        // --clouds-game: ... drawn as the game draws them (RVK_CloudsOn off)
 bool g_fixedClock = false;        // --fixed-clock MS: the renderer's clock steps MS a frame (no sleeping: benchmarks)
+bool g_waterWalkerLate = false;
 bool g_waterWalker = false;       // --water-walker: a "character" standing in the lake with its feet under the surface,
                                   // bobbing along: the surface ripples around it (RVK_WaterSwim)
 bool g_waterJump = false;         // --water-jump: the walker jumps out of the water and lands (RVK_WakeSplash)
@@ -4877,7 +4878,7 @@ void RunWaterScene(D& dev, int frames, const std::string& shot)
         dev.DrawPrimitive(TriangleList, kFvfMesh, props.data(), uint32_t(props.size()));
         // A "character" swimming (--water-walker): a tall body in the lake, its feet under the surface, bobbing along.
         // Flagged a character (SetDrawVisual), so the renderer knows where it is - and ripples the water around it.
-        if (g_waterWalker) {
+        auto drawSwimmer = [&]() {
             if (!g_fixedClock) std::this_thread::sleep_for(std::chrono::milliseconds(16));   // (the demo renders faster than the game: the
                                                                           //  water's simulation runs on real time)
             std::vector<VtxMesh> cv;
@@ -4898,7 +4899,8 @@ void RunWaterScene(D& dev, int frames, const std::string& shot)
             dev.SetDrawVisual(uint32_t(VisualKind::Character), "swimmer");
             dev.DrawPrimitive(TriangleList, kFvfMesh, cv.data(), uint32_t(cv.size()));
             dev.SetDrawVisual(0, nullptr);
-        }
+        };
+        if (g_waterWalker && !g_waterWalkerLate) drawSwimmer();
         if (g_smokeWall) {                       // (--smoke-wall: an opaque wall right ahead hides all the smoke)
             const uint32_t grey = 0xFF707070;
             const VtxMesh wall[6] = {{-80, -10, -18, 0, 0, -1, grey, 0, 0}, {80, -10, -18, 0, 0, -1, grey, 1, 0},
@@ -4995,6 +4997,12 @@ void RunWaterScene(D& dev, int frames, const std::string& shot)
         dev.SetTextureStageState(0, TSS_ALPHAOP, TOP_SELECTARG1);
         dev.SetRenderState(RS_ZWRITEENABLE, 1);
         dev.SetRenderState(RS_ALPHABLENDENABLE, 0);
+        if (g_waterWalker && g_waterWalkerLate) {
+            dev.SetRenderState(RS_LIGHTING, 1);
+            dev.SetTexture(0, nullptr);
+            dev.SetTextureStageState(0, TSS_COLOROP, TOP_SELECTARG2);
+            drawSwimmer();
+        }
         if (g_hudSprite) {
             struct VtxSprite { float x, y, z, rhw; uint32_t diffuse, specular; float u, v; };
             const uint32_t kFvfSprite = FVF_XYZRHW | FVF_DIFFUSE | FVF_SPECULAR | (1 << 8);
@@ -5770,11 +5778,13 @@ void RunPointShadowTest(D& dev, int frames, const std::string& shot, const std::
 // the trunk opaque - for the leaves (leaves.cpp). The camera stands back to see them whole.
 std::string g_leafTrees;           // --leaf-tree: the files, comma-separated
 bool g_leafVolumeCycle = false;
+bool g_leafOriginalAlpha = false; // regression: Full HD source alpha must not mask the independent cluster atlas
 Device::LeafSettings g_leafSettings{true};   // --leaf-off, --leaf-density, --leaf-size, --leaf-dist, --leaf-core, --leaf-wind, --leaf-flutter
 int g_folEdges = -1;               // --fol-edges 0|1: RVK_FolEdges, plants' soft edges in a second pass (-1: the default)
 int g_prepassEq = -1;              // --prepass-eq 0|1: RVK_PrepassEq, pre-passed draws shaded only where their depth is
 float g_folDither = -1.0f;         // --fol-dither D: RVK_FolDither, soft edges dithered past D units (0 never; -1: default)
 float g_leafCamDist = -1.0f;       // --leaf-cam-dist D: the camera this far from the row (default: from the trees' size)
+float g_leafCamTravel=0;
 float g_leafCamHeight = -1.0f;     // --leaf-cam-height H: ... this high (default: a third of the tallest tree)
 float g_leafCamYaw = 0.0f;         // --leaf-cam-yaw R: ... turned R radians about the row's middle
 int g_leafFilm = 0;                // --leaf-film N: ~60 frames a second, a screenshot every N frames (film_NNN.bmp)
@@ -5783,6 +5793,8 @@ int g_frameGenToggle = 0;          // --frame-gen-toggle N: frame generation off
 int g_leafForest = 0;              // --leaf-forest N: an N x N grid of the trees (12 units apart), seen from eye height
 float g_crownShade = 1.0f;         // --crown-shade X: RVK_CrownShade
 bool g_freeCam = false;            // --free-cam: the free camera on from frame 10, turning and moving ahead (Device::SetFreeCam)
+bool g_leafToggleTest=false;
+int g_leafArtDelay=0;
 std::string g_leafArt;             // --leaf-art ATLAS.png[,NORMAL.png]: a tree type's own leaf art (ao-assets leaf-art)
                                    // on every canopy (cut-out part) of the trees - leaves.cpp BakeOwnCanopy
 
@@ -5826,6 +5838,10 @@ bool LoadTree(D& dev, const std::string& path, Tree& tree)
         const uint32_t w = u32(), h = u32();
         if (off + size_t(w) * h * 4 > data.size()) return false;
         part.texture = dev.CreateTexture(w, h, reinterpret_cast<const uint32_t*>(&data[off]));
+        if(g_leafOriginalAlpha && (part.flags&3)) {
+            auto* same=dev.CreateTexture(w,h,reinterpret_cast<const uint32_t*>(&data[off]));
+            dev.SetMaterialMaps(part.texture,nullptr,same,true);
+        }
         off += size_t(w) * h * 4;
         const uint32_t nv = u32();
         part.vertices.resize(size_t(nv) * 8);
@@ -5854,6 +5870,8 @@ template <typename D>
 void RunLeafScene(D& dev, int frames, const std::string& shot, const std::string& dump)
 {
     std::vector<Tree> trees;
+    struct DelayedArt {Texture* texture;Texture* atlas;Texture* normal;};
+    std::vector<DelayedArt> delayedArt;
     for (size_t start = 0; start < g_leafTrees.size();) {
         size_t comma = g_leafTrees.find(',', start);
         std::string path = g_leafTrees.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
@@ -5869,8 +5887,10 @@ void RunLeafScene(D& dev, int frames, const std::string& shot, const std::string
             if (c != std::string::npos && !rvk::maps::DecodeNormalMap(g_leafArt.substr(c + 1), &normal, &spread, &err))
                 std::printf("leaf art: %s\n", err.c_str());
             for (TreePart& part : trees.back().parts)
-                if (part.flags & 3)
-                    dev.SetLeafArt(part.texture, rvk::maps::Upload(dev, atlas), rvk::maps::Upload(dev, normal));
+                if (part.flags & 3) {
+                    if(g_leafArtDelay>0)delayedArt.push_back({part.texture,rvk::maps::Upload(dev,atlas),rvk::maps::Upload(dev,normal)});
+                    else dev.SetLeafArt(part.texture, rvk::maps::Upload(dev, atlas), rvk::maps::Upload(dev, normal));
+                }
         }
         start = comma == std::string::npos ? g_leafTrees.size() : comma + 1;
     }
@@ -5906,6 +5926,9 @@ void RunLeafScene(D& dev, int frames, const std::string& shot, const std::string
     if (g_folDither >= 0.0f) dev.SetKnob(rvk::Knob::FolDither, g_folDither);
     if (g_prepassEq >= 0) dev.SetKnob(rvk::Knob::PrepassEq, float(g_prepassEq));
     for (int frame = 0; frame < frames; ++frame) {
+        if(g_leafToggleTest && (frame==30 || frame==60)){auto settings=g_leafSettings;settings.on=frame==60;dev.SetLeaves(settings);}
+        if(g_leafToggleTest && (frame==29 || frame==59))dev.RequestScreenshot(shot+(frame==29?".warm.bmp":".off.bmp"));
+        if(frame==g_leafArtDelay)for(const auto& art:delayedArt)dev.SetLeafArt(art.texture,art.atlas,art.normal);
         if (g_leafVolumeCycle && frame % 30 == 0) {
             auto leaves = g_leafSettings;
             leaves.volume = (frame / 30) % 2 == 0;
@@ -5928,7 +5951,8 @@ void RunLeafScene(D& dev, int frames, const std::string& shot, const std::string
         dev.BeginFrame();
         dev.SetViewport({0, 0, g_width, g_height, 0.0f, 1.0f});
         dev.Clear(CLEAR_TARGET | CLEAR_ZBUFFER, 0xFF8AB0D8, 1.0f);
-        const float ex = mid + dist * std::sin(g_leafCamYaw), ez = -dist * std::cos(g_leafCamYaw);
+        const float cameraDistance=dist+g_leafCamTravel*float(frame)/float(std::max(frames-1,1));
+        const float ex = mid + cameraDistance * std::sin(g_leafCamYaw), ez = -cameraDistance * std::cos(g_leafCamYaw);
         const float lookY = g_leafForest > 0 ? camY + 3.0f : tallest * 0.45f;
         const float lookZ = g_leafForest > 0 ? 30.0f : 0.0f;
         dev.SetTransform(View, LookAtLH({ex, camY, ez}, {mid, lookY, lookZ}, {0, 1, 0}));
@@ -6492,11 +6516,17 @@ int main(int argc, char** argv)
         else if (a == "--terrain-maps") g_terrainMaps = true;
         else if (a == "--terrain-vary" && i + 1 < argc) g_terrainVary = float(std::atof(argv[++i]));
         else if (a == "--leaf-tree" && i + 1 < argc) g_leafTrees = argv[++i];
+        else if (a == "--leaf-toggle-test") g_leafToggleTest=true;
+        else if (a == "--tree-fade-off") g_leafSettings.smooth=false;
+        else if (a == "--leaf-cam-travel" && i+1<argc) g_leafCamTravel=float(std::atof(argv[++i]));
+        else if (a == "--leaf-distant-off") g_leafSettings.distant=false;
         else if (a == "--leaf-off") g_leafSettings.on = false;
+        else if (a == "--leaf-art-delay" && i+1<argc) g_leafArtDelay=std::atoi(argv[++i]);
         else if (a == "--leaf-art" && i + 1 < argc) g_leafArt = argv[++i];
         else if (a == "--leaf-no-own") g_leafSettings.own = false;
         else if (a == "--leaf-no-volume") g_leafSettings.volume = false;
         else if (a == "--leaf-volume-cycle") g_leafVolumeCycle = true;
+        else if (a == "--leaf-original-alpha") g_leafOriginalAlpha = true;
         else if (a == "--crown-shade" && i + 1 < argc) g_crownShade = float(std::atof(argv[++i]));
         else if (a == "--free-cam") g_freeCam = true;
         else if (a == "--leaf-shadow-off") g_leafSettings.shadows = false;
@@ -6552,6 +6582,7 @@ int main(int argc, char** argv)
         else if (a == "--water-eye" && i + 3 < argc) { for (float& x : g_waterEye) x = float(std::atof(argv[++i])); g_waterEyeSet = true; }
         else if (a == "--water-shelf") g_waterShelf = true;
         else if (a == "--water-pool") g_waterPool = true;
+        else if (a == "--water-walker-late") { g_waterWalker = true; g_waterWalkerLate = true; }
         else if (a == "--water-walker") g_waterWalker = true;
         else if (a == "--water-jump") { g_waterWalker = true; g_waterJump = true; }
         else if (a == "--water-swim" && i + 1 < argc) g_waterSwim = float(std::atof(argv[++i]));

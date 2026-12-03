@@ -8,9 +8,12 @@ layout(location = 1) flat in float vAlphaRef;
 layout(location = 2) in vec2 vLeaf;
 
 #include "wind.glsl"
+#include "tree_fade.glsl"
+layout(location = 3) flat in vec4 vTreeBlend;
 
 void main()
 {
+    if(TreeFadeHidden(vTreeBlend))discard;
     if (texture(tex0, vTex0).a * LeafMaskAt(vLeaf, vTex0 * vec2(textureSize(tex0, 0))) < vAlphaRef)
         discard;
 }

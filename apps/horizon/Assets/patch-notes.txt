@@ -1,3 +1,13 @@
+Rubi-Ka Horizon 0.8.3
+
+• Upgraded tree trunks, branches and distant trees, with smoother detail transitions.
+• Improved swimming ripples and underwater character visibility.
+• Fixed missing textures after switching graphics enhancements off and on.
+• Clearer Sunlight and terrain settings, plus new tree controls.
+• Fixed the suggestion form allowing repeated sends.
+
+Your settings and downloaded textures are kept.
+
 Rubi-Ka Horizon 0.8.2
 
 Settings now open with all available options grouped by category. Sub-options sit beneath their parent settings, with indents and cyan connector lines. Display is now called Display Settings. Patch notes have a separate rectangular card for each version.

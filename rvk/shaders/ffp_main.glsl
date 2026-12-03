@@ -146,6 +146,8 @@ vec4 Sample(uint stage)
         vec4 retail = stage == 0u && gParallax ? textureGrad(BUMPTEX, gUv0, gUv0Dx, gUv0Dy)
                                              : stage == 0u ? texture(BUMPTEX, tc.xy)
                                                            : texture(sampler2D(texImages[D.texIdx.z], bindlessSamplers[D.sampIdx.y]), tc.xy);
+        if((D.mat.z & MAT_LEAF_SURFACE)!=0u)
+            result.rgb=mix(retail.rgb,result.rgb,smoothstep(.05,.35,result.a));
         result.a = retail.a;
         if (D.icc.w > 0.5) {
             // Restore AO's pattern and palette. Only bounded fine frequencies
@@ -801,9 +803,14 @@ vec3 CloudSheet(vec4 tex)
     return mix(S, AirColour(SkyAirAll(FL.cloudAir.rgb, dir, FL.sky[0], FL.sky[1], FL.sky[3], FL.skyRing), low), max(0.25, low));
 }
 
+#include "tree_fade.glsl"
+
 void main()
 {
     gRecord = vRecord;
+#ifndef RVK_NO_CUTOUT
+    if(TreeFadeHidden(D.treeBlend))discard;
+#endif
     gDiffuse = vDiffuse;
     gSpecular = vSpecular;
     // Reserved diagnostic views 12..20 compare terrain stages before tone mapping.

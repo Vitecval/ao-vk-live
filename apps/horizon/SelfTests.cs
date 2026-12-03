@@ -21,6 +21,7 @@ namespace Horizon {
    Check(activity.Timing(start.AddSeconds(45)).Contains("security prompt"),"A silent wait suggests checking Windows prompts without claiming progress");
    activity.Stop(start.AddSeconds(50));Check(activity.Timing(start.AddMinutes(5))=="Elapsed 0:50","Completed setup timing stops advancing");
    activity.Start("Checking saved setup files",start.AddMinutes(6));Check(activity.Timing(start.AddMinutes(6))=="Elapsed 0:00","Retry clears the previous attempt's elapsed and waiting state");
+   Check(System.Diagnostics.FileVersionInfo.GetVersionInfo(SetupService.ExePath).FileVersion==SetupService.Version+".0","Windows file version matches the app release");
    var catalog=Catalog.Load();Check(catalog.settings.Count>=200,"Catalog exports every visible renderer setting");
    var distantGrass=catalog.settings.Single(s=>s.key=="RVK_GrassFar");
    Check(distantGrass.type==0&&distantGrass.parent=="RVK_GrassOn"&&distantGrass.defaultValue==0&&distantGrass.Quick,"Distant grass is available with ground grass and preserves existing settings");

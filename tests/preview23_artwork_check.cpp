@@ -1,6 +1,7 @@
 #include "preview23_artwork.h"
 #include "building_families.h"
 #include "terrain_materials.h"
+#include "icc_materials.h"
 #include <cstdio>
 int main() {
     using namespace rvk::materials;
@@ -27,6 +28,17 @@ int main() {
     for (auto type:{1010006u,1010021u,1010022u})
         for (auto id:{0u,27u,774u}) if (Preview23CompletedGround(type,id)) return 10;
     if (!DeckGround(1010006,17)) return 11;
+    for(auto type:{1010006u,1010021u,1010022u})for(auto id:{21u,22u}) {
+        for(unsigned artwork:{0u,1u})for(bool inIcc:{false,true})
+            if(!rvk::icc::EnhancedOriginalMaterial(2,artwork,inIcc,type,id))return 12;
+        for(unsigned modern:{0u,1u})if(rvk::icc::EnhancedOriginalMaterial(modern,1,true,type,id))return 13;
+    }
+    for(auto type:{1010004u,1010011u,1010009u})for(auto id:{21u,22u})
+        if(rvk::icc::EnhancedOriginalMaterial(2,0,true,type,id))return 14;
+    if(rvk::icc::EnhancedOriginalMaterial(2,0,true,1010004,295610) ||
+       rvk::icc::EnhancedOriginalMaterial(2,1,false,1010004,295610) ||
+       !rvk::icc::EnhancedOriginalMaterial(2,1,true,1010004,295610))return 15;
+    for(auto id:{20u,23u,774u})if(rvk::icc::EnhancedOriginalMaterial(2,1,true,1010006,id))return 16;
     std::printf("Preview23: %zu completed world and %zu ground IDs; typed aliases and control-marker isolation passed\n",
         std::size(preview23CompletedWorldIds),std::size(preview23CompletedGroundIds));
     return 0;

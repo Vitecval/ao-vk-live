@@ -87,6 +87,46 @@ bool Device::LoadMeshIds(const char* path)
     return true;
 }
 
+// Exact emitter geometry: ICC street posts and the Tir apartment floor lamps.
+// Shared metal textures alone must never turn other objects into light sources.
+void Device::CaptureStreetLamp(uint32_t fvf,const void* vertices,uint32_t count)
+{
+    if(!m_hdr || !m_pixelLighting || !m_lightOverride || m_external || m_drawSkin || m_drawGpu || !m_scenePhase || m_loginScene>.5f || !m_skyPlayfield ||
+       !m_drawMesh || !vertices)return;
+    const bool street=m_drawMesh->geo==0xa3f2cd78c98ee58cull && count==16;
+    const bool multi=m_drawMesh->geo==0xc7cdf6934b211d48ull && count==155;
+    const bool single=m_drawMesh->geo==0xe771fd935d7f7321ull && count==31;
+    if(!(street||multi||single) || (street&&m_indoors))return;
+    const float gain=street?Smoothstep(.08f,.7f,NightAmount()):1.f;if(gain<=0.f)return;
+    UpdateFrameEye();
+    const auto layout=DecodeFvf(fvf);if(layout.offset[0]<0)return;
+    const unsigned heads=street?4u:multi?5u:1u,perHead=street?4u:31u;
+    for(unsigned head=0;head<heads;++head){
+        float centre[3]={},bottom=1e30f;
+        for(unsigned i=0;i<perHead;++i){
+            float p[3];std::memcpy(p,static_cast<const uint8_t*>(vertices)+(head*perHead+i)*layout.stride+layout.offset[0],sizeof(p));
+            for(int k=0;k<3;++k)centre[k]+=p[k]/float(perHead);
+            bottom=std::min(bottom,p[0]*m_world.m[0][1]+p[1]*m_world.m[1][1]+p[2]*m_world.m[2][1]+m_world.m[3][1]);
+        }
+        float world[3];for(int k=0;k<3;++k)world[k]=centre[0]*m_world.m[0][k]+centre[1]*m_world.m[1][k]+centre[2]*m_world.m[2][k]+m_world.m[3][k];
+        if(street)world[1]-=.08f;else world[1]=bottom-.04f; // beneath the shade, outside its housing
+        float distance=0;for(int k=0;k<3;++k)distance+=(world[k]-m_frameEye[k])*(world[k]-m_frameEye[k]);if(distance>90.f*90.f)continue;
+        bool duplicate=false;for(const auto& c:m_lightsCur)if(c.cosmeticGroup==5 && c.light.type==d3d::LIGHT_SPOT){float dx=world[0]-c.light.position.x,dy=world[1]-c.light.position.y,dz=world[2]-c.light.position.z;if(dx*dx+dy*dy+dz*dz<.01f){duplicate=true;break;}}
+        if(duplicate || m_lightsCur.size()>=512)continue;
+        CapturedLight lamp{};lamp.cosmeticGroup=5;lamp.light.type=d3d::LIGHT_SPOT;
+        lamp.light.position={world[0],world[1],world[2]};lamp.light.direction={0,-1,0};
+        // The live presets use RVK_PtLight .25. Calibrate these high-mounted
+        // LED emitters at that setting, rather than at the test scene's 1.0.
+        // The intensity control still scales them, including all the way off.
+        lamp.light.diffuse=street?d3d::Color{5.f*gain,5.28f*gain,5.68f*gain,1}:d3d::Color{2.4f,1.6f,.7f,1};lamp.light.specular=lamp.light.diffuse;
+        lamp.light.range=street?14.f:6.f;lamp.light.attenuation0=.8f;lamp.light.attenuation1=street?.06f:.12f;lamp.light.attenuation2=street?.02f:.10f;
+        lamp.light.theta=street?.65f:.8f;lamp.light.phi=street?1.25f:1.8f;lamp.light.falloff=1.2f;
+        lamp.cosHalfTheta=std::cos(lamp.light.theta*.5f);lamp.cosHalfPhi=std::cos(lamp.light.phi*.5f);
+        m_lightsCur.push_back(lamp);
+        if(m_dumpFile)std::fprintf(m_dumpFile,"# %s lamp: %s head %u at %.2f %.2f %.2f; downward spotlight range %.0f; intensity setting %.2f\n",street?"Street":"Lounge",street?"LED":"warm",head,world[0],world[1],world[2],lamp.light.range,m_pointLightScale);
+    }
+}
+
 // Exact-identity tree library. CPU templates are shared by repeated instances,
 // bounded in memory, and copied into the ordinary draw/shadow path at each LOD.
 bool Device::DrawTreePreview(uint32_t primitive,uint32_t fvf,const void* vertices,uint32_t vertexCount,

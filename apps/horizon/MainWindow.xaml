@@ -73,11 +73,11 @@
      <TextBlock x:Name="CurrentVersionText" FontSize="18" FontWeight="SemiBold"/>
      <TextBlock x:Name="DetectedVersionsText" Foreground="#AAC0C7" FontSize="12" Margin="0,10,0,0"/><TextBlock Text="Checks for a new Horizon app and its bundled graphics. Checking does not change AO or download texture packs." Foreground="#9EB2BA" FontSize="12" Margin="0,10,0,20"/>
      <CheckBox x:Name="AutoUpdates" Content="Check for updates when Horizon starts" IsChecked="True" Click="AutoUpdates_Click" Margin="0,0,0,20"/>
-     <WrapPanel><Button x:Name="CheckUpdatesButton" Content="Check for updates" Click="CheckUpdates_Click" Margin="0,0,10,10"/><Button x:Name="ApplyUpdateButton" Content="Download update" Style="{StaticResource PrimaryButton}" Click="ApplyUpdate_Click" Visibility="Collapsed" Margin="0,0,0,10"/></WrapPanel>
+     <WrapPanel><Button x:Name="CheckUpdatesButton" Content="Check for updates" Click="CheckUpdates_Click" Margin="0,0,10,10"/><Button x:Name="ApplyUpdateButton" Content="Update to latest" Style="{StaticResource PrimaryButton}" Click="ApplyUpdate_Click" Visibility="Collapsed" Margin="0,0,0,10"/></WrapPanel>
      <TextBlock x:Name="UpdateMessage" Text="No update check yet." Margin="0,12,0,8"/>
      <TextBlock x:Name="UpdateDetail" Foreground="#9EB2BA" FontSize="12"/>
      <ProgressBar x:Name="UpdateProgress" Height="4" Minimum="0" Maximum="100" Visibility="Collapsed" Margin="0,16,0,0" Foreground="#C6AD83" Background="#293F46"/>
-     <TextBlock Text="You can check and download while playing. Close the selected AO client and its launcher before applying graphics updates. Existing preferences and texture downloads are kept." Foreground="#819DA9" FontSize="11" Margin="0,24,0,0"/>
+     <TextBlock Text="You can check for updates while playing. Close the selected AO client and its launcher before updating installed graphics. Updates keep your preferences and texture downloads." Foreground="#819DA9" FontSize="11" Margin="0,24,0,0"/>
     </StackPanel></ScrollViewer>
     <ScrollViewer x:Name="ReportPage" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"><StackPanel Margin="0,0,12,12">
      <TextBlock Text="Prepare and review the latest diagnostics, then send them anonymously to dev@asyncstuff.com. No account is needed." Foreground="#9EB2BA" FontSize="12" Margin="0,0,0,16"/>

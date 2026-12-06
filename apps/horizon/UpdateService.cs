@@ -17,8 +17,11 @@ namespace Horizon {
  public sealed class HorizonRelease {
   public string Tag,Name,Url,DownloadUrl,Sha256;public long Bytes;
  }
+ internal sealed class HorizonUpdateDownload {
+  public HorizonRelease Release;public string File="";
+ }
  public static class UpdateService {
-  public const string VersionTag="v0.8.3";
+  public const string VersionTag="v0.8.4";
   public const string Repository="https://github.com/Vitecval/ao-vk-live";
   public const string DownloadName="Rubi-Ka-Horizon-Setup.exe";
   public const string PermanentDownload=Repository+"/releases/latest/download/"+DownloadName;
@@ -55,7 +58,23 @@ namespace Horizon {
    }throw new IOException("Too many download redirects.");
   }
   internal static async Task<string> ReadMetadata(Stream stream,CancellationToken cancel){using(var output=new MemoryStream()){var b=new byte[16384];int n;while((n=await stream.ReadAsync(b,0,b.Length,cancel).ConfigureAwait(false))>0){if(output.Length+n>4000000)throw new IOException("The release list is too large.");output.Write(b,0,n);}return Encoding.UTF8.GetString(output.ToArray());}}
-  public static async Task<HorizonRelease> Check(CancellationToken cancel){using(var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel)){timeout.CancelAfter(TimeSpan.FromSeconds(25));using(var client=Client())using(var response=await Get(client,Api,timeout.Token).ConfigureAwait(false))using(var input=await response.Content.ReadAsStreamAsync().ConfigureAwait(false))return Select("["+await ReadMetadata(input,timeout.Token).ConfigureAwait(false)+"]");}}
+  public static async Task<HorizonRelease> Check(CancellationToken cancel){using(var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel)){timeout.CancelAfter(TimeSpan.FromSeconds(25));using(var client=Client()){
+   client.DefaultRequestHeaders.CacheControl=new System.Net.Http.Headers.CacheControlHeaderValue{NoCache=true,MaxAge=TimeSpan.Zero};
+   using(var response=await Get(client,Api,timeout.Token).ConfigureAwait(false))using(var input=await response.Content.ReadAsStreamAsync().ConfigureAwait(false))return Select("["+await ReadMetadata(input,timeout.Token).ConfigureAwait(false)+"]");}}}
+  internal static async Task<HorizonUpdateDownload> DownloadLatest(Func<CancellationToken,Task<HorizonRelease>> check,Func<HorizonRelease,CancellationToken,Task<string>> download,CancellationToken cancel){
+   var target=await check(cancel);
+   // Releases are cumulative. Refresh an old notification before downloading,
+   // and catch a new release published while that download was in progress.
+   for(int attempt=0;attempt<3;attempt++){
+    cancel.ThrowIfCancellationRequested();
+    if(Compare(target.Tag,VersionTag)<=0)return new HorizonUpdateDownload{Release=target};
+    string file=await download(target,cancel);var latest=await check(cancel);
+    if(latest.Tag==target.Tag&&latest.Sha256==target.Sha256&&latest.Bytes==target.Bytes&&latest.DownloadUrl==target.DownloadUrl)return new HorizonUpdateDownload{Release=target,File=file};
+    if(Compare(latest.Tag,target.Tag)<0)throw new IOException("The available release changed while downloading. Check for updates again before installing.");
+    target=latest;
+   }
+   throw new IOException("New releases are still being published. Your downloads are saved; try updating again shortly.");
+  }
   internal static async Task CopyVerified(Stream source,string path,HorizonRelease release,Action<long,long> progress,CancellationToken cancel){
    long total=0;using(var hash=SHA256.Create())using(var output=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None,65536,true)){
     var b=new byte[65536];int n;while((n=await source.ReadAsync(b,0,b.Length,cancel).ConfigureAwait(false))>0){if(total+n>release.Bytes)throw new IOException("The update is larger than its published size.");await output.WriteAsync(b,0,n,cancel).ConfigureAwait(false);hash.TransformBlock(b,0,n,b,0);total+=n;progress(total,release.Bytes);}

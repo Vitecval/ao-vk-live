@@ -402,7 +402,8 @@ void Device::MakeNativeCodes()
         if (m_skyPlayfield==icc::Playfield && t<g.tiles.size() && g.tiles[t] && ImprovedTile(g.tiles[t]) && g.tiles[t]->m_albedoMap &&
             icc::Target(g.tiles[t]->m_rdbType,g.tiles[t]->m_rdbId)) {
             attributes &= ~32u;
-            if(m_improvedTiles>.5f && m_enhancedOriginal<.5f)attributes &= ~16u;
+            // Both artwork modes now use Enhanced Original's exact paving.
+            // Keep its UV layout instead of the older cropped slab synthesis.
         }
         codes[k] = attributes << 24 | (img & 0xFFu) << 16 |
                    ((img >> 8) & 0xFFu) << 8 | turn;

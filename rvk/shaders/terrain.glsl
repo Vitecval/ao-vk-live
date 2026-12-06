@@ -495,9 +495,22 @@ vec4 NativeTopFiltered(vec2 cell, vec2 dx, vec2 dy, sampler smp,bool maskOnly)
     return total > 0.0 ? vec4(sum.rgb / total,own.a) : own;
 }
 
+vec4 IccPavingTone(vec4 colour)
+{
+    // Match the adjacent neutral aggregate instead of pale polished slabs.
+    // Compress the painted bevels/joints without discarding the HD grain,
+    // changing coverage or altering the light falling across the walkway.
+    float luminance=dot(colour.rgb,vec3(.3,.59,.11));
+    vec3 detail=(colour.rgb-vec3(luminance))*.10;
+    colour.rgb=clamp(vec3(.395,.392,.380)+(luminance-.55)*.45+detail,vec3(.20),vec3(.60));
+    return colour;
+}
+
 vec4 NativeTop(vec2 cell,vec2 dx,vec2 dy,sampler smp)
 {
-    return NativeTopFiltered(cell,dx,dy,smp,false);
+    vec4 colour=NativeTopFiltered(cell,dx,dy,smp,false);
+    if(FL.sharedGroundConfig.w>.5 && NativeCellIcc(cell))colour=IccPavingTone(colour);
+    return colour;
 }
 
 // The lighting pass: the cells' tiles' normal maps (D.terrain.z: their texture's bindless image + 1; R, G each cell's
@@ -682,7 +695,11 @@ vec4 TerrainBaseRaw(uint image, sampler smp, inout TerrainMap m)
     }
     const uint faceImage = m.rock ? TerrainRockImage(0) : image;
     TerrainSettle(texImages[faceImage], m);
-    if (!m.rock) return TerrainTexture(texImages[image], smp, texImages[faceImage], m, vec4(1.0));
+    if (!m.rock) {
+        vec4 colour=TerrainTexture(texImages[image], smp, texImages[faceImage], m, vec4(1.0));
+        if(FL.sharedGroundConfig.w>.5 && D.icc.y>.5 && D.icc.z>.5)colour=IccPavingTone(colour);
+        return colour;
+    }
     vec4 top = m.w.x > 0.002 ? TerrainLay(texImages[image], smp, texImages[faceImage], m, 0) * m.w.x : vec4(0.0);
     vec4 faces = TerrainTexture(texImages[image], smp, texImages[faceImage], m, vec4(1.0)) - top;
     const float side = m.w.y + m.w.z;

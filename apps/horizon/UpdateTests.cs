@@ -29,6 +29,19 @@ namespace Horizon {
    Check(UpdateService.Compare("v0.7.0","v0.7.0-preview.9")>0&&UpdateService.Compare("v0.7.10","v0.7.9")>0,"Semantic release comparison handles stable versions and multi-digit updates");
    var releases=new[]{Release("v0.7.0"),Release("v0.8.0",false,true),Release("v0.7.1",true),Release("v0.7.2")};
    Check(UpdateService.Select(json.Serialize(releases)).Tag=="v0.7.2","Checks choose a complete stable release and ignore previews/drafts");
+   var firstRelease=UpdateService.Select(json.Serialize(new[]{Release("v9.0.1")}));var newest=UpdateService.Select(json.Serialize(new[]{Release("v9.0.3")}));
+   var fetched=new List<string>();int refreshes=0;
+   var ready=await UpdateService.DownloadLatest(token=>{refreshes++;return Task.FromResult(newest);},(release,token)=>{fetched.Add(release.Tag);return Task.FromResult("verified-installer");},cancel);
+   Check(ready.Release==newest&&fetched.SequenceEqual(new[]{newest.Tag})&&refreshes==2,"One click chooses the newest cumulative release and confirms it after downloading");
+   refreshes=0;fetched.Clear();
+   ready=await UpdateService.DownloadLatest(token=>Task.FromResult(++refreshes==1?firstRelease:newest),(release,token)=>{fetched.Add(release.Tag);return Task.FromResult(release.Tag);},cancel);
+   Check(ready.Release==newest&&fetched.SequenceEqual(new[]{firstRelease.Tag,newest.Tag}),"A newer release published during a download is included without another update click");
+   refreshes=0;fetched.Clear();
+   await Refused(async()=>{await UpdateService.DownloadLatest(token=>{if(++refreshes==2)throw new IOException("offline");return Task.FromResult(firstRelease);},(release,token)=>Task.FromResult("verified-old-installer"),cancel);},"A failed final check cannot silently apply an outdated notification");
+   refreshes=0;
+   await Refused(async()=>{await UpdateService.DownloadLatest(token=>Task.FromResult(++refreshes==1?newest:firstRelease),(release,token)=>Task.FromResult("withdrawn-installer"),cancel);},"A withdrawn release is not installed or replaced by a downgrade");
+   refreshes=0;
+   await Refused(async()=>{await UpdateService.DownloadLatest(token=>Task.FromResult(UpdateService.Select(json.Serialize(new[]{Release("v9.0."+(++refreshes))}))),(release,token)=>Task.FromResult("verified-installer"),cancel);},"Continuous new releases stop at a bounded retry limit");
    var malicious=Release("v0.7.3");var asset=(Dictionary<string,object>)((object[])malicious["assets"])[0];asset["browser_download_url"]="https://example.invalid/installer.exe";
    Refused(()=>UpdateService.Select(json.Serialize(new[]{malicious})),"Release metadata cannot redirect the initial installer URL outside the pinned repository");
    asset["browser_download_url"]=UpdateService.Repository+"/releases/download/v0.7.3/"+UpdateService.DownloadName;asset["digest"]="";
@@ -107,7 +120,40 @@ namespace Horizon {
    using(var http=new HttpClient(wrong)){await Refused(async()=>{await IssueReports.Send(report,http,cancel);},"An unrelated acknowledgement cannot mark a report sent");}
    foreach(var status in new[]{HttpStatusCode.NotFound,(HttpStatusCode)429,HttpStatusCode.ServiceUnavailable}){var offline=new Transport{Reply=r=>new HttpResponseMessage(status)};using(var http=new HttpClient(offline)){await Refused(async()=>{await IssueReports.Send(report,http,cancel);},"Unavailable or limited reporting keeps the ZIP available: "+(int)status);}}
    var disabled=new Transport{Reply=r=>new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("{\"enabled\":false}")}};using(var http=new HttpClient(disabled)){await Refused(async()=>{await IssueReports.Send(report,http,cancel);},"Disabled WordPress reporting is detected before uploading a log");}Check(disabled.Requests==1,"The readiness check sends no report body to a disabled receiver");
+   await MainWindow.OneClickUpdateChecks(root,download);
    File.WriteAllText(Path.Combine(root,"UPDATE-TEST-RESULTS.json"),json.Serialize(new{result="passed",checks=Checks,networkContacted=false,emailSent=false,retailClientsChanged=false}));
+  }
+ }
+ public partial class MainWindow {
+  internal static async Task OneClickUpdateChecks(string root,string installer){
+   string savedClient=App.ClientArgument,savedTicket=App.UpdateTicket;bool savedPreview=App.RenderingPreview,savedComplete=App.AppUpdateComplete;
+   var shutdown=System.Windows.Application.Current.ShutdownMode;var checks=new List<string>();MainWindow window=null;
+   try{
+    App.RenderingPreview=true;System.Windows.Application.Current.ShutdownMode=System.Windows.ShutdownMode.OnExplicitShutdown;
+    string target=AppUpdateClient(root,"single click AO folder",false,true);var before=AppUpdateSnapshot(target);
+    var release=new HorizonRelease{Tag="v9.0.3",Sha256=SetupService.Hash(installer),Bytes=new FileInfo(installer).Length,DownloadUrl=UpdateService.Repository+"/releases/download/v9.0.3/"+UpdateService.DownloadName};
+    window=AppUpdateWindow(target,"sender-fixture",false);window.client=target;
+    window.availableUpdate=new HorizonRelease{Tag="v9.0.2"};
+    int downloads=0,starts=0,closes=0;string args="";
+    window.ReleaseChecker=token=>Task.FromResult(release);
+    window.ReleaseDownloader=(chosen,progress,token)=>{downloads++;AppUpdateCheck(chosen==release,"Old notification downloads only the newest release",checks);return Task.FromResult(installer);};
+    window.UpdatedProcessStarter=(file,arguments)=>{starts++;args=arguments;};window.UpdateWindowCloser=()=>{closes++;};
+    await window.ApplyLatestUpdate();
+    AppUpdateCheck(downloads==1&&starts==1&&closes==1,"One click downloads, verifies and starts the update without a second Apply click",checks);
+    string ticket=args.Split('"')[1];var handoff=UpdatePolicyJson().Deserialize<Dictionary<string,object>>(File.ReadAllText(ticket));
+    AppUpdateCheck((string)handoff["client"]==target&&(string)handoff["tag"]==release.Tag&&(string)handoff["updateScope"]=="app","The newest handoff preserves the selected folder without installing absent graphics",checks);
+    window.Close();window=AppUpdateWindow(target,"receiver-fixture",false);
+    AppUpdateCheck(window.DetectedVersionsText.Text.Contains("restoring")&&!window.DetectedVersionsText.Text.Contains("No AO folder selected"),"The receiving window restores the folder instead of reporting that none was selected",checks);
+    window.AppInstaller=()=>{
+     window.Dispatcher.Invoke(new Action(()=>AppUpdateCheck(window.client==target&&window.FolderPath.Text==target&&window.SidebarClient.Text==target&&window.DetectedVersionsText.Text.Contains(target),"The validated AO folder is displayed before app installation starts",checks)));
+     return installer;
+    };
+    string restarted="";window.UpdatedProcessStarter=(file,arguments)=>{restarted=arguments;};window.UpdateWindowCloser=()=>{};
+    await window.CompleteAppUpdate(AppUpdateTicket(target,"app"));
+    AppUpdateCheck(restarted.Contains("--client \""+target+"\""),"Restart explicitly carries the chosen AO folder, including spaces",checks);
+    AppUpdateCheck(AppUpdateSame(before,AppUpdateSnapshot(target)),"Update selection and handoff leave AO files, settings and timestamps unchanged",checks);
+    File.WriteAllText(Path.Combine(root,"ONE-CLICK-UPDATE-RESULTS.json"),UpdatePolicyJson().Serialize(new{result="passed",checks,networkContacted=false,gameLaunched=false,retailClientsChanged=false}));
+   }finally{if(window!=null)window.Close();App.ClientArgument=savedClient;App.UpdateTicket=savedTicket;App.RenderingPreview=savedPreview;App.AppUpdateComplete=savedComplete;System.Windows.Application.Current.ShutdownMode=shutdown;}
   }
  }
 }

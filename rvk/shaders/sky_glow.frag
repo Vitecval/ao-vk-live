@@ -8,6 +8,7 @@
 #include "sky_common.glsl"
 
 layout(set = 0, binding = 0) uniform sampler2D skyView;   // (atmos_view.frag; a black texture without it)
+layout(set = 0, binding = 2) uniform sampler2D moonArtwork;
 layout(std140, set = 0, binding = 1) uniform Params {
     mat4 invViewProj;   // clip -> world, the sky's camera (raw D3DMATRIX memory, as sun.frag)
     vec4 view;          // xy: the target's size; z: 1 our own sky (the table), 0 the twilight over the game's
@@ -21,6 +22,7 @@ layout(std140, set = 0, binding = 1) uniform Params {
     vec4 meteor0, meteor1;         // a shooting star: its start (xyz), how far its head is along its path (w, rad);
                                    // the axis its path turns about (xyz), where it burns out (w, rad; < 0 none)
     vec4 auroraColour;             // rgb: the aurora's green (its glow low down)
+    vec4 moon,moonLook;            // fallback planet direction/radius; night fade, original artwork present
 } P;
 
 layout(location = 0) out vec4 outScene;
@@ -226,14 +228,20 @@ void main()
             // Preserve daytime luminance and the scattering around the suns;
             // no exposure/gamma lift of world surfaces or the interface.
             float up=pow(clamp(dir.y,0.,1.),.45);
-            vec3 hue=mix(vec3(.68,.79,.91),vec3(.30,.51,.78),up);
-            hue/=max(dot(hue,vec3(.3,.59,.11)),.01);
-            float energy=dot(sky,vec3(.3,.59,.11));
             float day=1.-clamp(P.night.z-1.,0.,1.);
-            float fairEnergy=mix(mix(.68,.46,up),mix(.90,.66,up),P.auroraColour.w);
-            energy=mix(energy,max(energy*1.12,fairEnergy),day);
-            sky=mix(sky,hue*energy,mix(.30,.80,day));
-            vec3 nightSky=mix(vec3(.025,.045,.08),vec3(.007,.014,.034),up);
+            // Keep the physical scattering and sun gradient. A small reduction
+            // in saturation retains softness without a forced pastel-blue floor.
+            float energy=dot(sky,vec3(.3,.59,.11));
+            sky=mix(vec3(energy),sky,.91);
+            // AO presents these radiances without an sRGB transfer. Calibrate
+            // a clear daytime sky without flattening its atmospheric variation
+            // or forcing the old saturated pastel-blue palette.
+            float clearDay=smoothstep(.03,.22,P.sky2.y)*day;
+            vec3 natural=mix(vec3(.61,.70,.79),vec3(.26,.44,.65),up);
+            float reference=dot(natural,vec3(.3,.59,.11));
+            vec3 physical=sky*max(1.,reference/max(energy,.005));
+            sky=mix(sky,mix(physical,natural,.65),clearDay);
+            vec3 nightSky=mix(vec3(.011,.018,.029),vec3(.0025,.0045,.009),up);
             sky=mix(sky,max(sky*.65,nightSky),clamp(P.night.z-1.,0.,1.));
         }
         // Our night sky over it: the stars, the galaxy, a shooting star, an aurora - dimmed through the air near the
@@ -254,6 +262,29 @@ void main()
             float ls = dot(lit, vec3(0.3, 0.59, 0.11)), sl = dot(sky, vec3(0.3, 0.59, 0.11));
             float seen = ls * ls / (ls * ls + 0.16 * sl * sl + 1e-12);
             sky += lit * shown * through * seen;
+        }
+        if(P.moon.w>0. && P.moonLook.x>0. && dir.y>0.) {
+            vec3 forward=normalize(P.moon.xyz),axis=abs(forward.y)>.98?vec3(0.,0.,1.):vec3(0.,1.,0.);
+            vec3 right=normalize(cross(axis,forward));
+            vec3 up=cross(forward,right);
+            float z=dot(dir,forward);
+            vec2 q=vec2(dot(dir,right),dot(dir,up))/max(z*P.moon.w,1e-5);
+            float radius=length(q);
+            if(z>0. && radius<1.) {
+                float edge=1.-smoothstep(.965,1.,radius);
+                vec3 planet;float alpha=edge;
+                vec3 normal=vec3(q,sqrt(max(1.-dot(q,q),0.)));
+                float phase=dot(normal,normalize(vec3(-.88,.18,-.22)));
+                float lit=smoothstep(-.035,.035,phase)*pow(max(phase,0.),.55);
+                if(P.moonLook.y>.5) {
+                    vec4 original=textureLod(moonArtwork,q*vec2(.5,-.5)+.5,0.);
+                    planet=original.rgb*vec3(.85,.25,.19)*mix(.025,1.,lit);alpha*=original.a;
+                }else{
+                    float craters=.55+.45*Fbm3(normal*19.+4.);
+                    planet=vec3(.48,.125,.09)*craters*mix(.025,1.,lit);
+                }
+                sky=mix(sky,planet,alpha*P.moonLook.x*smoothstep(0.,.10,dir.y));
+            }
         }
         vec4 cloud=FairClouds(dir);
         sky=mix(sky,cloud.rgb,cloud.a);

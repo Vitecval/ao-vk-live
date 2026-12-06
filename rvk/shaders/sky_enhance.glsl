@@ -3,8 +3,10 @@ float FairDensity(vec3 p) {
     float height=smoothstep(0.,.18,p.y)*(1.-smoothstep(.55,1.2,p.y));
     vec3 q=p*vec3(1.,1.2,1.);
     float mass=Noise3(q*.85)*.65+Noise3(q*1.9+7.1)*.35;
-    float billow=.65*Noise3(q*5.4+13.7)+.35*Noise3(q*11.1+31.4);
-    return max(mass-mix(.49,.43,P.auroraColour.w)-(1.-height)*.25-(1.-billow)*.14,0.)*height*7.;
+    float billow=.48*Noise3(q*5.4+13.7)+.30*Noise3(q*11.1+31.4)+.15*Noise3(q*23.3+8.6)+.07*Noise3(q*47.1+21.);
+    float night=clamp(P.sky3.y,0.,1.)*(1.-P.moonLook.z);
+    // Smaller, irregular banks with eroded edges instead of broad painted blobs.
+    return max(mass-mix(.46,.43,P.auroraColour.w)-night*.105-(1.-height)*.25-(1.-billow)*.19,0.)*height*6.;
 }
 
 vec4 FairClouds(vec3 ray) {
@@ -18,8 +20,8 @@ vec4 FairClouds(vec3 ray) {
     float end=-up+sqrt(up*up+2.*radius*top+top*top),stepLength=(end-start)/48.;
     vec3 sun=normalize(P.sky2.xyz),lightDir=normalize(vec3(sun.x,max(sun.y,.18),sun.z));
     float day=max(1.-P.sky3.y,.82*P.auroraColour.w),sunset=(1.-smoothstep(.03,.32,abs(sun.y)))*day;
-    vec3 ambient=mix(vec3(.055,.085,.15),vec3(.38,.49,.66),day);
-    vec3 sunlight=mix(vec3(.27,.36,.54),mix(vec3(1.12,1.10,1.04),vec3(1.25,.74,.44),sunset*.8),day);
+    vec3 ambient=mix(vec3(.012,.019,.031),vec3(.28,.33,.40),day);
+    vec3 sunlight=mix(vec3(.055,.067,.09),mix(vec3(1.04,1.02,.98),vec3(1.18,.78,.53),sunset*.8),day);
     float silver=pow(max(dot(ray,sun),0.),12.);
     vec3 colour=vec3(0.);float through=1.;
     for(int i=0;i<48;++i) {
@@ -29,8 +31,8 @@ vec4 FairClouds(vec3 ray) {
         vec3 p=vec3(at.x,height,at.z)+vec3(drift.x,0.,drift.z);
         float density=FairDensity(p);
         if(density>.001) {
-            float shadow=FairDensity(p+lightDir*.45)*.85;
-            float lit=exp(-shadow*2.4);
+            float shadow=FairDensity(p+lightDir*.20)*.22+FairDensity(p+lightDir*.52)*.34+FairDensity(p+lightDir*1.05)*.44;
+            float lit=exp(-shadow*3.1);
             float alpha=1.-exp(-density*stepLength*3.2);
             vec3 scattering=ambient+sunlight*(lit*.78+silver*.35*exp(-shadow));
             colour+=through*alpha*scattering;through*=1.-alpha;
@@ -40,9 +42,9 @@ vec4 FairClouds(vec3 ray) {
     float alpha=1.-through;
     if(alpha<.001)return vec4(0.);
     float haze=1.-exp(-start*.065);
-    vec3 hazeColour=mix(vec3(.08,.12,.21),vec3(.57,.68,.81),day);
+    vec3 hazeColour=mix(vec3(.012,.020,.034),vec3(.57,.64,.73),day);
     colour=mix(colour/alpha,hazeColour,haze*.6);
-    return vec4(colour,alpha*smoothstep(0.,.065,ray.y)*mix(.65,1.,smoothstep(.02,.20,ray.y)));
+    return vec4(colour,alpha*smoothstep(0.,.065,ray.y)*mix(.65,1.,smoothstep(.02,.20,ray.y))*mix(1.,.18,clamp(P.sky3.y,0.,1.)*(1.-P.moonLook.z)));
 }
 
 // Revision 39's smooth hull and engine pods, restored from the prior shader.

@@ -115,6 +115,8 @@ void Device::SetSkyPlayfield(uint32_t playfield, uint64_t generation)
     m_lightsPrev.clear();
     m_lightsCur.clear();
     m_pointShadowCount=0;
+    if(m_nightMoonTexture){DestroyTexture(m_nightMoonTexture);m_nightMoonTexture=nullptr;}
+    m_moonSeenFrame=~0ull;m_skySeenFrame=~0ull;m_moonFade=0;
     std::fill(std::begin(m_pointShadowLights),std::end(m_pointShadowLights),PointShadowLight{});
     m_churnLeft.clear();
     m_daylight=0;
@@ -514,7 +516,7 @@ void Device::UpdateSkyModel()
 // RVK_Aurora 1, wandering in strength).
 void Device::UpdateNightSky()
 {
-    const float clear = ClearSky();
+    const float clear = m_skyStyle>.5f && !m_cloudParams.enable ? std::max(ClearSky(),.88f*(1.f-StormSky())):ClearSky();
     m_starsDark = m_cond.ourStars * clear;
     const double t = SkyClock();
     // The shooting star.
@@ -620,9 +622,9 @@ void Device::DrawSkyGlow()
         return;
     struct Push {
         d3d::Matrix invViewProj;
-        float view[4], sky[16], star[3][4], night[4], meteor[2][4], aurora[4];
+        float view[4], sky[16], star[3][4], night[4], meteor[2][4], aurora[4], moon[4], moonLook[4];
     } push{};
-    static_assert(sizeof(Push) == 256, "sky_glow.frag's parameters");
+    static_assert(sizeof(Push) == 288, "sky_glow.frag's parameters");
     // Sky rays need rotation only: world translation loses precision at AO coordinates.
     auto skyView=m_view,skyProj=m_proj;
     skyView.m[3][0]=skyView.m[3][1]=skyView.m[3][2]=0.0f;
@@ -678,7 +680,17 @@ void Device::DrawSkyGlow()
         push.sky[11]=ship::TrafficDensity(m_skyTraffic,m_skyPlayfield,m_indoors);
         push.sky[12]=float(m_skyPlayfield);push.sky[13]=std::clamp(NightAmount(),0.f,1.f);
         push.night[1]=float(std::fmod(m_frameClock,7200.0));
+        const bool nativeMoon=m_moonSeenFrame!=~0ull && m_moonSeenFrame+30>=m_frameNumber && m_moonSeenDir[1]>.10f;
+        push.moonLook[2]=std::clamp(StormSky(),0.f,1.f);
+        // Soft skies own the disc even when AO submits a native moon. Its
+        // fixed-function material may be almost black at night; detecting it
+        // must not disable the visible moon while retaining only its light.
+        if(outdoors && m_skyStyle>.5f && NightAmount()>.01f){
+            std::memcpy(push.moon,m_moonPos,3*sizeof(float));push.moon[3]=m_nightMoonRadius;
+            push.moonLook[0]=std::clamp(NightAmount(),0.f,1.f);push.moonLook[1]=m_nightMoonTexture?1.f:0.f;
+        }
         if(m_dumpFile)std::fprintf(m_dumpFile,"# Sky enhancements: clouds %.0f; traffic %.0f; sky-only, no ground shadows or illumination changes\n",push.view[3],push.sky[11]);
+        if(m_dumpFile)std::fprintf(m_dumpFile,"# Night lighting: moon %.3f towards %.3f %.3f %.3f; fallback disc %.0f; shadow map %s; soft disc %.0f; native above %u; light RGB %.3f %.3f %.3f\n",m_moonFade,m_moonPos[0],m_moonPos[1],m_moonPos[2],push.moonLook[0]>0.f&&!nativeMoon?1.f:0.f,m_shadowValid&&m_shadowIsMoon?"moon":"other/off",push.moonLook[0]>0.f?1.f:0.f,unsigned(nativeMoon),m_moonColour[0],m_moonColour[1],m_moonColour[2]);
     }
     FlushGroup();
     EnsureRingSpace(sizeof(push) + m_props.limits.minUniformBufferOffsetAlignment);
@@ -701,12 +713,14 @@ void Device::DrawSkyGlow()
     Frame& frame = m_frames[m_frameIndex];
     vmaFlushAllocation(m_allocator, frame.ringAllocation, parameterOffset, sizeof(push));
     VkDescriptorBufferInfo parameters{frame.ring, parameterOffset, sizeof(push)};
-    VkWriteDescriptorSet writes[2] = {w, {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}};
+    VkWriteDescriptorSet writes[3] = {w, {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}, {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}};
     writes[1].dstBinding = 1;
     writes[1].descriptorCount = 1;
     writes[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     writes[1].pBufferInfo = &parameters;
-    vkCmdPushDescriptorSetKHR(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_skyGlowLayout, 0, 2, writes);
+    VkDescriptorImageInfo moonImage{m_linearSampler,m_nightMoonTexture?m_nightMoonTexture->m_view:m_blackTexture->m_view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    writes[2].dstBinding=2;writes[2].descriptorCount=1;writes[2].descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;writes[2].pImageInfo=&moonImage;
+    vkCmdPushDescriptorSetKHR(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_skyGlowLayout, 0, 3, writes);
     vkCmdDraw(cmd, 3, 1, 0, 0);
     m_cache = StateCache{};                      // (not the scene's pipeline: its state set again)
     m_arenaBound = m_bindlessBound = false;

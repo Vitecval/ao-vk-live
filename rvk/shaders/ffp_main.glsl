@@ -80,6 +80,7 @@ vec3 gPbrAlbedo = vec3(0.0), gPbrNormal = vec3(0.0, 0.0, 1.0), gPbrSpec = vec3(0
 vec3 gLightingNormal=vec3(0.,1.,0.); // final normal after material perturbation (debug26)
 float gPbrAo = 1.0, gPbrRough = 1.0, gPbrMetal = 0.0;
 float gIccReflection = 1.0; // verified ICC targets only; direct physical highlights stay enabled
+bool gIccMattePaving = false;
 
 #ifndef RVK_PREPASS_CUTOUT                       // (the pre-pass: depth only, no colour attachment)
 layout(location = 0) out vec4 outColor;
@@ -1053,6 +1054,11 @@ void main()
                 gPbrRough=mix(corrected,max(corrected,0.90),pow(amount,0.65));
             }
             gPbrMetal = clamp(orm.b, 0.0, 1.0);
+            // SharedGround+ keeps the HD artwork and joints of ICC's 21/22
+            // paving, but treats it as concrete, including its border strips.
+            // Facades and other tile families retain their own materials.
+            gIccMattePaving=iccTarget && gPbrBase && terrainMapped && FL.sharedGroundConfig.w>.5;
+            if(gIccMattePaving){gPbrRough=max(gPbrRough,.94);gPbrMetal=0.;gIccReflection=.06;}
             if((D.mat.z & MAT_MATTE_TEMPLE)!=0u){gPbrRough=1.0;gPbrMetal=0.0;}
             if(iccTarget && gPbrBase && terrainMapped && TerrainNative() && NativeCellRefined(terrain.uv[0])) {
                 gPbrRough=max(gPbrRough,.58);gPbrMetal=0.;
@@ -1362,7 +1368,7 @@ void main()
     // (D.mat.z & MAT_EMISSIVE) adds the light the surface gives off, whatever lights it, x RVK_PbrGlow (FL.pbr2.z) -
     // beyond white with HDR, for the bloom.
     const bool readableSign = (D.mat.z & MAT_READABLE_SIGN)!=0u;
-    // These two authored labels are already legible in their diffuse maps.
+    // Reviewed labels and white-backed posters are legible in their diffuse maps.
     // A bounded self-lit face keeps the original dark glyphs on their light
     // panel below the default bloom threshold, without dimming nearby lamps.
     if (readableSign) current.rgb = t0.rgb * 0.45;
@@ -1460,7 +1466,7 @@ void main()
     if (gPbrOn)
         reflectivity = max(reflectivity, FL.pbr.z * (1.0 - smoothstep(0.1, 0.55, gPbrRough)) * mix(0.12, 0.9, gPbrMetal));
     reflectivity *= gIccReflection * FL.windowLife.w;
-    if((D.mat.z & (MAT_MATTE_TEMPLE|MAT_READABLE_SIGN))!=0u)reflectivity=0.0;
+    if(gIccMattePaving || (D.mat.z & (MAT_MATTE_TEMPLE|MAT_READABLE_SIGN))!=0u)reflectivity=0.0;
     // ... and their albedo for indirect light is the diffuse part: none on metal, less in occluded creases.
     if (gPbrOn && !gPbrBase)
         albedo *= (1.0 - gPbrMetal) * gPbrAo;

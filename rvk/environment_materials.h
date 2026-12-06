@@ -2,6 +2,12 @@
 #include <cstdint>
 
 namespace rvk::environment {
+// The four white-backed ICC profession posters. Their pictures should stay
+// legible instead of behaving like broad white lamps at night.
+inline bool BacklitPoster(uint32_t type,uint32_t id) {
+    if(type!=1010004 && type!=1010016 && type!=1010017)return false;
+    return id==117690 || id==117692 || id==117696 || id==117698;
+}
 // Reviewed normal/Fixer Grid destination and emergency-exit faces: retain text contrast
 // instead of treating their light backgrounds as broad emissive lamps.
 inline bool ReadableGridSign(uint32_t type, uint32_t id) {

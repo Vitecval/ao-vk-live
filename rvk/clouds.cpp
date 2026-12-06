@@ -379,12 +379,13 @@ bool Device::CreateCloudResources(std::string* error)
             return false;
         // The sky's twilight and glow (sky.cpp DrawSkyGlow): the same, its push constants the sky model too.
         // (One image: our sky's view table - atmosphere.cpp.)
-        const VkDescriptorSetLayoutBinding skyBinding[2] = {
+        const VkDescriptorSetLayoutBinding skyBinding[3] = {
             {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-            {1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
+            {1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+            {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
         VkDescriptorSetLayoutCreateInfo skySet{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
         skySet.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
-        skySet.bindingCount = 2;
+        skySet.bindingCount = 3;
         skySet.pBindings = skyBinding;
         if (!Check(vkCreateDescriptorSetLayout(m_device, &skySet, nullptr, &m_skyGlowSetLayout), "sky set layout", error))
             return false;
@@ -648,6 +649,7 @@ Texture* Device::CreateBlueNoise()
 
 void Device::DestroyCloudResources()
 {
+    if(m_nightMoonTexture){DestroyTexture(m_nightMoonTexture);m_nightMoonTexture=nullptr;}
     if (m_cloudSunRay) { DestroyTexture(m_cloudSunRay); m_cloudSunRay = nullptr; }
     if (m_terrainSunMap) { DestroyTexture(m_terrainSunMap); m_terrainSunMap = nullptr; }
     for (Texture*& t : m_printMap)

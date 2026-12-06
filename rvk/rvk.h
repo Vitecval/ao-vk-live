@@ -1516,6 +1516,7 @@ private:
     static bool IsCarrierItem(const CapturedLight& c, const ShadowItem& item);
     std::vector<CapturedLight> m_lightsCur, m_lightsPrev;   // point / spot lights used this / last frame
     void CaptureLight(LightSlot& slot);
+    void CaptureStreetLamp(uint32_t fvf,const void* vertices,uint32_t vertexCount);
 
     // Sun shadows (shadow.cpp)
     uint32_t m_shadowSize = 4096;                // sun shadow map size (pixels, each cascade)
@@ -1759,6 +1760,8 @@ private:
     float m_moonDir[3] = {0.0f, -1.0f, 0.0f};    // the direction its light travels
     float m_moonColour[3] = {};                  // its light now (0: none)
     float m_moonFade = 0.0f;                     // 0..1: how much the moon lights (night x its height x the setting)
+    Texture* m_nightMoonTexture = nullptr;       // retained original planet artwork for Soft sky's fallback moon
+    float m_nightMoonRadius = .055f;
     float m_shadowLightDir[3] = {0.0f, -1.0f, 0.0f};   // what the shadow map is drawn from: the sun, or the moon
     float m_trueSunDir[3] = {0.0f, -1.0f, 0.0f};   // the sun's light's way, below the horizon too (last seen)
     // Sky weather (sky.cpp): how cloudy, from the clock.

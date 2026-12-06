@@ -2940,6 +2940,7 @@ bool g_sharedTerrainTest=false, g_sharedTerrainTurn=false, g_sharedTerrainMask=f
 uint32_t g_sharedTerrainId=0;
 uint32_t g_sharedTerrainType=1010006;
 std::string g_sharedTerrainSource;
+float g_iccArtworkFixture=0.f;
 bool g_sharedTerrainAuthored=false, g_sharedTerrainRoadMask=false, g_groundPaletteControl=false, g_groundPersonal=false;
 bool g_terrainLightingFixture=false, g_terrainRockyRoad=false, g_terrainLightingNight=false;
 bool g_terrainLightingOccluder=false;
@@ -4362,6 +4363,9 @@ float g_duskRays = 1.0f;                      // --dusk-rays X: RVK_DuskRays
 // eye - in that colour, which the fog takes too (the zone's sky: 4FE6D9 the user's teal); RVK_ProcSky replaces it.
 uint32_t g_skyDome = 0;
 bool g_skyEnhanceFixture=false;
+std::string g_skyMoonArt;
+bool g_skyMoonAbove=false;
+bool g_skyGroundCombined=false;
 float g_skyCameraOffset=0.f;
 float g_skyClouds=0.f,g_skyTraffic=0.f;
 bool g_procSky = true;                        // --proc-sky 0|1: RVK_ProcSky
@@ -4586,6 +4590,9 @@ void RunWaterScene(D& dev, int frames, const std::string& shot)
                 props.insert(props.end(), q, q + 6);
             }
     };
+    // A close, human-sized caster standing on dry land. The water props alone
+    // cannot prove that moon shadows reach the terrain receiver.
+    if(g_skyEnhanceFixture)box(0.f,height(0.f,-14.f)+1.4f,-14.f,.8f,2.8f,.8f,0xFF808080);
     if (coast) {
         for (int i = 0; i < 9; ++i)
             box(-12.0f + float(i) * 0.1f, 1.5f, 30.0f + float(i) * 6.0f, 0.5f, 7.0f, 0.5f, 0xFF6A5038);   // pier posts
@@ -4674,6 +4681,7 @@ void RunWaterScene(D& dev, int frames, const std::string& shot)
     Device::WaterParams wp;
     dev.SetSkyPlayfield(g_skyZone);
     dev.SetNativeGroundOn(g_nativeOn); // exercise the same explicit terrain-mode selection as the live settings
+    if(g_skyGroundCombined){dev.SetNativeGroundOn(false);dev.SetKnob(Knob::TerraBlend,2);}
     wp.style = g_waterStyle;
     wp.waves = g_waterWaves;
     wp.swimRipples = g_waterSwim;
@@ -4683,6 +4691,13 @@ void RunWaterScene(D& dev, int frames, const std::string& shot)
     if(g_areaLight>0.f)dev.SetPointShadows(4); // regional molten-light fixture matches the live lamp budget
     if (g_waterNoPrepass)
         dev.SetKnob(rvk::Knob::Prepass, false);
+    Texture* moonFixture=nullptr;
+    if(!g_skyMoonArt.empty()){
+        maps::Image image;std::string error;if(!maps::LoadImage(g_skyMoonArt,&image,&error))throw std::runtime_error(error);
+        std::vector<uint32_t> pixels(size_t(image.w)*image.h);
+        for(size_t i=0;i<pixels.size();++i){auto* c=&image.rgba[i*4];pixels[i]=uint32_t(c[3])<<24|uint32_t(c[0])<<16|uint32_t(c[1])<<8|c[2];}
+        moonFixture=dev.CreateTexture(image.w,image.h,pixels.data());dev.SetTextureRdbId(moonFixture,16807,1010004,0);
+    }
     const uint32_t sky = g_waterNight ? 0xFF101828u : 0xFF8FB0CCu;
     if (g_sweepSteps > 0)
         frames = g_sweepSteps * g_sweepHold;
@@ -4811,6 +4826,14 @@ void RunWaterScene(D& dev, int frames, const std::string& shot)
             dev.SetTexture(0, nullptr);
             dev.DrawIndexedPrimitive(TriangleList, kFvfMesh, dome.data(), uint32_t(dome.size()), domeIdx.data(),
                                      uint32_t(domeIdx.size()));
+            if(moonFixture){
+                VtxMesh planet[49];std::vector<uint16_t> indices;
+                for(int y=0;y<7;++y)for(int x=0;x<7;++x)planet[y*7+x]={300.f+(x-3)*12.f,(g_skyMoonAbove?240.f:-240.f)+(y-3)*12.f,300.f,0,0,-1,0xffffffffu,x/6.f,y/6.f};
+                for(int y=0;y<6;++y)for(int x=0;x<6;++x){uint16_t a=uint16_t(y*7+x);indices.insert(indices.end(),{a,uint16_t(a+7),uint16_t(a+1),uint16_t(a+1),uint16_t(a+7),uint16_t(a+8)});}
+                dev.SetTexture(0,moonFixture);dev.SetRenderState(RS_ALPHABLENDENABLE,1);dev.SetRenderState(RS_SRCBLEND,BLEND_SRCALPHA);dev.SetRenderState(RS_DESTBLEND,BLEND_INVSRCALPHA);
+                dev.DrawIndexedPrimitive(TriangleList,kFvfMesh,planet,49,indices.data(),uint32_t(indices.size()));
+                dev.SetRenderState(RS_ALPHABLENDENABLE,0);
+            }
             dev.SetDrawVisual(0, nullptr);
             dev.SetRenderState(RS_ZWRITEENABLE, 1);
             dev.SetRenderState(RS_FOGENABLE, 1);
@@ -4844,6 +4867,17 @@ void RunWaterScene(D& dev, int frames, const std::string& shot)
             dev.SetDrawVisual(0, nullptr);
         }
         // The ground: base pass, then the light pass (lightmap + ambient, multiplied).
+        if(g_skyGroundCombined){
+            dev.SetDrawVisual(uint32_t(VisualKind::Terrain),"AnarchyGround_t");
+            dev.SetRenderState(RS_LIGHTING,1);dev.SetRenderState(RS_AMBIENT,0xFF282828);
+            dev.SetTexture(0,lightmap);dev.SetTextureStageState(0,TSS_TEXCOORDINDEX,1);dev.SetTextureStageState(0,TSS_COLOROP,TOP_ADD);
+            dev.SetTexture(1,ground);dev.SetTextureStageState(1,TSS_TEXCOORDINDEX,0);dev.SetTextureStageState(1,TSS_COLOROP,TOP_MODULATE);
+            dev.SetTextureStageState(1,TSS_COLORARG1,TA_TEXTURE);dev.SetTextureStageState(1,TSS_COLORARG2,TA_CURRENT);
+            dev.SetRenderState(RS_ALPHABLENDENABLE,0);
+            dev.DrawPrimitive(TriangleList,kFvfTerrain,terrain.data(),uint32_t(terrain.size()));
+            dev.SetTexture(1,nullptr);dev.SetTextureStageState(1,TSS_COLOROP,TOP_DISABLE);
+            dev.SetDrawVisual(0,nullptr);
+        }else{
         dev.SetRenderState(RS_LIGHTING, 0);
         dev.SetRenderState(RS_ALPHABLENDENABLE, 0);
         dev.SetTexture(0, ground);
@@ -4865,6 +4899,7 @@ void RunWaterScene(D& dev, int frames, const std::string& shot)
         for (size_t at = 0; at < terrain.size(); at += kChunkVerts)
             dev.DrawPrimitive(TriangleList, kFvfTerrain, terrain.data() + at,
                               uint32_t(std::min<size_t>(kChunkVerts, terrain.size() - at)));
+        }
         dev.SetTextureStageState(0, TSS_TEXCOORDINDEX, 0);
         dev.SetRenderState(RS_ZFUNC, CMP_LESSEQUAL);
         dev.SetRenderState(RS_ALPHABLENDENABLE, 0);
@@ -5032,6 +5067,7 @@ void RunWaterScene(D& dev, int frames, const std::string& shot)
         }
         dev.EndFrame();
     }
+    if(moonFixture)dev.DestroyTexture(moonFixture);
     dev.DestroyTexture(ground);
     dev.DestroyTexture(lightmap);
     dev.DestroyTexture(waterTex);
@@ -5794,6 +5830,7 @@ int g_leafForest = 0;              // --leaf-forest N: an N x N grid of the tree
 float g_crownShade = 1.0f;         // --crown-shade X: RVK_CrownShade
 bool g_freeCam = false;            // --free-cam: the free camera on from frame 10, turning and moving ahead (Device::SetFreeCam)
 bool g_leafToggleTest=false;
+bool g_leafLampFixture=false;
 int g_leafArtDelay=0;
 std::string g_leafArt;             // --leaf-art ATLAS.png[,NORMAL.png]: a tree type's own leaf art (ao-assets leaf-art)
                                    // on every canopy (cut-out part) of the trees - leaves.cpp BakeOwnCanopy
@@ -5919,8 +5956,13 @@ void RunLeafScene(D& dev, int frames, const std::string& shot, const std::string
                        : g_leafForest > 0 ? 14.0f : std::max(1.1f * tallest, 0.75f * x);
     const float camY = g_leafCamHeight >= 0.0f ? g_leafCamHeight : g_leafForest > 0 ? 2.0f : tallest / 3.0f;
     auto groundPixels = Checker(64, 8, 0xFF4A6A30, 0xFF42602A);
+    if(g_leafLampFixture)groundPixels=Checker(64,8,0xFF74787D,0xFF60656A);
     Texture* ground = dev.CreateTexture(64, 64, groundPixels.data());
+    std::vector<uint32_t> nightMap(64*64,0xFF282828);
+    Texture* lampLightmap=g_leafLampFixture?dev.CreateTexture(64,64,nightMap.data()):nullptr;
+    if(g_leafLampFixture){dev.SetKnob(Knob::TerraBlend,2);dev.SetNativeGroundOn(false);}
     dev.SetLeaves(g_leafSettings);
+    if(g_skyZone)dev.SetSkyPlayfield(g_skyZone);
     dev.SetKnob(rvk::Knob::CrownShade, g_crownShade);
     if (g_folEdges >= 0) dev.SetKnob(rvk::Knob::FolEdges, float(g_folEdges));
     if (g_folDither >= 0.0f) dev.SetKnob(rvk::Knob::FolDither, g_folDither);
@@ -5950,7 +5992,7 @@ void RunLeafScene(D& dev, int frames, const std::string& shot, const std::string
             Sleep(16);
         dev.BeginFrame();
         dev.SetViewport({0, 0, g_width, g_height, 0.0f, 1.0f});
-        dev.Clear(CLEAR_TARGET | CLEAR_ZBUFFER, 0xFF8AB0D8, 1.0f);
+        dev.Clear(CLEAR_TARGET | CLEAR_ZBUFFER, g_sunDirSet&&g_sunDir[1]>0?0xFF050A12:0xFF8AB0D8, 1.0f);
         const float cameraDistance=dist+g_leafCamTravel*float(frame)/float(std::max(frames-1,1));
         const float ex = mid + cameraDistance * std::sin(g_leafCamYaw), ez = -cameraDistance * std::cos(g_leafCamYaw);
         const float lookY = g_leafForest > 0 ? camY + 3.0f : tallest * 0.45f;
@@ -5973,7 +6015,7 @@ void RunLeafScene(D& dev, int frames, const std::string& shot, const std::string
         dev.SetRenderState(RS_CULLMODE, CULL_NONE);
         dev.SetRenderState(RS_ALPHABLENDENABLE, 0);
         dev.SetRenderState(RS_ALPHATESTENABLE, 0);
-        dev.SetRenderState(RS_AMBIENT, 0xFF606060);
+        dev.SetRenderState(RS_AMBIENT, g_leafLampFixture?0xFF282828:g_sunDirSet&&g_sunDir[1]>0?0xFF151B24:0xFF606060);
         dev.SetRenderState(RS_LIGHTING, 1);
         dev.SetRenderState(RS_DIFFUSEMATERIALSOURCE, MCS_MATERIAL);
         Material mat{{1, 1, 1, 1}, {1, 1, 1, 1}, {0, 0, 0, 0}, {0, 0, 0, 0}, 0.0f};
@@ -5981,7 +6023,8 @@ void RunLeafScene(D& dev, int frames, const std::string& shot, const std::string
         Light sun{};
         sun.type = LIGHT_DIRECTIONAL;
         sun.diffuse = {0.9f, 0.85f, 0.75f, 1};
-        sun.direction = {0.45f, -0.75f, 0.5f};
+        sun.direction = g_sunDirSet?Vector{g_sunDir[0],g_sunDir[1],g_sunDir[2]}:Vector{0.45f,-0.75f,0.5f};
+        if(g_sunDirSet&&g_sunDir[1]>0)sun.diffuse={.03f,.04f,.06f,1};
         dev.SetLight(0, sun);
         dev.LightEnable(0, true);
         dev.SetTextureStageState(0, TSS_COLOROP, TOP_MODULATE);
@@ -5994,7 +6037,21 @@ void RunLeafScene(D& dev, int frames, const std::string& shot, const std::string
             const float r = 200.0f;
             VtxMesh q[4] = {{-r + mid, 0, -r, 0, 1, 0, 0xFFFFFFFF, 0, 0}, {r + mid, 0, -r, 0, 1, 0, 0xFFFFFFFF, 40, 0},
                             {r + mid, 0, r, 0, 1, 0, 0xFFFFFFFF, 40, 40}, {-r + mid, 0, r, 0, 1, 0, 0xFFFFFFFF, 0, 40}};
-            dev.DrawPrimitive(TriangleFan, kFvfMesh, q, 4);
+            if(g_leafLampFixture){
+                struct TerrainVertex{float x,y,z,nx,ny,nz,u,v,s,t;};
+                TerrainVertex terrain[6];const int corners[6]={0,3,1,1,3,2};
+                for(int i=0;i<6;++i){const auto& v=q[corners[i]];terrain[i]={v.x,v.y,v.z,0,1,0,v.u,v.v,v.u/40.f,v.v/40.f};}
+                dev.SetDrawVisual(uint32_t(VisualKind::Terrain),"AnarchyGround_t");
+                dev.SetTexture(0,lampLightmap);dev.SetTextureStageState(0,TSS_COLOROP,TOP_ADD);
+                dev.SetTextureStageState(0,TSS_TEXCOORDINDEX,1);
+                dev.SetTexture(1,ground);dev.SetTextureStageState(1,TSS_COLOROP,TOP_MODULATE);
+                dev.SetTextureStageState(1,TSS_COLORARG1,TA_TEXTURE);dev.SetTextureStageState(1,TSS_COLORARG2,TA_CURRENT);
+                dev.SetTextureStageState(1,TSS_TEXCOORDINDEX,0);
+                dev.DrawPrimitive(TriangleList,FVF_XYZ|FVF_NORMAL|(2<<8),terrain,6);
+                dev.SetTexture(1,nullptr);dev.SetTextureStageState(1,TSS_COLOROP,TOP_DISABLE);
+                dev.SetTextureStageState(0,TSS_COLOROP,TOP_MODULATE);dev.SetTextureStageState(0,TSS_TEXCOORDINDEX,0);
+                dev.SetDrawVisual(0,nullptr);
+            }else dev.DrawPrimitive(TriangleFan, kFvfMesh, q, 4);
         }
         const uint32_t kFvfTree = FVF_XYZ | FVF_NORMAL | (1 << 8);   // 0x112, as the game's statics
         for (const Placed& pl : placed) {
@@ -6024,6 +6081,7 @@ void RunLeafScene(D& dev, int frames, const std::string& shot, const std::string
     for (Tree& t : trees)
         for (TreePart& part : t.parts) dev.DestroyTexture(part.texture);
     dev.DestroyTexture(ground);
+    if(lampLightmap)dev.DestroyTexture(lampLightmap);
 }
 
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
@@ -6420,6 +6478,7 @@ int main(int argc, char** argv)
         else if (a == "--terrain-id" && i+1<argc) g_sharedTerrainId=uint32_t(std::atoi(argv[++i]));
         else if (a == "--terrain-authored") g_sharedTerrainAuthored=true;
         else if (a == "--terrain-source" && i+1<argc) g_sharedTerrainSource=argv[++i];
+        else if (a == "--icc-artwork" && i+1<argc) g_iccArtworkFixture=float(std::atof(argv[++i]));
         else if (a == "--terrain-lighting-fixture") g_terrainLightingFixture=true;
         else if (a == "--terrain-rocky-road") g_terrainRockyRoad=g_terrainLightingFixture=true;
         else if (a == "--terrain-cliff-fixture") g_terrainCliffFixture=g_terrainLightingFixture=true;
@@ -6609,6 +6668,10 @@ int main(int argc, char** argv)
         else if (a == "--dusk-rays" && i + 1 < argc) g_duskRays = float(std::atof(argv[++i]));
         else if (a == "--sky-dome" && i + 1 < argc) g_skyDome = 0xFF000000u | uint32_t(std::strtoul(argv[++i], nullptr, 16));
         else if (a == "--sky-enhance-fixture") g_skyEnhanceFixture=true;
+        else if (a == "--sky-moon-art" && i+1<argc) g_skyMoonArt=argv[++i];
+        else if (a == "--sky-moon-above") g_skyMoonAbove=true;
+        else if (a == "--sky-ground-combined") g_skyGroundCombined=true;
+        else if (a == "--leaf-lamp-fixture") g_leafLampFixture=true;
         else if (a == "--sky-camera-offset" && i+1<argc) g_skyCameraOffset=float(std::atof(argv[++i]));
         else if (a == "--sky-clouds" && i+1<argc) g_skyClouds=float(std::atof(argv[++i]));
         else if (a == "--sky-traffic" && i+1<argc) g_skyTraffic=float(std::atof(argv[++i]));
@@ -7139,6 +7202,7 @@ int main(int argc, char** argv)
     dev.SetKnob(rvk::Knob::AmbientStyle,float(g_ambientStyle));
     dev.SetKnob(rvk::Knob::AmbientBright,g_ambientBrightness);
     dev.SetKnob(rvk::Knob::GlobalShiny, g_globalShiny);
+    dev.SetKnob(rvk::Knob::ICCArtwork,g_iccArtworkFixture);
     dev.SetKnob(rvk::Knob::TerraBlend, terrainBlend);
     if(g_sharedTerrainTest) std::printf("shared terrain fixture: zone %u, amount %.2f, login %d\n",g_skyZone,terrainBlend,int(noWorldPlayfield));
     dev.SetKnob(rvk::Knob::BloomWide, bloomWide);
@@ -7403,6 +7467,7 @@ int main(int argc, char** argv)
     } else if (!g_statelPack.empty()) {
         RunStatelTest(dev, frames, shot, dump);
     } else if (!g_leafTrees.empty()) {
+        if(lightOverride)dev.SetPointShadows(pointShadows);
         RunLeafScene(dev, frames, shot, dump);
     } else if (g_gridSignTest>=0) {
         RunGridSignTest(dev,frames,shot);

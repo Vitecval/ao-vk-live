@@ -79,12 +79,17 @@ void Device::NoteSkyMesh(uint32_t fvf, const void* vertices, uint32_t vertexCoun
     }
     // The big moon's texture (RDB 1010004:16807, user) first, then the biggest.
     const Texture* tex = m_textures[0];
-    const float rank = size + (tex && tex->m_rdbId == kMoonTexture ? 10.0f : 0.0f);
+    const float rank = size + (tex && tex->m_rdbId == kMoonTexture ? 10.0f : 0.0f) + (d[1]/dist>.10f ? 100.f:0.f);
     if (m_moonSeenFrame == m_frameNumber && rank <= m_moonSeenSize)
         return;
     m_moonSeenFrame = m_frameNumber;
     m_moonSeenSize = rank;
     for (int j = 0; j < 3; ++j) m_moonSeenDir[j] = d[j] / dist;
+    if(tex && tex->m_rdbType==1010004 && tex->m_rdbId==kMoonTexture) {
+        auto* original=m_textures[0];
+        if(original!=m_nightMoonTexture){++original->m_materialRefs;if(m_nightMoonTexture)DestroyTexture(m_nightMoonTexture);m_nightMoonTexture=original;}
+        m_nightMoonRadius=std::clamp(size,.035f,.075f);
+    }
 }
 
 // Once a frame, before the shadow map: where the moon is, how much it lights.
@@ -94,7 +99,8 @@ void Device::UpdateMoon()
     const bool sky = m_skySeenFrame != ~0ull && m_skySeenFrame + 30 >= m_frameNumber;
     float target[3];
     bool have = false;
-    if (m_moonSeenFrame != ~0ull && m_moonSeenFrame + 30 >= m_frameNumber) {
+    const bool softNight=m_skyStyle>.5f && ProcSkyReady() && !m_indoors;
+    if (m_moonSeenFrame != ~0ull && m_moonSeenFrame + 30 >= m_frameNumber && (!softNight || m_moonSeenDir[1]>.10f)) {
         std::memcpy(target, m_moonSeenDir, sizeof(target));
         have = true;
     } else if (sky && m_sunLuminance > 0.0f) {

@@ -440,7 +440,7 @@ void Device::FillFrameLights(FrameLights* fl, bool dump)
     fl->taa[3] = float(m_windTimePrev);         // the wind's time last frame (plants' motion vectors)
     fl->shadowParams[0] = m_shadowValid ? 1.0f : 0.0f;
     // (The moon's shadows come in with its light: at full strength from the first frame they switched on at dusk.)
-    fl->shadowParams[1] = m_shadowValid && m_shadowIsMoon ? 0.8f * m_shadowStrength * std::min(2.0f * m_moonFade, 1.0f)
+    fl->shadowParams[1] = m_shadowValid && m_shadowIsMoon ? (m_skyStyle>.5f?.70f:.8f) * m_shadowStrength * std::min(2.0f * m_moonFade, 1.0f)
                                                           : m_shadowStrength;
     // (Unfaded: as the light nears the horizon they fade out by distance from the eye - frame_lights.glsl ShadowStrength.)
     fl->shadowParams[2] = m_shadowValid ? float(m_cascadeCount) : 0.0f;   // (none: no map - the terrain's shade alone)
@@ -2808,6 +2808,8 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
     // the suns and the clouds - or, a sky of one draw, at its end.
     if (m_scenePhase && m_target == m_scene && !m_external && (fvf & d3d::FVF_POSITION_MASK) != d3d::FVF_XYZRHW) {
         if (VisualKind(m_drawVisualKind) == VisualKind::Sky) {
+            const bool planet=vertexCount==49 && m_textures[0] && m_textures[0]->m_rdbType==1010004 && m_textures[0]->m_rdbId==16807;
+            if(planet && !m_external && !m_drawGpu)NoteSkyMesh(fvf,vertices,vertexCount);
             if (m_skyDrawFrame != m_frameNumber) { m_skyDrawFrame = m_frameNumber; m_skyDraws = 0; }
             // Our own sky (RVK_ProcSky; atmosphere.cpp): drawn before the sky's first draw, whatever it is (the stars
             // first, and ours later would have covered them); that draw, if it is the game's dome - a lit unblended
@@ -2816,11 +2818,12 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
             if (ours)
                 DrawSkyGlow();
             if(ProcSkyReady() && m_skyStyle>.5f && m_drawVisualName &&
-               std::strstr(m_drawVisualName,"VisualGloomySky_t")) {
+               std::strstr(m_drawVisualName,"VisualGloomySky_t") && !planet) {
                 NoteDuskSky(primitive,vertexCount);
                 if(m_dumpFile)std::fprintf(m_dumpFile,"  (legacy gloomy sky: not drawn - Soft skies)\n");
                 return;
             }
+            if(planet && ProcSkyReady() && m_skyStyle>.5f && NightAmount()>.01f)return;
             if (ours && primitive == d3d::TriangleList && m_rs[d3d::RS_LIGHTING] && !m_rs[d3d::RS_ALPHABLENDENABLE] &&
                 vertexCount >= 100) {
                 const Texture* t = m_textures[0];
@@ -2994,6 +2997,7 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
             CaptureTerrain(primitive, layout, vertices, vertexCount, indices, indexCount, true);
     }
     DrawMeshInfo(fvf, layout.stride, vertices, vertexCount, indices, indexCount);
+    CaptureStreetLamp(fvf,vertices,vertexCount);
     if(DrawTreePreview(primitive,fvf,vertices,vertexCount,indices,indexCount))return;
     // A few registered leaf meshes use opaque RGB textures and geometric leaf
     // outlines. Their volume sprigs need alpha-tested round rims even though
@@ -4080,7 +4084,8 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
     dt.icc[0]=std::clamp(m_iccGlossiness,0.f,1.f);
     dt.icc[1]=m_skyPlayfield==icc::Playfield ? 1.f : 0.f;
     dt.icc[2]=iccBase && iccBase->m_albedoMap && icc::Target(iccBase->m_rdbType,iccBase->m_rdbId) ? 1.f : 0.f;
-    dt.icc[3]=m_enhancedOriginal > 0.5f && !m_drawIsCharacter && !m_drawFoliage &&
+    const bool originalPaving=terrain && iccBase && iccBase->m_albedoMap && icc::Paving(iccBase->m_rdbType,iccBase->m_rdbId);
+    dt.icc[3]=(m_enhancedOriginal > 0.5f || originalPaving) && !m_drawIsCharacter && !m_drawFoliage &&
         !(m_rs[d3d::RS_ALPHABLENDENABLE] && m_rs[d3d::RS_DESTBLEND]==d3d::BLEND_ONE) ? 1.f : 0.f;
     // The PBR material (the shader uses it only where the draw is lit per pixel and isn't far foliage).
     if (m_drawOrm) {
@@ -4341,7 +4346,8 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
     if (m_skyPlayfield && terrain && m_terrainHD > 0.0f && !m_drawOrm && !normalMap) dt.mat[2] |= kMatTerrainHD;
     if (m_hdr && m_target==m_scene && !terrain && !m_drawIsCharacter &&
         (fvf & d3d::FVF_POSITION_MASK)!=d3d::FVF_XYZRHW && m_textures[0] &&
-        environment::ReadableGridSign(m_textures[0]->m_rdbType,m_textures[0]->m_rdbId))
+        (environment::ReadableGridSign(m_textures[0]->m_rdbType,m_textures[0]->m_rdbId) ||
+         environment::BacklitPoster(m_textures[0]->m_rdbType,m_textures[0]->m_rdbId)))
         dt.mat[2] |= kMatReadableSign;
     if (originalAlpha) {
         dt.texIdx[2] = BindlessImage(nativeScreen0);

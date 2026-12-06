@@ -78,7 +78,7 @@ namespace Horizon {
     if(ticketPath==null)await w.CompleteAppUpdate(ticket);else await w.FinishDownloadedUpdate();
     AppUpdateCheck(calls.Installs==1&&calls.Starts==1&&calls.Closes==1,"App updates and restarts once: "+label,checks);
     AppUpdateCheck(calls.Graphics==(edition.Length>0?1:0)&&calls.ClosedChecks==closed,"Only eligible existing graphics invoke setup: "+label,checks);
-    AppUpdateCheck(calls.StartedArgs.Contains("--app-update-complete")&&!calls.StartedArgs.Contains("--client"),"Restart suppresses preset migration",checks);
+    AppUpdateCheck(calls.StartedArgs.Contains("--app-update-complete")&&(target.Length==0?!calls.StartedArgs.Contains("--client"):calls.StartedArgs.Contains("--client \""+target+"\"")),"Restart carries the selected folder and suppresses preset migration",checks);
     if(pendingClose)AppUpdateCheck(w.pending.Count==1,"Update close leaves receiver-side pending edits unsaved",checks);
     AppUpdateCheck(AppUpdateSame(expectedAfter,AppUpdateSnapshot(target))&&SetupService.Hash(presetsFile)==presetBefore,"INI, personal files, presets and client timestamps stay unchanged: "+label,checks);
     AppUpdateCheck(SetupService.Hash(calls.StartedFile)==SetupService.Hash(SetupService.ExePath),"Private installed app equals the verified candidate",checks);

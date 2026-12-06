@@ -353,7 +353,7 @@ const Folder& FolderFor(uint32_t type, uint32_t id)
         for (const Folder& pack:g_packs)
             if (pack.modern==5 && !FindIn(pack,type,id,"_d.png").empty() &&
                 !FindIn(pack,type,id,"_n.png").empty() && !FindIn(pack,type,id,"_orm.png").empty()) return pack;
-    if (!HasAny(g_mat,type,id) && g_iccZone.load() && g_iccArtwork.load()==1 && g_modernStyle.load()==2 && rvk::icc::Target(type,id))
+    if (!HasAny(g_mat,type,id) && rvk::icc::EnhancedOriginalMaterial(g_modernStyle.load(),g_iccArtwork.load(),g_iccZone.load(),type,id))
         for (const Folder& pack:g_packs)
             if(pack.name=="ao-icc-enhanced-original" && !FindIn(pack,type,id,"_d.png").empty() &&
                 !FindIn(pack,type,id,"_n.png").empty() && !FindIn(pack,type,id,"_orm.png").empty()) return pack;

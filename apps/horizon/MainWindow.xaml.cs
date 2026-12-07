@@ -46,7 +46,8 @@ namespace Horizon {
    foreach(var s in catalog.settings)s.Value=s.defaultValue;
    AddNav("Graphics","\uE713");AddNav("Display","\uE7F4","Display Settings");AddNav("Installation","\uE896");AddNav("Updates","\uE895");AddNav("Patch notes","\uE8A5");AddNav("Suggestions","\uE82F");AddNav("Report issue","\uE90A");AddNav("About","\uE946");
    SidebarVersion.Text=SetupService.Version;AboutVersion.Text=SetupService.Version+" · Stable release";CurrentVersionText.Text="Running Horizon: "+SetupService.Version;
-   SectionFilter.Items.Add("All settings");SectionFilter.Items.Add("Common settings");SectionFilter.Items.Add("Keybinds");foreach(var section in optionRows.Select(x=>x.Category).Distinct().OrderBy(x=>x))SectionFilter.Items.Add(section);SectionFilter.SelectedIndex=0;
+   SectionFilter.Items.Add("All settings");SectionFilter.Items.Add("Common settings");foreach(var section in optionRows.Select(x=>x.Category).Distinct())SectionFilter.Items.Add(section);SectionFilter.Items.Add("Keybinds");SectionFilter.SelectedIndex=0;
+   SectionFilter.SizeChanged+=(s,e)=>{if(ready&&SectionFilter.SelectedItem!=null)SectionFilter.ScrollIntoView(SectionFilter.SelectedItem);};
    InitializePresets();InitializeDisplay();PatchNotesCards.ItemsSource=ReleaseNote.Parse(App.ResourceText("patch-notes.txt"));
    Search.ToolTip="Search "+catalog.settings.Count(x=>x.VisibleInOptions)+" graphics settings";
    saveTimer.Tick+=(s,e)=>{saveTimer.Stop();SavePending();};refreshTimer.Tick+=async(s,e)=>{if(!busy){RefreshSettings(false);await RefreshInstalled(false);UpdateState();}};
@@ -167,7 +168,7 @@ namespace Horizon {
   internal bool SaveChangesForClose(){return appUpdateExit||SavePending();}
   public void Status(string title,string detail){SaveStatus.Text=title;SaveDetail.Text=detail;}
   void Filter(){if(!ready||catalog==null)return;string text=Search.Text.Trim(),section=SectionFilter.SelectedItem as string??"All settings";
-   bool keybinds=section=="Keybinds";KeybindsView.Visibility=keybinds?Visibility.Visible:Visibility.Collapsed;SettingsList.Visibility=keybinds?Visibility.Collapsed:Visibility.Visible;PresetControls.Visibility=keybinds?Visibility.Collapsed:Visibility.Visible;
+   bool keybinds=section=="Keybinds";KeybindsView.Visibility=keybinds?Visibility.Visible:Visibility.Collapsed;SettingsList.Visibility=keybinds?Visibility.Collapsed:Visibility.Visible;PresetControls.Visibility=keybinds?Visibility.Collapsed:Visibility.Visible;NoSettingsMessage.Visibility=Visibility.Collapsed;
    if(keybinds){var rows=KeybindHelp.All.Where(x=>text.Length==0||x.SearchText.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0).ToList();var view=new System.Windows.Data.ListCollectionView(rows);view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription("Group"));KeybindsList.ItemsSource=view;return;}
    var options=optionRows;
    var result=options.Where(x=>(section=="New options"?x.NeedsReview:section=="Common settings"?x.Quick||x.NeedsReview:section=="All settings"||x.Category==section)&&
@@ -178,9 +179,10 @@ namespace Horizon {
    var settingsView=new System.Windows.Data.ListCollectionView(result);
    settingsView.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription("Category"));
    SettingsList.ItemsSource=settingsView;
+   NoSettingsMessage.Visibility=result.Count==0?Visibility.Visible:Visibility.Collapsed;
   }
   void ResetSettingsScroll(){if(!ready)return;SettingsList.ApplyTemplate();(SettingsList.Template.FindName("SettingsScroll",SettingsList) as ScrollViewer)?.ScrollToTop();}
-  void Filter_Changed(object sender,TextChangedEventArgs e){Filter();ResetSettingsScroll();}void Section_Changed(object sender,SelectionChangedEventArgs e){Filter();ResetSettingsScroll();}
+  void Filter_Changed(object sender,TextChangedEventArgs e){Filter();ResetSettingsScroll();}void Section_Changed(object sender,SelectionChangedEventArgs e){if(!ReferenceEquals(e.Source,SectionFilter))return;Filter();ResetSettingsScroll();if(ready&&SectionFilter.SelectedItem!=null)SectionFilter.ScrollIntoView(SectionFilter.SelectedItem);}
   void Keybinds_Click(object sender,RoutedEventArgs e){Search.Text="";SectionFilter.SelectedItem="Keybinds";}
   internal void PreviewKeybinds(){ShowPage("Graphics");Keybinds_Click(null,null);}
   void Graphics_Click(object s,RoutedEventArgs e){ShowPage("Graphics");}void Installation_Click(object s,RoutedEventArgs e){ShowPage("Installation");}

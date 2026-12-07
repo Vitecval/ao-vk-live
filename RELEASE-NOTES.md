@@ -1,5 +1,4 @@
-Rubi-Ka Horizon 0.8.5
+Rubi-Ka Horizon 0.8.6
 
-- More natural, solid rocks and cliffs, with better distant detail.
-- Livelier surroundings, smoother grass and steadier lighting.
-- Clearer in-game graphics settings.
+- Find graphics settings faster with a new category sidebar.
+- Browse all settings or search within a category.

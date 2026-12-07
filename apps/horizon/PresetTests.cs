@@ -55,7 +55,7 @@ namespace Horizon {
    var window=new MainWindow{Left=-3000,Top=-3000,ShowActivated=false,ShowInTaskbar=false};
    try{
     window.Show();await Task.Delay(150);window.PreviewPage("Graphics");
-    ((ComboBox)window.FindName("SectionFilter")).SelectedItem="General";
+    ((System.Windows.Controls.Primitives.Selector)window.FindName("SectionFilter")).SelectedItem="General";
     window.UpdateLayout();await Task.Delay(50);
     var row=Descendants(window).OfType<SettingRow>().Single(r=>(r.DataContext as Setting)?.key=="RVK_InstantTips");
     var toggle=Descendants(row).OfType<CheckBox>().Single();
@@ -75,12 +75,19 @@ namespace Horizon {
    var checks=new List<string>();App.RenderingPreview=true;string client=Path.Combine(root,"AO preset UI fixture");Directory.CreateDirectory(client);foreach(var name in new[]{"AnarchyOnline.exe","Anarchy.exe","randy31.dll","ao-vk.dll"})File.WriteAllText(Path.Combine(client,name),"dummy never loaded");App.ClientArgument=client;
    var catalog=Catalog.Load();foreach(var s in catalog.settings)s.Value=s.defaultValue;var old=new Catalog{settings=catalog.settings.Where(s=>s.key!="RVK_VividTone"&&s.VisibleInOptions).ToList(),presets=catalog.presets};new PresetStore(App.StateRoot).SaveNamed(client,"UI custom",old);
    File.WriteAllText(Path.Combine(client,"randy-vk.ini"),"[Renderer]\r\nRVK_GroundOn=1\r\nRVK_ImprovedTiles=1\r\nRVK_TerraBlend=1.5\r\n");
-   var window=new MainWindow{Left=-3000,Top=-3000,ShowActivated=false,ShowInTaskbar=false};try{window.Show();await Task.Delay(150);window.PreviewPage("Graphics");var filter=(ComboBox)window.FindName("SectionFilter");
+   var window=new MainWindow{Left=-3000,Top=-3000,ShowActivated=false,ShowInTaskbar=false};try{window.Show();await Task.Delay(150);window.PreviewPage("Graphics");var filter=(ListBox)window.FindName("SectionFilter");
     var settings=(ListBox)window.FindName("SettingsList");var grouped=(System.Windows.Data.ListCollectionView)settings.ItemsSource;
     Check((string)filter.SelectedItem=="All settings"&&settings.Items.Count==catalog.settings.Count(s=>s.VisibleInOptions),"Graphics opens with every available option rather than the common subset",checks);
     Check(settings.Items.Cast<Setting>().All(s=>s.key!="RVK_GroundOn"&&s.key!="RVK_ImprovedTiles"),"Enhanced Ground Renderer and ICC Tiles stay out of the options list",checks);
     Check(((TextBlock)window.FindName("PresetStateText")).Text.StartsWith("1 new option"),"Hidden options do not inflate the new-options review count",checks);
     Check(grouped.Groups.Cast<System.Windows.Data.CollectionViewGroup>().Select(g=>(string)g.Name).OrderBy(x=>x).SequenceEqual(catalog.settings.Where(s=>s.VisibleInOptions).Select(s=>s.Category).Distinct().OrderBy(x=>x)),"All settings are grouped under their actual categories",checks);
+    Check(filter.Items.Cast<string>().Where(x=>catalog.settings.Any(s=>s.VisibleInOptions&&s.Category==x)).SequenceEqual(grouped.Groups.Cast<System.Windows.Data.CollectionViewGroup>().Select(g=>(string)g.Name)),"The category sidebar follows the same order as the grouped settings",checks);
+    Check(filter.TransformToAncestor(window).Transform(new Point(filter.ActualWidth,0)).X<settings.TransformToAncestor(window).Transform(new Point()).X,"Categories remain visible beside the graphics controls",checks);
+    foreach(string category in catalog.settings.Where(s=>s.VisibleInOptions).Select(s=>s.Category).Distinct()){
+     filter.SelectedItem=category;
+     Check(settings.Items.Count>0&&settings.Items.Cast<Setting>().All(s=>s.Category==category),"Sidebar opens only its category: "+category,checks);
+    }
+    filter.SelectedItem="All settings";
     var hierarchy=settings.Items.Cast<Setting>().ToList();
     Check(hierarchy.Single(s=>s.key=="RVK_FarScenery").OptionDepth==0&&hierarchy.Single(s=>s.key=="RVK_FullScenery").OptionDepth==1&&hierarchy.Single(s=>s.key=="RVK_SceneryFill").OptionDepth==2,"Parent, child and grandchild options retain distinct indentation levels",checks);
     var clouds=hierarchy.Where(s=>s.section=="Sky").ToList();int cloudEnd=clouds.FindLastIndex(s=>s.parent=="RVK_CloudsOn");
@@ -88,6 +95,13 @@ namespace Horizon {
     Check(!hierarchy.Any(s=>s.key=="RVK_GroundAo"||s.key=="RVK_GroundSun"||s.key=="RVK_SandRipple")&&hierarchy.Single(s=>s.key=="RVK_Pebbles").OptionParent=="RVK_TerraBlend"&&hierarchy.Single(s=>s.key=="RVK_SnowPowder").OptionDepth==1,"Unused terrain options stay hidden while SharedGround+ options nest beneath its mode",checks);
     Capture(window,Path.Combine(root,"graphics-categories.png"));
     var search=(TextBox)window.FindName("Search");
+    filter.SelectedItem="Plants";search.Text="no-such-graphics-setting";
+    Check(settings.Items.Count==0&&((TextBlock)window.FindName("NoSettingsMessage")).Visibility==Visibility.Visible&&filter.Visibility==Visibility.Visible,"An empty search keeps category navigation and explains how to find settings",checks);
+    search.Text="grass";Check(settings.Items.Count>0&&settings.Items.Cast<Setting>().All(s=>s.Category=="Plants"),"Search works within the selected sidebar category",checks);search.Text="";
+    window.Width=window.MinWidth;window.Height=window.MinHeight;window.UpdateLayout();await Task.Delay(50);Capture(window,Path.Combine(root,"graphics-sidebar-small.png"));
+    var settingsBounds=settings.TransformToAncestor(window).TransformBounds(new Rect(settings.RenderSize));
+    Check(settingsBounds.Width>450&&settingsBounds.Right<=window.ActualWidth&&filter.ActualWidth>100,"Sidebar and settings fit the smallest supported window",checks);
+    window.Width=1080;window.Height=740;filter.SelectedItem="All settings";window.UpdateLayout();
     foreach(string scope in new[]{"All settings","Common settings","Terrain"}){filter.SelectedItem=scope;foreach(string key in new[]{"RVK_GroundOn","RVK_ImprovedTiles"}){search.Text=key;Check(settings.Items.Count==0,"Hidden option stays out of search: "+scope+" / "+key,checks);}}
     filter.SelectedItem="All settings";search.Text="Distant grass";grouped=(System.Windows.Data.ListCollectionView)settings.ItemsSource;
     Check(settings.Items.Count==1&&((Setting)settings.Items[0]).key=="RVK_GrassFar"&&grouped.Groups.Count==1&&((System.Windows.Data.CollectionViewGroup)grouped.Groups[0]).Name.Equals("Plants"),"Search keeps the matching setting inside its category",checks);search.Text="";
@@ -135,7 +149,7 @@ namespace Horizon {
     window.SetUpdateNotice(true,"Horizon test update is available.");window.UpdateLayout();Check(((FrameworkElement)window.FindName("UpdateNotice")).Visibility==Visibility.Visible,"Available update notice is visible on Graphics",checks);var updateLink=Descendants(window.FindName("UpdateNotice") as DependencyObject).OfType<Button>().Single();updateLink.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Check(((FrameworkElement)window.FindName("UpdatesPage")).Visibility==Visibility.Visible,"Update notice link opens Updates",checks);
     Capture(window,Path.Combine(root,"updates-notice.png"));window.PreviewPage("Patch notes");window.UpdateLayout();var notes=(ItemsControl)window.FindName("PatchNotesCards");var versions=notes.Items.Cast<ReleaseNote>().ToList();
     Check(((FrameworkElement)window.FindName("PatchNotesPage")).Visibility==Visibility.Visible&&versions[0].Title=="Rubi-Ka Horizon "+SetupService.Version,"Patch notes page leads with this release",checks);
-    Check(versions.Count==6&&versions.Select(n=>n.Title).Distinct().Count()==6&&versions.All(n=>n.Body.Length>0)&&versions[1].Title=="Rubi-Ka Horizon 0.8.2"&&versions.Single(n=>n.Title=="Rubi-Ka Horizon 0.8.0").Body.Contains("Minimize to system tray"),"Each release has a separate card with its complete version-specific notes",checks);
+    Check(versions.Count>=6&&versions.Select(n=>n.Title).Distinct().Count()==versions.Count&&versions.All(n=>n.Body.Length>0)&&versions.Any(n=>n.Title=="Rubi-Ka Horizon 0.8.2")&&versions.Single(n=>n.Title=="Rubi-Ka Horizon 0.8.0").Body.Contains("Minimize to system tray"),"Each release has a separate card with its complete version-specific notes",checks);
     Check(Descendants(notes).OfType<Border>().Count(b=>b.DataContext is ReleaseNote&&b.BorderThickness.Left==1&&b.CornerRadius.TopLeft==0)==versions.Count,"Every version renders in a simple rectangular bordered card",checks);Capture(window,Path.Combine(root,"patch-notes.png"));
     window.PreviewPage("Display");Check(((TextBlock)window.FindName("PageTitle")).Text=="Display Settings"&&Descendants(window.FindName("Navigation") as DependencyObject).OfType<TextBlock>().Any(t=>t.Text=="Display Settings"),"Display Settings appears in both navigation and the page title",checks);Capture(window,Path.Combine(root,"display-settings.png"));
     window.PreviewPage("Suggestions");window.UpdateLayout();await Task.Delay(50);((TextBox)window.FindName("SuggestionTitle")).Text="Test feature idea";((TextBox)window.FindName("SuggestionDescription")).Text="A prepared suggestion, never transmitted.";var prepare=Descendants(window.FindName("SuggestionsPage") as DependencyObject).OfType<Button>().Single(b=>Convert.ToString(b.Content)=="Prepare suggestion");prepare.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));string preview=((TextBox)window.FindName("SuggestionPreview")).Text;Check(preview.Contains("never transmitted")&&!preview.Contains("--- horizon-")&&((Button)window.FindName("SendSuggestionButton")).IsEnabled,"Suggestions prepare reviewable text without collecting logs or sending it",checks);

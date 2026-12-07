@@ -14,14 +14,14 @@ namespace Horizon {
   void Bind(){
    Detach();setting=DataContext as Setting;if(setting==null)return;setting.PropertyChanged+=Changed;
    syncing=true;toggle=null;choice=null;slider=null;number=null;readout=null;
-   var grid=new Grid();grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(245)});
+   var grid=new Grid();grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(210)});
    var labels=new StackPanel{Margin=new Thickness(0,0,18,0),VerticalAlignment=VerticalAlignment.Center};
    if(!string.IsNullOrEmpty(setting.DisplayHelp))grid.ToolTip=setting.DisplayHelp;
-   title=new TextBlock{Text=setting.Title,FontSize=13,TextTrimming=TextTrimming.CharacterEllipsis,TextWrapping=TextWrapping.NoWrap,ToolTip=setting.Category+" · "+setting.Title};labels.Children.Add(title);review=new TextBlock{Text="New option · Choose a value or confirm the current value",Foreground=Brushes.Salmon,FontSize=10,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,5,0,0)};labels.Children.Add(review);grid.Children.Add(labels);
+   title=new TextBlock{Text=setting.Title,FontSize=13,TextWrapping=TextWrapping.Wrap,ToolTip=setting.Category+" · "+setting.Title};labels.Children.Add(title);review=new TextBlock{Text="New option · Choose a value or confirm the current value",Foreground=Brushes.Salmon,FontSize=10,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,5,0,0)};labels.Children.Add(review);grid.Children.Add(labels);
    if(!string.IsNullOrEmpty(setting.DisplayHelp)){title.ToolTip=setting.DisplayHelp;labels.Children.Insert(1,new TextBlock{Text=setting.DisplayHelp,FontSize=11,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0),Opacity=.8});}
    var controls=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(10,0,0,0)};Grid.SetColumn(controls,1);grid.Children.Add(controls);
    if(setting.type==0){toggle=new CheckBox{Style=(Style)FindResource("Toggle"),HorizontalAlignment=HorizontalAlignment.Right};toggle.Checked+=(s,e)=>Send(1);toggle.Unchecked+=(s,e)=>Send(0);controls.Children.Add(toggle);}
-   else if(setting.UsesDropdown){choice=new ComboBox{ItemsSource=setting.Options(),MinWidth=210,HorizontalAlignment=HorizontalAlignment.Right};choice.SelectionChanged+=(s,e)=>{if(choice.SelectedItem is Choice item)Send(item.Value);};controls.Children.Add(choice);}
+   else if(setting.UsesDropdown){choice=new ComboBox{ItemsSource=setting.Options(),MinWidth=180,MaxWidth=200,HorizontalAlignment=HorizontalAlignment.Right};choice.SelectionChanged+=(s,e)=>{if(choice.SelectedItem is Choice item)Send(item.Value);};controls.Children.Add(choice);}
    else{
     var top=new DockPanel{LastChildFill=false};readout=new TextBlock{Text=setting.type==4?"Hex color":setting.min.ToString("0.###",CultureInfo.InvariantCulture)+" – "+setting.max.ToString("0.###",CultureInfo.InvariantCulture),Foreground=new SolidColorBrush(Color.FromRgb(135,161,170)),FontSize=10,VerticalAlignment=VerticalAlignment.Center};top.Children.Add(readout);
     number=new TextBox{Width=85,Padding=new Thickness(8,5,8,5),HorizontalContentAlignment=HorizontalAlignment.Right,Margin=new Thickness(10,0,0,0)};DockPanel.SetDock(number,Dock.Right);top.Children.Add(number);controls.Children.Add(top);

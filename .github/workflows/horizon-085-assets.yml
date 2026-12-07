@@ -28,7 +28,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh release download v0.8.5 --pattern horizon-085-transfer.zip
+          gh release download v0.8.5 --pattern 'horizon-085-transfer.part-*' --dir parts
+          cat parts/horizon-085-transfer.part-* > horizon-085-transfer.zip
           echo '294329e11a07e2826829a52725f19c6ead176e1da160bac1ade09bc846c58326  horizon-085-transfer.zip' | sha256sum --check
           gh release download v0.8.4 --pattern ao-vk-live-0.6.0-preview.24-windows-x86-full-setup.zip --pattern ao-vk-live-0.6.0-preview.24-windows-x86-lite.zip --dir base
       - name: Assemble exact locally tested bytes

@@ -60,14 +60,27 @@ float CraftEllipsoid(vec3 origin,vec3 ray,vec3 centre,vec3 size,out vec3 normal)
 }
 vec3 SkyTraffic(vec3 background,vec3 ray) {
     if(P.sky2.w<.5 || ray.y<.035)return background;
-    int count=P.sky2.w>1.5 ? 12:8;
+    int routes=P.sky2.w>1.5 ? 12:8;
+    bool events=P.sky3.z>.5;
+    int count=routes+(events?1:0);
     float day=1.-P.sky3.y,nearest=1e20;
     vec3 result=background;
     for(int i=0;i<count;++i) {
         float index=float(i),seed=index*1.618+P.sky3.x*.007;
-        float angle=index*6.2831853/float(count)+P.sky3.x*.031+P.night.y*6.2831853/7200.*(i%2==0 ? 1.:-1.);
-        vec3 centre=normalize(vec3(cos(angle),.19+.44*fract(seed*.731),sin(angle)))*(1450.+index*87.);
+        bool launch=i==routes;
+        float period=720./float(1+i%4),phase=fract(P.night.y/period+fract(seed*.37));
+        float presence=smoothstep(0.,.06,phase)*(1.-smoothstep(.68,.78,phase));
+        float angle=index*6.2831853/float(routes)+P.sky3.x*.031+P.night.y*6.2831853/period*(i%2==0 ? 1.:-1.);
+        float altitude=.12+.40*fract(seed*.731)+.035*sin(phase*6.2831853+seed);
+        float launchTime=mod(P.night.y+mod(P.sky3.x*17.,900.),900.);
+        if(launch){
+            presence=smoothstep(0.,2.,launchTime)*(1.-smoothstep(22.,28.,launchTime));
+            angle=P.sky3.x*.027+1.7;altitude=.045+launchTime*launchTime*.0014;
+        }
+        if(presence<.001)continue;
+        vec3 centre=normalize(vec3(cos(angle),altitude,sin(angle)))*(1450.+index*87.+(launch?launchTime*35.:0.));
         float hullLength=i%4==0 ? 135.:i%3==0 ? 80.:50.;
+        if(launch)hullLength=42.;
         if(dot(ray,normalize(centre))<.990)continue;
         vec3 forward=vec3(-sin(angle),0.,cos(angle)),side=vec3(cos(angle),0.,sin(angle));
         vec3 origin=vec3(dot(-centre,forward),-centre.y,dot(-centre,side));
@@ -88,8 +101,9 @@ vec3 SkyTraffic(vec3 background,vec3 ray) {
             float windows=(1.-smoothstep(.5,1.8,abs(at.y-hullLength*.035)))*step(.35,fract(at.x*.37));
             if(cabin)windows=max(windows,(1.-smoothstep(.25,1.,abs(at.y-hullLength*.15)))*step(.4,fract(at.x*.41)));
             float panel=.86+.14*step(.18,fract(at.x*.13));
-            result=vec3(.12,.16,.21)*mix(.21,.65+.9*max(dot(normal,sun),0.),day)*panel;
-            result+=vec3(.025,.34,.62)*windows*mix(1.4,.55,day);
+            vec3 hull=vec3(.12,.16,.21)*mix(.21,.65+.9*max(dot(normal,sun),0.),day)*panel;
+            hull+=vec3(.025,.34,.62)*windows*mix(1.4,.55,day);
+            result=mix(result,hull,presence);
         }
         for(int lamp=0;lamp<3;++lamp) {
             vec3 local=lamp<2 ? vec3(-hullLength*.72,0.,(lamp==0 ? -1.:1.)*hullLength*.35):vec3(hullLength*.21,hullLength*.24,0.);
@@ -97,9 +111,34 @@ vec3 SkyTraffic(vec3 background,vec3 ray) {
             float angular=length(cross(ray,normalize(pos)));
             float radius=lamp<2 ? .00095:.00065;
             float pulse=lamp==2 ? mix(.08,1.,step(.88,fract(P.night.y*.65+index*.27))):1.;
-            vec3 colour=lamp<2 ? vec3(.025,.56,1.):vec3(1.,.06,.025);
-            result+=colour*exp(-angular*angular/(radius*radius))*pulse*mix(1.1,.55,day);
+            vec3 colour=lamp==0?vec3(1.,.035,.018):lamp==1?vec3(.025,.75,.10):vec3(.85,.92,1.);
+            result+=colour*exp(-angular*angular/(radius*radius))*pulse*mix(1.1,.55,day)*presence;
         }
     }
     return result;
+}
+
+vec3 SkyBirds(vec3 background,vec3 ray) {
+    if(P.sky3.z<.5 || ray.y<.04 || P.sky3.y>.72 || P.moonLook.z>.55)return background;
+    float clock=P.night.y,zone=P.sky3.x;
+    float shifted=clock+mod(zone*13.,240.),slot=mod(floor(shifted/240.),30.);
+    float phase=mod(shifted,240.);
+    float shown=smoothstep(0.,3.,phase)*(1.-smoothstep(20.,25.,phase));
+    if(shown<.001)return background;
+    float angle=zone*.019+slot*2.399+phase*.022;
+    vec3 centre=normalize(vec3(cos(angle),.19+.13*fract(zone*.173+slot*.37),sin(angle)));
+    if(dot(ray,centre)<.985)return background;
+    vec3 right=normalize(cross(vec3(0,1,0),centre)),up=cross(centre,right);
+    vec2 q=vec2(dot(ray,right),dot(ray,up));
+    float coverage=0.,pixel=max(length(fwidth(q)),.0001);
+    for(int i=0;i<9;++i) {
+        float n=float(i),side=i%2==0?1.:-1.,rank=ceil(n*.5);
+        vec2 at=vec2(side*rank*.009,-rank*.004+.001*sin(clock*2.1+n));
+        vec2 p=(q-at)/(.0023+.00025*fract(n*.37));
+        float flap=.18+.55*sin(clock*5.5+n*1.3);
+        float wing=abs(p.y-flap*abs(p.x));
+        float mask=(1.-smoothstep(.65,1.05,abs(p.x)))*(1.-smoothstep(.12,.12+pixel/.0023,wing));
+        coverage=max(coverage,mask);
+    }
+    return mix(background,vec3(.025,.031,.036),coverage*shown*(1.-P.sky3.y));
 }

@@ -123,6 +123,8 @@ Setting g_settings[] = {
     {"RVK_BuildWear", "Building Weathering: Off / Low / Medium / High", "Materials", Choice, 0, 3, 1, 0, nullptr, 0, nullptr, "0 1 2 3"},
     {"RVK_BuildingHD", "Global building materials", "Materials", Float, 0, 1, 0.1f, 1, nullptr, 0},
     {"RVK_EnhancedRocks", "Enhanced Rocks", "Materials", Float, 0, 1, .1f, 1, nullptr, 0},
+    {"RVK_RockGeometry", "3D cliffs and rocks", "Materials", Bool, 0, 1, 1, 1, nullptr, 0, "RVK_EnhancedRocks", nullptr,
+        "Solid rock surfaces with softer edges and continuous relief. Detailed stone materials are retained at distance."},
     {"RVK_RockShape", "Legacy rock shape (disabled)", "Materials", Float, 0, 1, .1f, 0, nullptr, 0, "RVK_EnhancedRocks"},
     {"RVK_AutoMat", "Character & equipment materials", "Materials", Bool, 0, 1, 1, 0, nullptr, 0},
     {"RVK_CharacterStyle", "Artwork: Standard Enhanced / Reworked", "Materials", Choice, 0, 1, 1, 0, nullptr, 0, "RVK_AutoMat", "0 1"},
@@ -186,6 +188,8 @@ Setting g_settings[] = {
     {"RVK_TrailShade", "Grass trails: lawn stripes", "Plants", Float, 0, 2, 0.1f, 1, nullptr, 0, "RVK_GrassOn"},
     {"RVK_GrassEven",  "Even grass colour", "Plants",          Float, 0, 1, 0.1f, 1, nullptr, 0, "RVK_GrassOn"},
     {"RVK_LeafOn",     "Leaves on trees and shrubs",  "Plants",     Bool,  0, 1, 1, 1, nullptr, 0},
+    {"RVK_BarkGeometry", "Enhanced hanging moss", "Plants", Bool, 0, 1, 1, 1, nullptr, 0, "RVK_LeafOn", nullptr,
+        "Soft folds and layers on hanging moss, with simpler detail at distance."},
     {"RVK_LeafDensity","Leaf density", "Plants", Float, 0.25f, 3, 0.25f, 1, nullptr, 0, "RVK_LeafOn"},
     {"RVK_LeafSize",   "Sprig size (1 = an eighth of the leaf texture)",            "Plants",     Float, 0.5f, 2.5f, 0.25f, 1, nullptr, 0, "RVK_LeafOn"},
     {"RVK_LeafDist", "Distance", "Plants",     Int,   15, 150, 5, 50, nullptr, 0, "RVK_LeafOn"},
@@ -367,9 +371,10 @@ Setting g_settings[] = {
     {"RVK_SkyClouds", "Enhanced sky clouds (no ground dimming)", "Sky",Bool,0,1,1,0,nullptr,0,"RVK_ProcSky"},
     {"RVK_SkyTraffic", "Distant sky traffic: Off / Light / Busy", "Sky",Choice,0,2,1,0,nullptr,0,"RVK_ProcSky","0 1 2"},
     {"RVK_LightGlow", "Halo strength", "Lighting", Float, 0, 2, 0.05f, 0.6f, nullptr, 0, "RVK_LightGlowOn"},
+    {"RVK_WorldLife", "World activity", "Effects", Bool, 0, 1, 1, 1, nullptr, 0, nullptr, nullptr, "Working city lamps, subtle lamp variation, moths, wildlife, banners, equipment sparks, roof drips and occasional distant launches."},
     {"RVK_AmbientMode", "Ambient life", "Effects", Choice, 0, 8, 1, 0, nullptr, 0,nullptr,"0 1 2 3 4 5 6 7 8"},
     {"RVK_AmbientOn", "Ambient life enabled (compatibility)", "Effects", Bool, 0, 1, 1, 0, nullptr, 0},
-    {"RVK_AmbientMotes", "Density", "Effects", Float, 0, 2, 0.1f, 2.f, nullptr, 0, "RVK_AmbientMode"},
+    {"RVK_AmbientMotes", "Density", "Effects", Float, 0, 2, 0.1f, 1.5f, nullptr, 0, "RVK_AmbientMode"},
     {"RVK_AmbientBright", "Brightness", "Effects", Float, 0, 2, 0.05f, 1.5f, nullptr, 0, "RVK_AmbientMode"},
     {"RVK_AmbientStyle", "Ambient style (compatibility)", "Effects", Choice, 0, 7, 1, 0, "0 1 2 3 4 5 6 7", 0, "RVK_AmbientOn"},
     {"RVK_BloomOn", "Bloom", "Effects",  Bool,  0, 1, 1, 1, nullptr, 0},
@@ -510,7 +515,7 @@ const Vanilla kVanilla[] = {
     {"RVK_ShipLights",0},{"RVK_ShipLightPower",0},{"RVK_SkyClouds",0},{"RVK_SkyTraffic",0},
     {"RVK_CliffJoin",0},
     {"RVK_SnowPowder",0}, {"RVK_SnowPrints",0},
-    {"RVK_LightGlow",0}, {"RVK_AmbientMotes",0}, {"RVK_AmbientBright",0},
+    {"RVK_WorldLife",0}, {"RVK_LightGlow",0}, {"RVK_AmbientMotes",0}, {"RVK_AmbientBright",0},
     {"RVK_WindowDepth", 0},
     {"RVK_WindowActivity", 1},
     {"RVK_WearDebug", 0}, {"RVK_BuildWear", 0},
@@ -525,6 +530,8 @@ const Vanilla kVanilla[] = {
     {"RVK_GlobalShiny",1}, {"RVK_ImmersiveShips",0}, {"RVK_FarScenery",0}, {"RVK_SceneryDist",1},
     {"RVK_BuildingHD", 0},
     {"RVK_EnhancedRocks", 0},
+    {"RVK_RockGeometry", 0},
+    {"RVK_BarkGeometry", 0},
     {"RVK_RockShape", 0},
     {"RVK_FarHaze", 0},
     {"RVK_ModernTex", 0},
@@ -1695,6 +1702,7 @@ bool PresetApply(uint32_t i)
     Load();
     if (i >= kPresetCount) return false;
     Set("RVK_ReworkSound",0.f);
+    Set("RVK_RockGeometry",i==0?0.f:1.f);
     Set("RVK_ZoneScreen", 1.0f);
     Set("RVK_SkipHugeShadows", 0.0f);
     if (i == 0) {

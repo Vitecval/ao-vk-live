@@ -114,6 +114,7 @@ void Device::SetSkyPlayfield(uint32_t playfield, uint64_t generation)
     // to the departed scene, even when the new instance has the same ID.
     m_lightsPrev.clear();
     m_lightsCur.clear();
+    m_fixedFixtures.clear();
     m_pointShadowCount=0;
     if(m_nightMoonTexture){DestroyTexture(m_nightMoonTexture);m_nightMoonTexture=nullptr;}
     m_moonSeenFrame=~0ull;m_skySeenFrame=~0ull;m_moonFade=0;
@@ -132,6 +133,8 @@ void Device::SetSkyPlayfield(uint32_t playfield, uint64_t generation)
     m_constantsDirty=m_frameLightsDirty=true; // zone-specific authored light response
     for(auto& beacons:m_shipBeacons)beacons=ShipBeaconSet{};
     m_ambientOriginCount=0;m_ambientRefresh=-1.0;m_ambientPlayfield=~0u;
+    m_worldLifeAnchors.clear();m_lifeShoreCount=0;m_lifeShoreRefresh=-1.;
+    m_wetness=0;m_puddles=0;m_rainLastClock=-1.;
     m_grassGroundReset=true;
     m_daylightWorldSeen = ~0ull;
     m_skyZoneLean = 0.0f;
@@ -511,7 +514,7 @@ void Device::UpdateSkyModel()
 
 // Our night sky this frame (docs/sky-plan.md §2-4): how much of the stars the dark shows - from the sun ~2 degrees
 // under (the brightest; the sky's own brightness hides the rest, sky_glow.frag) to all by ~14 -, less under an
-// overcast or a storm; a shooting star now and then, from the sky's clock (one every 25 s / RVK_Meteors at most,
+// overcast or a storm; a shooting star now and then, from the sky's clock (one every 180 s / RVK_Meteors at most,
 // 15-60 degrees up where you look, falling, each its own speed, length, width, brightness and colour); an aurora on some nights (the clock's 90-minute knots: about one night in six at
 // RVK_Aurora 1, wandering in strength).
 void Device::UpdateNightSky()
@@ -526,7 +529,7 @@ void Device::UpdateNightSky()
         // Each its own (the slot's knots): 20-60 degrees a second; burning 0.15-0.6 s, mostly short; its train fading
         // 0.08-0.25 s behind the head; mostly thin and faint, one in ~12 a fireball - wider, brighter, slower to fade;
         // blue-white, some orange, some green.
-        const double slot = 25.0 / double(rate);
+        const double slot = 180.0 / double(rate);
         const int64_t i = int64_t(std::floor(t / slot));
         const float speed = (20.0f + 40.0f * Knot(i, 103u)) / 57.29578f;
         const float burn = 0.15f + 0.45f * Knot(i, 93u) * Knot(i, 93u);
@@ -679,6 +682,7 @@ void Device::DrawSkyGlow()
         if(!SunKnown()){push.sky[8]=.4f;push.sky[9]=.7f;push.sky[10]=.5f;}
         push.sky[11]=ship::TrafficDensity(m_skyTraffic,m_skyPlayfield,m_indoors);
         push.sky[12]=float(m_skyPlayfield);push.sky[13]=std::clamp(NightAmount(),0.f,1.f);
+        push.sky[14]=m_worldLife>.5f && ship::EnvironmentAllowed(m_skyPlayfield,m_indoors) ? 1.f:0.f;
         push.night[1]=float(std::fmod(m_frameClock,7200.0));
         const bool nativeMoon=m_moonSeenFrame!=~0ull && m_moonSeenFrame+30>=m_frameNumber && m_moonSeenDir[1]>.10f;
         push.moonLook[2]=std::clamp(StormSky(),0.f,1.f);
@@ -690,6 +694,7 @@ void Device::DrawSkyGlow()
             push.moonLook[0]=std::clamp(NightAmount(),0.f,1.f);push.moonLook[1]=m_nightMoonTexture?1.f:0.f;
         }
         if(m_dumpFile)std::fprintf(m_dumpFile,"# Sky enhancements: clouds %.0f; traffic %.0f; sky-only, no ground shadows or illumination changes\n",push.view[3],push.sky[11]);
+        if(m_dumpFile)std::fprintf(m_dumpFile,"# World sky: enabled %.0f; clock %.4f; bird phase %.3f; launch phase %.3f; night %.3f; storm %.3f\n",push.sky[14],push.night[1],std::fmod(double(push.night[1])+std::fmod(double(m_skyPlayfield)*13.,240.),240.),std::fmod(double(push.night[1])+std::fmod(double(m_skyPlayfield)*17.,900.),900.),push.sky[13],push.moonLook[2]);
         if(m_dumpFile)std::fprintf(m_dumpFile,"# Night lighting: moon %.3f towards %.3f %.3f %.3f; fallback disc %.0f; shadow map %s; soft disc %.0f; native above %u; light RGB %.3f %.3f %.3f\n",m_moonFade,m_moonPos[0],m_moonPos[1],m_moonPos[2],push.moonLook[0]>0.f&&!nativeMoon?1.f:0.f,m_shadowValid&&m_shadowIsMoon?"moon":"other/off",push.moonLook[0]>0.f?1.f:0.f,unsigned(nativeMoon),m_moonColour[0],m_moonColour[1],m_moonColour[2]);
     }
     FlushGroup();

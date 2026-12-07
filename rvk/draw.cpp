@@ -845,6 +845,19 @@ bool Device::SwayParams(uint32_t primitive, uint32_t fvf, uint32_t stride, const
     const auto kind = VisualKind(m_drawVisualKind);
     if (kind == VisualKind::Character || kind == VisualKind::CharacterPart)
         return false;
+    // Exact cloth surfaces, including opaque fabric. Their top attachment stays
+    // fixed; poles, brackets and ordinary cutout signs never enter this path.
+    if(m_sway>0 && !m_indoors && !m_external && m_target==m_scene && m_drawMeshStatic &&
+       (fvf&d3d::FVF_POSITION_MASK)==d3d::FVF_XYZ && WorldCloth()) {
+        int axis=0;float best=0,scale=0;
+        for(int i=0;i<3;++i){const auto& w=m_world.m;float len=std::sqrt(w[i][0]*w[i][0]+w[i][1]*w[i][1]+w[i][2]*w[i][2]);float up=len>0?std::fabs(w[i][1])/len:0;if(up>best){best=up;axis=i;scale=len;}}
+        const float lo=m_drawMesh->boundsMin[axis],hi=m_drawMesh->boundsMax[axis],height=(hi-lo)*scale;
+        if(best>.7f && height>.1f && height<24.f) {
+            const bool down=m_world.m[axis][1]<0;
+            out[0]=down?lo:hi;out[1]=(down?1.f:-1.f)/(hi-lo);
+            out[2]=std::min(.18f,height*.045f)*m_sway;out[3]=5.f+float(axis);return true;
+        }
+    }
     if ((m_sway <= 0.0f && m_grassPush <= 0.0f) || m_target != m_scene || !m_textures[0] || !m_rs[d3d::RS_LIGHTING] || m_drawIsLabel ||
         (fvf & d3d::FVF_POSITION_MASK) != d3d::FVF_XYZ || IsTerrain(fvf) || !m_rs[d3d::RS_ZWRITEENABLE] ||
         !(m_rs[d3d::RS_ALPHATESTENABLE] || m_rs[d3d::RS_ALPHABLENDENABLE]) || vertexCount < 3 || vertexCount > 4096 ||
@@ -2991,14 +3004,16 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
     // RVK_GrassOn: the terrain's ground heights feed the procedural grass (grass.cpp CaptureTerrain / RenderGrassField).
     // The native ground in one pass (RVK_GroundOne) is its base pass too: the grass takes its heights and colours from
     // it as well - with no base pass drawn, no tile was ever given its ground, and no grass grew (user, 2026-10-20).
-    if ((m_grassOn || m_ambientMotes>0.f) && !m_external && vertices && IsTerrain(fvf) && !m_native.clutter) {   // (not the rocks on it)
+    if ((m_grassOn || m_ambientMotes>0.f || (m_worldLife>.5f && !m_native.ground)) && !m_external && vertices && IsTerrain(fvf) && !m_native.clutter) {   // (not the rocks on it)
         CaptureTerrain(primitive, layout, vertices, vertexCount, indices, indexCount);
         if (m_groundOne && m_native.drawing)
             CaptureTerrain(primitive, layout, vertices, vertexCount, indices, indexCount, true);
     }
     DrawMeshInfo(fvf, layout.stride, vertices, vertexCount, indices, indexCount);
     CaptureStreetLamp(fvf,vertices,vertexCount);
+    CaptureWorldLife();
     if(DrawTreePreview(primitive,fvf,vertices,vertexCount,indices,indexCount))return;
+    if(DrawCliffPreview(primitive,fvf,vertices,vertexCount,indices,indexCount))return;
     // A few registered leaf meshes use opaque RGB textures and geometric leaf
     // outlines. Their volume sprigs need alpha-tested round rims even though
     // the source polygon did not need an alpha test. Restore state per draw.
@@ -4363,6 +4378,13 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
         m_terrainSettings.parallax > 0.0f && dt.icc[3]<0.5f && !(dt.mat[2]&kMatEnhancedRock))
         dt.mat[2] |= kMatHeight;
     if(rockShape)dt.mat[2]|=kMatRockShape;
+    if(m_cliffPreviewDrawing && m_treeDrawLod!=1 && m_pbr.enabled && m_pixelLighting){
+        // Use the existing dry, fully rough dielectric path for this private
+        // preview; retain albedo/normal detail and the ordinary shadow shaders.
+        dt.mat[0]=0x00ff00ffu;
+        dt.mat[2]|=kMatPbr|kMatAuto|kMatMineral;
+    }
+    if(m_cliffPreviewDrawing && m_cliffPreviewFractured && m_treeDrawLod!=1){dt.mat[2]|=kMatFracturedRock|kMatEnhancedRock|kMatMineral;}
     const auto bakedKind=VisualKind(m_drawVisualKind);
     const auto* templeTexture=m_textures[0];
     const uint32_t templeMaterial=templeTexture ? templeTexture->m_worldMaterial>>24:0;

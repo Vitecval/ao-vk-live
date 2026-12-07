@@ -522,6 +522,7 @@ void Device::EndScene()
     RenderAmbientMotes(cmd);                     // optional local pollen, dust and night fireflies
     RenderShipBeacons(cmd);
     RenderRain(cmd);                             // RVK_WeatherOn: the rain, over all of it
+    RenderWorldLife(cmd);                        // bounded fixture and shoreline activity
     double cpu = ProfileCpu();
     Transition(cmd, m_scene, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     bool bloom = m_bloomStrength > 0.0f || m_lightGlow>0.f;

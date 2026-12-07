@@ -289,6 +289,7 @@ void main()
         vec4 cloud=FairClouds(dir);
         sky=mix(sky,cloud.rgb,cloud.a);
         sky=SkyTraffic(sky,dir);
+        sky=SkyBirds(sky,dir);
         outScene = vec4(sky, 1.0);
         return;
     }

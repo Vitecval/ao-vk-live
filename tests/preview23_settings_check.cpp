@@ -12,6 +12,7 @@
 #include "../rvk/ambient_policy.h"
 #include "../rvk/surface_attachment.h"
 #include "../rvk/setting_choices.h"
+#include "../rvk/options_layout.h"
 #include <cstdlib>
 
 int main(int argc,char** argv) {
@@ -75,6 +76,35 @@ int main(int argc,char** argv) {
     if(!set||!get||!count||!preset||!effective)return 2;
     auto check=[](bool ok,const char* why){if(!ok){std::printf("FAILED %s\n",why);std::exit(3);}};
     auto info=[&](const char* name){for(uint32_t i=0;i<count();++i){RvkSettingInfo s{};s.size=sizeof(s);if(get(i,&s)&&std::strcmp(s.name,name)==0)return s;}check(false,name);return RvkSettingInfo{};};
+    if(argc==2 && std::strcmp(argv[1],"--options-layout")==0){
+        using namespace rvk::settings::menu;std::vector<RvkSettingInfo> settings;
+        for(uint32_t i=0;i<count();++i){RvkSettingInfo s{};s.size=sizeof(s);check(get(i,&s)!=0,"read visible setting");settings.push_back(s);}
+        std::vector<Entry> entries;for(const auto& s:settings)entries.push_back({s.name,s.label,s.section,s.parent});
+        std::set<size_t> seen;
+        for(size_t c=0;c<std::size(categories);++c){
+            const auto rows=Rows(entries,int(c));std::printf("%s: %zu controls\n",categories[c],rows.size());
+            for(const auto& row:rows){check(seen.insert(row.index).second,"each menu setting occurs once");check(row.depth<=8,"indentation bounded");
+                std::printf("%*s%s [%s]\n",int(row.depth*2),"",Title(entries[row.index]),entries[row.index].key);}
+        }
+        check(seen.size()==entries.size(),"no visible settings lost behind cross-category parents");
+        auto find=[&](const char* key){for(size_t i=0;i<entries.size();++i)if(is(entries[i].key,key))return i;check(false,key);return size_t(0);};
+        check(Category(entries,find("RVK_TerraBlend"))==3 && Category(entries,find("RVK_RockGeometry"))==3,"terrain and rocks together");
+        check(Category(entries,find("RVK_GrassOn"))==4 && Category(entries,find("RVK_SunShadow"))==5,"plants and shadows organized");
+        const auto folded=Rows(entries,3,{"RVK_EnhancedRocks"});
+        check(std::none_of(folded.begin(),folded.end(),[&](const auto& row){return is(entries[row.index].key,"RVK_RockGeometry");}),"folding hides only grouped children");
+        const auto expanded=Rows(entries,3);check(std::any_of(expanded.begin(),expanded.end(),[&](const auto& row){return is(entries[row.index].key,"RVK_RockGeometry")&&row.depth==1;}),"3D rocks indented beneath rock detail");
+        std::puts("PASS menu coverage, categories, default expanded hierarchy and folding");return 0;
+    }
+    if(argc==2 && std::strcmp(argv[1],"--rock-geometry-defaults")==0){
+        check(info("RVK_RockGeometry").defaultValue==1 && info("RVK_RockGeometry").value==1 && info("RVK_RockGeometry").type==0,"3D cliffs and rocks start on");
+        check(info("RVK_BarkGeometry").defaultValue==1 && info("RVK_BarkGeometry").value==1 && info("RVK_BarkGeometry").type==0,"3D bark starts on");
+        check(std::strcmp(info("RVK_BarkGeometry").parent,"RVK_LeafOn")==0,"3D bark grouped with trees");
+        check(std::strcmp(info("RVK_RockGeometry").parent,"RVK_EnhancedRocks")==0,"3D rocks are an Enhanced Rocks suboption");
+        for(unsigned quality=0;quality<4;++quality){set("RVK_RockGeometry",1);preset(quality);check(info("RVK_RockGeometry").value==(quality==0?0:1),"enhanced presets enable 3D rocks; Original disables them");}
+        set("RVK_RockGeometry",1);set("RVK_Enhance",0);check(effective("RVK_RockGeometry")==0,"original mode disables 3D rocks");
+        set("RVK_Enhance",1);check(effective("RVK_RockGeometry")==1,"original mode retains the opt-in preference");set("RVK_RockGeometry",0);
+        std::puts("PASS default-on 3D rock toggle, hierarchy, all presets and graphics master");return 0;
+    }
     if(argc==2 && std::strcmp(argv[1],"--shared-ground-082")==0){
         set("RVK_Enhance",1);set("RVK_ModernTex",2);set("RVK_GroundOn",0);set("RVK_TerraBlend",2);
         for(float amount:{0.f,.5f,1.f,2.f}){set("RVK_Pebbles",amount);check(std::fabs(effective("RVK_Pebbles")-.15f*amount)<1e-6f,"SharedGround+ pebble control reaches effective rendering settings");check(std::fabs(info("RVK_Pebbles").value-amount)<1e-6f,"pebble preference remains unscaled in storage/UI");}
@@ -154,6 +184,8 @@ int main(int argc,char** argv) {
           std::strcmp(info("RVK_CharacterStyle").parent,"RVK_AutoMat")==0,"backward-compatible character artwork selector");
     set("RVK_CharacterStyle",1);
     check(info("RVK_EnhancedRocks").defaultValue==1 && info("RVK_EnhancedRocks").min==0 && info("RVK_EnhancedRocks").max==1,"rock strength schema");
+    check(info("RVK_RockGeometry").defaultValue==1 && info("RVK_RockGeometry").value==1 && info("RVK_RockGeometry").type==0,"3D cliffs and rocks start on");
+    check(std::strcmp(info("RVK_RockGeometry").parent,"RVK_EnhancedRocks")==0,"3D rocks are an Enhanced Rocks suboption");
     set("RVK_RockShape",.3f);
     check(effective("RVK_RockShape")==0,"legacy rock shape cannot enable geometry");
     for(uint32_t i=0;i<count();++i){RvkSettingInfo item{};item.size=sizeof(item);get(i,&item);check(std::strcmp(item.name,"RVK_RockShape")!=0,"discontinued shape control hidden");}
@@ -207,7 +239,7 @@ int main(int argc,char** argv) {
     check(effective("RVK_LightGlow")>.5f && effective("RVK_AmbientMotes")>0 && info("RVK_AmbientMode").value==1 &&
           effective("RVK_AreaLight")>.5f && info("RVK_SkyStyle").value==1,"Ultra enables requested sky/glow/automatic/area defaults");
     check(effective("RVK_ShipLights")==1 && effective("RVK_ShipLightPower")>.5f,"Ultra ship beacons and nearby illumination");
-    check(std::fabs(info("RVK_AmbientMotes").value-2.f)<.0001f && std::fabs(info("RVK_AmbientMotes").defaultValue-2.f)<.0001f,"ambient density default 2");
+    check(std::fabs(info("RVK_AmbientMotes").value-1.5f)<.0001f && std::fabs(info("RVK_AmbientMotes").defaultValue-1.5f)<.0001f,"ambient density default 1.5");
     check(info("RVK_SkyClouds").value==1 && info("RVK_SkyTraffic").value==1 && info("RVK_CloudsOn").value==0,"Ultra sky enhancements independent of legacy clouds");
     check(info("RVK_WaterStyle").value==1.f,"Ultra uses Water Style Look 1");
     set("RVK_AmbientOn",0);set("RVK_LightGlowOn",0);

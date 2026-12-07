@@ -2250,6 +2250,7 @@ void Device::EndFrame()
     RenderShadowMap(f.main);
     ProfileCpuAdd("sun shadows", cpu);
     ProfileMark("sun shadows");
+    RestoreFixedFixtures();                    // lamp visibility must not decide whether nearby ground is lit
     FindCarriers();
     EndFrameDump();                              // after the carriers: it lists them
     cpu = ProfileCpu();

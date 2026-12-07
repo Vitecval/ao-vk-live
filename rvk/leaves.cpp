@@ -136,6 +136,10 @@ Device::Canopy Device::CanopyKind(uint32_t primitive, uint32_t fvf, uint32_t str
                                   uint32_t vertexCount, const uint16_t* indices, uint32_t indexCount)
 {
     Texture* tex = m_textures[0];
+    // Hanging moss has its own folded sheets. Cutting it into canopy sprigs
+    // creates floating scraps and duplicates work on the same attachment.
+    if(tex && (tex->m_rdbType==1010004u || tex->m_rdbType==1010016u || tex->m_rdbType==1010017u))
+        switch(tex->m_rdbId){case 13140:case 25438:case 206287:case 214908:case 258298:case 258532:return Canopy::None;}
     const bool knownTree=m_drawMesh&&m_treePreviewCanopy.count(m_drawMesh->geo);
     if (m_target != m_scene || !tex || tex->m_alphaMask.empty() || !m_rs[d3d::RS_LIGHTING] || m_drawIsLabel ||
         (fvf & d3d::FVF_POSITION_MASK) != d3d::FVF_XYZ || IsTerrain(fvf) || !m_rs[d3d::RS_ZWRITEENABLE] ||

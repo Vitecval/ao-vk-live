@@ -15,7 +15,14 @@ layout(location=4) out vec4 outAlbedo;
 void main() {
     vec2 uv=vCorner;
     float mask=1.-dot(uv,uv);
-    if(vShape>4.5){
+    if(vShape>8.5)mask=1.-dot(uv*vec2(1.,2.8),uv*vec2(1.,2.8));
+    else if(vShape>7.5)mask=1.-dot(uv*vec2(1.8,1.),uv*vec2(1.8,1.));
+    else if(vShape>6.5)mask=1.-max(abs(uv.x)*2.,abs(uv.y));
+    else if(vShape>5.5){
+        vec2 wing=vec2(abs(uv.x)-.42,uv.y+.12);
+        mask=max(1.-dot(wing*vec2(2.,2.8),wing*vec2(2.,2.8)),1.-dot(uv*vec2(6.,1.8),uv*vec2(6.,1.8)));
+    }
+    else if(vShape>4.5){
         float r=length(uv);
         float rim=smoothstep(.55,.76,r)*(1.-smoothstep(.87,1.,r));
         float highlight=.25+.75*smoothstep(-.3,.75,dot(uv,vec2(-.6,.8)));

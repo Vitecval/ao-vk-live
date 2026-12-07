@@ -19,6 +19,7 @@ inline constexpr uint64_t rockCatalog[] = {
 };
 inline bool NaturalRock(uint32_t type,uint32_t id) {
     if(type==1010016||type==1010017)type=1010004;
+    if(type==1010004 && (id==6262 || id==40846))return true; // confirmed rock transition / odd_desertrock1
     const uint64_t key=uint64_t(type)<<32|id;
     return std::binary_search(std::begin(rockCatalog),std::end(rockCatalog),key);
 }

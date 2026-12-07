@@ -4,6 +4,12 @@
 #include <cstdint>
 #include "area_profiles.h"
 namespace rvk::ambient {
+// Subtract in double precision before uploading seconds to the GPU. Repeated
+// fmod would reset unrelated sine paths at each wrap; retain one device epoch.
+inline double Clock(double now,double& epoch) {
+    if(epoch<0.)epoch=std::floor(now/4096.)*4096.;
+    return now-epoch;
+}
 // UI 1 is the former 1.33 baseline. Apply this once, after local placement.
 inline float Density(float ui) { return std::isfinite(ui) ? std::clamp(ui,0.f,2.f)*1.33f:0.f; }
 // UI 1 is the former brightness 1.5; affects particles, never scene exposure.

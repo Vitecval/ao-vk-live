@@ -102,6 +102,8 @@ function Write-AoSetupFailure($ErrorRecord) {
 }
 
 function Test-AoSetupAssetPath([string]$Relative) {
+    if($Relative -cmatch '^randy-vk/packs/fractured-rocks-preview/(fractured-rocks\.json|manifest\.json|SOURCE\.json|rock-(albedo|normal|orm)\.jpg)$'){return $true}
+    if($Relative -cmatch '^randy-vk/packs/tree-bark-preview/(bark-ids\.bin|moss-ids\.bin|manifest\.json|moss/[a-f0-9]{16}\.rvt)$'){return $true}
     if($Relative -cmatch '^randy-vk/packs/ao-trees-083-preview/(1010004_[0-9]+_(d|leaves)\.png|oak-wood\.rvt|tree-library\.bin|manifest\.json|tree-library\.json|trunks/[a-f0-9]{16}\.rvt)$'){return $true}
     if($Relative -cin @('randy-vk/audio/effects/manifest.json','randy-vk/audio/effects/CREDITS.txt')){return $true}
     if($Relative -cmatch '^randy-vk/audio/effects/sfx/(env|foots|spells|weapons)/[A-Za-z0-9_./-]+\.wav$' -and

@@ -3224,6 +3224,7 @@ void RunCausticReceiverTest(Device& dev,int frames,const std::string& shot)
     dev.DestroyTexture(ground);dev.DestroyTexture(blocker);dev.DestroyTexture(field);
 }
 #include "underwater_bubble_scene.h"
+#include "world_life_scene.h"
 int g_raisedGrass=0;
 bool g_terrainCloseup=false;
 void RunSharedTerrainTest(Device& dev,int frames,const std::string& shot)
@@ -4367,7 +4368,8 @@ std::string g_skyMoonArt;
 bool g_skyMoonAbove=false;
 bool g_skyGroundCombined=false;
 float g_skyCameraOffset=0.f;
-float g_skyClouds=0.f,g_skyTraffic=0.f;
+float g_skyClouds=0.f,g_skyTraffic=0.f,g_worldLife=1.f;
+bool g_worldLifeLab=false;
 bool g_procSky = true;                        // --proc-sky 0|1: RVK_ProcSky
 float g_skyZoneHint = 0.25f;                  // --sky-zone-hint X: RVK_SkyZone
 rvk::SkyColours g_skyColours;                 // --sky-key I RRGGBB: the sky's colour key I (rvk::SkyKey)
@@ -5820,7 +5822,7 @@ int g_folEdges = -1;               // --fol-edges 0|1: RVK_FolEdges, plants' sof
 int g_prepassEq = -1;              // --prepass-eq 0|1: RVK_PrepassEq, pre-passed draws shaded only where their depth is
 float g_folDither = -1.0f;         // --fol-dither D: RVK_FolDither, soft edges dithered past D units (0 never; -1: default)
 float g_leafCamDist = -1.0f;       // --leaf-cam-dist D: the camera this far from the row (default: from the trees' size)
-float g_leafCamTravel=0;
+float g_leafCamTravel=0,g_leafLift=0;
 float g_leafCamHeight = -1.0f;     // --leaf-cam-height H: ... this high (default: a third of the tallest tree)
 float g_leafCamYaw = 0.0f;         // --leaf-cam-yaw R: ... turned R radians about the row's middle
 int g_leafFilm = 0;                // --leaf-film N: ~60 frames a second, a screenshot every N frames (film_NNN.bmp)
@@ -5831,6 +5833,16 @@ float g_crownShade = 1.0f;         // --crown-shade X: RVK_CrownShade
 bool g_freeCam = false;            // --free-cam: the free camera on from frame 10, turning and moving ahead (Device::SetFreeCam)
 bool g_leafToggleTest=false;
 bool g_leafLampFixture=false;
+int g_fixtureHiddenAfter=-1,g_fixtureReturnAfter=-1,g_fixtureResetAfter=-1,g_fixtureOffAfter=-1,g_fixtureDayAfter=-1;
+int g_fixtureLookAwayAfter=-1;
+bool g_fixtureOccluder=false;
+float g_cliffPreviewRocks=-1;
+bool g_cliffPreviewToggle=false;
+bool g_cliffOpaqueBlend=false;
+float g_rockGeometry=-1;
+float g_barkGeometry=-1;
+bool g_barkToggle=false;
+float g_leafLookHeight=-1;
 int g_leafArtDelay=0;
 std::string g_leafArt;             // --leaf-art ATLAS.png[,NORMAL.png]: a tree type's own leaf art (ao-assets leaf-art)
                                    // on every canopy (cut-out part) of the trees - leaves.cpp BakeOwnCanopy
@@ -5872,9 +5884,12 @@ bool LoadTree(D& dev, const std::string& path, Tree& tree)
             std::memcpy(&part.world, &data[off], 64);
             off += 64;
         }
+        uint32_t textureType=0,textureId=0;
+        if(version>=3){textureType=u32();textureId=u32();}
         const uint32_t w = u32(), h = u32();
         if (off + size_t(w) * h * 4 > data.size()) return false;
         part.texture = dev.CreateTexture(w, h, reinterpret_cast<const uint32_t*>(&data[off]));
+        if(textureType)dev.SetTextureRdbId(part.texture,textureId,textureType);
         if(g_leafOriginalAlpha && (part.flags&3)) {
             auto* same=dev.CreateTexture(w,h,reinterpret_cast<const uint32_t*>(&data[off]));
             dev.SetMaterialMaps(part.texture,nullptr,same,true);
@@ -5961,6 +5976,11 @@ void RunLeafScene(D& dev, int frames, const std::string& shot, const std::string
     std::vector<uint32_t> nightMap(64*64,0xFF282828);
     Texture* lampLightmap=g_leafLampFixture?dev.CreateTexture(64,64,nightMap.data()):nullptr;
     if(g_leafLampFixture){dev.SetKnob(Knob::TerraBlend,2);dev.SetNativeGroundOn(false);}
+    if(g_cliffPreviewRocks>=0)dev.SetKnob(Knob::EnhancedRocks,g_cliffPreviewRocks);
+    if(g_rockGeometry>=0)dev.SetKnob(Knob::RockGeometry,g_rockGeometry);
+    if(g_barkGeometry>=0)dev.SetKnob(Knob::BarkGeometry,g_barkGeometry);
+    std::vector<VtxMesh> fixtureBox;std::vector<uint16_t> fixtureBoxIndices;
+    if(g_fixtureOccluder)AddCube(fixtureBox,fixtureBoxIndices,2.f,.6f,2.f,.6f);
     dev.SetLeaves(g_leafSettings);
     if(g_skyZone)dev.SetSkyPlayfield(g_skyZone);
     dev.SetKnob(rvk::Knob::CrownShade, g_crownShade);
@@ -5968,8 +5988,15 @@ void RunLeafScene(D& dev, int frames, const std::string& shot, const std::string
     if (g_folDither >= 0.0f) dev.SetKnob(rvk::Knob::FolDither, g_folDither);
     if (g_prepassEq >= 0) dev.SetKnob(rvk::Knob::PrepassEq, float(g_prepassEq));
     for (int frame = 0; frame < frames; ++frame) {
+        // Let the independent shared-terrain decoders settle in both activity
+        // controls. Headless frames otherwise outrun the worker thread.
+        if(g_worldLifeLab && frame==8)std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+        if(frame==g_fixtureResetAfter)dev.SetSkyPlayfield(g_skyZone,2);
+        if(frame==g_fixtureOffAfter)dev.SetKnob(Knob::WorldLife,0);
         if(g_leafToggleTest && (frame==30 || frame==60)){auto settings=g_leafSettings;settings.on=frame==60;dev.SetLeaves(settings);}
-        if(g_leafToggleTest && (frame==29 || frame==59))dev.RequestScreenshot(shot+(frame==29?".warm.bmp":".off.bmp"));
+        if(g_cliffPreviewToggle && (frame==30 || frame==60))dev.SetKnob(Knob::RockGeometry,frame==60?1.f:0.f);
+        if(g_barkToggle && (frame==30 || frame==60))dev.SetKnob(Knob::BarkGeometry,frame==60?1.f:0.f);
+        if((g_leafToggleTest || g_cliffPreviewToggle || g_barkToggle) && (frame==29 || frame==59))dev.RequestScreenshot(shot+(frame==29?".warm.bmp":".off.bmp"));
         if(frame==g_leafArtDelay)for(const auto& art:delayedArt)dev.SetLeafArt(art.texture,art.atlas,art.normal);
         if (g_leafVolumeCycle && frame % 30 == 0) {
             auto leaves = g_leafSettings;
@@ -5995,8 +6022,8 @@ void RunLeafScene(D& dev, int frames, const std::string& shot, const std::string
         dev.Clear(CLEAR_TARGET | CLEAR_ZBUFFER, g_sunDirSet&&g_sunDir[1]>0?0xFF050A12:0xFF8AB0D8, 1.0f);
         const float cameraDistance=dist+g_leafCamTravel*float(frame)/float(std::max(frames-1,1));
         const float ex = mid + cameraDistance * std::sin(g_leafCamYaw), ez = -cameraDistance * std::cos(g_leafCamYaw);
-        const float lookY = g_leafForest > 0 ? camY + 3.0f : tallest * 0.45f;
-        const float lookZ = g_leafForest > 0 ? 30.0f : 0.0f;
+        const float lookY = g_leafLookHeight>=0?g_leafLookHeight:g_leafForest > 0 ? camY + 3.0f : tallest * 0.45f;
+        const float lookZ = g_fixtureLookAwayAfter>=0 && frame>=g_fixtureLookAwayAfter ? ez-30.f:g_leafForest > 0 ? 30.0f : 0.0f;
         dev.SetTransform(View, LookAtLH({ex, camY, ez}, {mid, lookY, lookZ}, {0, 1, 0}));
         if (g_freeCam && frame >= 10) {
             Device::FreeCamInput in;
@@ -6025,6 +6052,7 @@ void RunLeafScene(D& dev, int frames, const std::string& shot, const std::string
         sun.diffuse = {0.9f, 0.85f, 0.75f, 1};
         sun.direction = g_sunDirSet?Vector{g_sunDir[0],g_sunDir[1],g_sunDir[2]}:Vector{0.45f,-0.75f,0.5f};
         if(g_sunDirSet&&g_sunDir[1]>0)sun.diffuse={.03f,.04f,.06f,1};
+        if(g_fixtureDayAfter>=0 && frame>=g_fixtureDayAfter){sun.direction={.6f,-.7f,.3f};sun.diffuse={.9f,.85f,.75f,1};}
         dev.SetLight(0, sun);
         dev.LightEnable(0, true);
         dev.SetTextureStageState(0, TSS_COLOROP, TOP_MODULATE);
@@ -6054,15 +6082,18 @@ void RunLeafScene(D& dev, int frames, const std::string& shot, const std::string
             }else dev.DrawPrimitive(TriangleFan, kFvfMesh, q, 4);
         }
         const uint32_t kFvfTree = FVF_XYZ | FVF_NORMAL | (1 << 8);   // 0x112, as the game's statics
+        if(g_fixtureOccluder)dev.DrawIndexedPrimitive(TriangleList,kFvfMesh,fixtureBox.data(),uint32_t(fixtureBox.size()),fixtureBoxIndices.data(),uint32_t(fixtureBoxIndices.size()));
         for (const Placed& pl : placed) {
+            if(g_fixtureHiddenAfter>=0 && frame>=g_fixtureHiddenAfter &&
+               (g_fixtureReturnAfter<0 || frame<g_fixtureReturnAfter))continue;
             const Tree& tree = trees[pl.tree];
             // (The model's origin is its foot on the ground, as the game places it; the trunk reaches a little below.)
             Matrix w = Mul(Translate(-0.5f * (tree.lo[0] + tree.hi[0]), 0.0f, -0.5f * (tree.lo[2] + tree.hi[2])),
-                           Mul(RotateY(pl.turn), Translate(pl.x, 0.0f, pl.z)));
+                           Mul(RotateY(pl.turn), Translate(pl.x, g_leafLift, pl.z)));
             for (const TreePart& part : tree.parts) {
                 dev.SetTransform(World, Mul(part.world, w));
                 dev.SetTexture(0, part.texture);
-                dev.SetRenderState(RS_ALPHABLENDENABLE, (part.flags & 1) ? 1 : 0);
+                dev.SetRenderState(RS_ALPHABLENDENABLE, (part.flags & 1) || g_cliffOpaqueBlend ? 1 : 0);
                 dev.SetRenderState(RS_SRCBLEND, BLEND_SRCALPHA);
                 dev.SetRenderState(RS_DESTBLEND, BLEND_INVSRCALPHA);
                 dev.SetRenderState(RS_ALPHATESTENABLE, (part.flags & 2) ? 1 : 0);
@@ -6487,6 +6518,7 @@ int main(int argc, char** argv)
         else if (a == "--resolution-test")g_resolutionTest=true;
         else if (a == "--screen-card-test" && i+1<argc)g_screenCardTest=std::atoi(argv[++i]);
         else if (a == "--caustic-receiver-test" && i+1<argc)g_causticReceiverTest=std::atoi(argv[++i]);
+        else if (a == "--world-shore-test" && i+1<argc)g_worldShoreTest=std::atoi(argv[++i]);
         else if (a == "--underwater-bubble-test" && i+1<argc)g_bubbleTest=std::atoi(argv[++i]);
         else if (a == "--caustic-receiver-offset" && i+1<argc)g_causticReceiverOffset=float(std::atof(argv[++i]));
         else if (a == "--caustic-receiver-intensity" && i+1<argc)g_causticReceiverIntensity=float(std::atof(argv[++i]));
@@ -6672,8 +6704,25 @@ int main(int argc, char** argv)
         else if (a == "--sky-moon-above") g_skyMoonAbove=true;
         else if (a == "--sky-ground-combined") g_skyGroundCombined=true;
         else if (a == "--leaf-lamp-fixture") g_leafLampFixture=true;
+        else if (a == "--fixture-hidden-after" && i+1<argc)g_fixtureHiddenAfter=std::atoi(argv[++i]);
+        else if (a == "--fixture-return-after" && i+1<argc)g_fixtureReturnAfter=std::atoi(argv[++i]);
+        else if (a == "--fixture-reset-after" && i+1<argc)g_fixtureResetAfter=std::atoi(argv[++i]);
+        else if (a == "--fixture-off-after" && i+1<argc)g_fixtureOffAfter=std::atoi(argv[++i]);
+        else if (a == "--fixture-day-after" && i+1<argc)g_fixtureDayAfter=std::atoi(argv[++i]);
+        else if (a == "--fixture-look-away-after" && i+1<argc)g_fixtureLookAwayAfter=std::atoi(argv[++i]);
+        else if (a == "--fixture-occluder")g_fixtureOccluder=true;
+        else if (a == "--enhanced-rocks" && i+1<argc)g_cliffPreviewRocks=float(std::atof(argv[++i]));
+        else if (a == "--cliff-toggle-test")g_cliffPreviewToggle=true;
+        else if (a == "--cliff-opaque-blend")g_cliffOpaqueBlend=true;
         else if (a == "--sky-camera-offset" && i+1<argc) g_skyCameraOffset=float(std::atof(argv[++i]));
         else if (a == "--sky-clouds" && i+1<argc) g_skyClouds=float(std::atof(argv[++i]));
+        else if (a == "--world-life-lab")g_worldLifeLab=true;
+        else if (a == "--rock-geometry" && i+1<argc)g_rockGeometry=float(std::atof(argv[++i]));
+        else if (a == "--bark-geometry" && i+1<argc)g_barkGeometry=float(std::atof(argv[++i]));
+        else if (a == "--bark-toggle-test")g_barkToggle=true;
+        else if (a == "--leaf-look-height" && i+1<argc)g_leafLookHeight=float(std::atof(argv[++i]));
+        else if (a == "--world-life" && i+1<argc) g_worldLife=float(std::atof(argv[++i]));
+        else if (a == "--leaf-lift" && i+1<argc) g_leafLift=float(std::atof(argv[++i]));
         else if (a == "--sky-traffic" && i+1<argc) g_skyTraffic=float(std::atof(argv[++i]));
         else if (a == "--proc-sky" && i + 1 < argc) g_procSky = std::atoi(argv[++i]) != 0;
         else if (a == "--stars" && i + 1 < argc) g_nightSky.stars = std::atoi(argv[++i]) != 0;
@@ -7216,6 +7265,8 @@ int main(int argc, char** argv)
     dev.SetKnob(rvk::Knob::DuskRays, g_duskRays);
     dev.SetProcSky(g_procSky, g_skyZoneHint, 1.0f);
     dev.SetKnob(Knob::SkyStyle,g_softSky ? 1.f:0.f);
+    dev.SetKnob(Knob::WorldLife,g_worldLife);
+    if(g_worldLifeLab){Device::TerrainSettings t;t.rock=false;t.cliff=0;dev.SetTerrain(t);dev.SetNativeGroundPebbles(0);dev.SetKnob(Knob::EnhancedRocks,0);}
     dev.SetKnob(Knob::SkyClouds,g_skyClouds);dev.SetKnob(Knob::SkyTraffic,g_skyTraffic);
     dev.SetSkyColours(g_skyColours);
     dev.SetNightSky(g_nightSky);
@@ -7299,6 +7350,7 @@ int main(int argc, char** argv)
     queued.SetKnob(rvk::Knob::DuskRays, g_duskRays);
     queued.SetProcSky(g_procSky, g_skyZoneHint, 1.0f);
     queued.SetKnob(Knob::SkyStyle,g_softSky ? 1.f:0.f);
+    queued.SetKnob(Knob::WorldLife,g_worldLife);
     queued.SetKnob(Knob::SkyClouds,g_skyClouds);queued.SetKnob(Knob::SkyTraffic,g_skyTraffic);
     queued.SetSkyColours(g_skyColours);
     queued.SetNightSky(g_nightSky);
@@ -7475,6 +7527,8 @@ int main(int argc, char** argv)
         RunResolutionTest(dev,frames,shot,uint32_t(renderScale));
     } else if (g_screenCardTest) {
         RunScreenCardTest(dev,frames,shot);
+    } else if (g_worldShoreTest) {
+        RunWorldShoreTest(dev,frames,shot);
     } else if (g_bubbleTest) {
         RunUnderwaterBubbleTest(dev,frames,shot);
     } else if (g_causticReceiverTest) {

@@ -601,7 +601,7 @@ void Device::RecordShadowCaster(uint32_t primitive, uint32_t fvf, uint32_t strid
                                 c.texture ? uint32_t(c.texture->m_format) : ~0u, uint32_t(c.texOffset + 1),
                                 (m_drawSway[3] > 0.5f ? 1u : 0u) | (m_drawLeaves ? 2u : 0u), primitive ^ fvf << 8};
         stamp = HashBytes(in, sizeof(in), 0xCA57E5ull) | 1u;
-        if(m_treePreviewDrawing)stamp=HashBytes(&m_treeDrawLod,sizeof(m_treeDrawLod),stamp)|1u;
+        if(m_treePreviewDrawing || m_cliffPreviewDrawing)stamp=HashBytes(&m_treeDrawLod,sizeof(m_treeDrawLod),stamp)|1u;
     }
     uint64_t key;
     if (object && object->casterStamp == stamp && !m_objectVerify) {
@@ -611,7 +611,7 @@ void Device::RecordShadowCaster(uint32_t primitive, uint32_t fvf, uint32_t strid
     } else {
         key = CasterKey(primitive, fvf, stride, vertices, vertexCount, indices, indexCount, c.texture, c.texOffset,
                         c.boundsMin, c.boundsMax);
-        if(m_treePreviewDrawing)key=HashBytes(&m_treeDrawLod,sizeof(m_treeDrawLod),key^0x545245454c4f44ull);
+        if(m_treePreviewDrawing || m_cliffPreviewDrawing)key=HashBytes(&m_treeDrawLod,sizeof(m_treeDrawLod),key^0x545245454c4f44ull);
         if (object) {
             if (object->casterStamp == stamp &&      // (RANDYVK_OBJECT_VERIFY: worked out again; must be the same)
                 (object->casterKey != key || std::memcmp(object->casterMin, c.boundsMin, sizeof(c.boundsMin)) != 0 ||
@@ -666,7 +666,7 @@ void Device::RecordShadowCaster(uint32_t primitive, uint32_t fvf, uint32_t strid
             if(movingScenery)c.animated=true;
         }
     }
-    if(m_treePreviewDrawing && m_treeDrawIdentity && (m_treeCasterKeys.size()<32768 || m_treeCasterKeys.count(m_treeDrawIdentity))){
+    if((m_treePreviewDrawing || m_cliffPreviewDrawing) && m_treeDrawIdentity && (m_treeCasterKeys.size()<32768 || m_treeCasterKeys.count(m_treeDrawIdentity))){
         auto& variants=m_treeCasterKeys[m_treeDrawIdentity];
         for(uint64_t old:variants)if(old && (old!=key || m_treeBlend[3]>.5f)){
             auto stale=m_casterCache.find(old);if(stale!=m_casterCache.end())ForgetCachedCaster(stale);

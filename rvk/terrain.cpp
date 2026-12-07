@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstring>
 #include <vector>
+#include <filesystem>
 
 namespace rvk {
 
@@ -209,13 +210,19 @@ struct Device::RockMaps {
     std::string error;
 };
 
-std::shared_ptr<Device::RockMaps> Device::DecodeRock()
+std::shared_ptr<Device::RockMaps> Device::DecodeRock(std::string previewDirectory)
 {
     auto r = std::make_shared<RockMaps>();
     maps::Image albedo, normal, orm;
-    if (!maps::LoadImageFromMemory(kRockAlbedo, sizeof(kRockAlbedo), &albedo, &r->error) ||
+    const auto directory=std::filesystem::path(previewDirectory);
+    const bool preview=!previewDirectory.empty() && std::filesystem::exists(directory/"fractured-rocks.json") &&
+        maps::LoadImage((directory/"rock-albedo.jpg").string(),&albedo,&r->error) &&
+        maps::LoadImage((directory/"rock-normal.jpg").string(),&normal,&r->error) &&
+        maps::LoadImage((directory/"rock-orm.jpg").string(),&orm,&r->error);
+    if(!preview)r->error.clear();
+    if (!preview && (!maps::LoadImageFromMemory(kRockAlbedo, sizeof(kRockAlbedo), &albedo, &r->error) ||
         !maps::LoadImageFromMemory(kRockNormal, sizeof(kRockNormal), &normal, &r->error) ||
-        !maps::LoadImageFromMemory(kRockOrm, sizeof(kRockOrm), &orm, &r->error))
+        !maps::LoadImageFromMemory(kRockOrm, sizeof(kRockOrm), &orm, &r->error)))
         return r;
     maps::NormalSpread spread;
     maps::MakeNormalChain(normal, &r->normal, &spread);
@@ -234,7 +241,11 @@ void Device::PollTerrainRock()
     if (m_rock.albedo || (!stones && m_enhancedRocks<=0 && (!m_terrainSettings.rock || m_terrainSettings.cliff <= 0.0f))) return;
     if (!m_rock.started) {
         m_rock.started = true;
-        try { m_rock.pending = std::async(std::launch::async, DecodeRock); }
+        const char* overridePath=std::getenv("RANDYVK_CLIFF_PREVIEW_DIR");
+        const auto parent=std::filesystem::path(m_treePreviewDirectory).parent_path();
+        const auto broad=parent/"fractured-rocks-preview";
+        const auto directory=overridePath?std::filesystem::path(overridePath):std::filesystem::exists(broad/"fractured-rocks.json")?broad:parent/"cliff-202640-preview";
+        try { m_rock.pending = std::async(std::launch::async, DecodeRock,directory.string()); }
         catch (const std::exception& e) { Log("terrain: rock decode unavailable; original materials retained: %s", e.what()); }
         return;
     }

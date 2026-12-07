@@ -375,9 +375,9 @@ void main()
         vec4 posW = D.world * vec4(modelPos, 1.0);
         vec3 swayPrev = vec3(0.0);               // the sway last frame (motion vectors)
         if (D.sway.w > 0.5) {
-            int axis = clamp(int(D.sway.w + 0.5) - 1, 0, 2);
-            float meanAlpha = SwayMeanAlpha(), holes = SwayHoles(meanAlpha);   // once a vertex
-            vec3 push = PushOffset(posW.xyz, inPos.xyz, D.sway, length(D.world[axis].xyz) / abs(D.sway.y),
+            int axis = SwayAxis(D.sway);
+            float meanAlpha = D.sway.w>4.5?1.:SwayMeanAlpha(), holes = D.sway.w>4.5?1.:SwayHoles(meanAlpha);
+            vec3 push = D.sway.w>4.5?vec3(0.):PushOffset(posW.xyz, inPos.xyz, D.sway, length(D.world[axis].xyz) / abs(D.sway.y),
                                    D.world[3].xz, holes);
             posW.xz += FL.wind.xy * SwayDistanceHoles(inPos.xyz, D.sway, D.world[3].xz, FL.wind.z, holes);
             posW.xyz += push;

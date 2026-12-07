@@ -280,6 +280,8 @@ struct DeviceInfo {
     X(TerrainFar, m_terrainFar, C|L)              /* filtered distant land composition, 0..1 */ \
     X(BuildingHD, m_buildingHD, C|L)              /* global architecture material/detail pass, 0..1 */ \
     X(EnhancedRocks, m_enhancedRocks, C|L)         /* shared photographic rock material on original rock meshes */ \
+    X(RockGeometry, m_rockGeometry, C|L)          /* detailed 3D rock shapes retained at distance */ \
+    X(BarkGeometry, m_barkGeometry, C|L)          /* close tree bark relief; authored roots retained */ \
     X(RockShape, m_rockShape, C|L)                /* bounded nearby stone geometry */ \
     X(FarHaze, m_farHaze, C|L)                   /* distant outdoor horizon veil, 0..1 */ \
     X(HazeStart, m_hazeStart, C|L)               /* nearby scenery stays clear */ \
@@ -314,6 +316,7 @@ struct DeviceInfo {
     X(TerraBlend, m_sharedTerrain, L)                 /* continuous terrain masters, original transition masks */ \
     X(TerraRough, m_terrainRoughness, C|L)            /* Shared Ground+ surface bumps/grit, not gloss */ \
     X(LightGlow, m_lightGlow, C|L)                   /* authored light-source halos */ \
+    X(WorldLife, m_worldLife, C|L)                    /* restrained local world activity */ \
     X(AmbientMotes, m_ambientMotes, 0)               /* local biome-aware ambient motes */ \
     X(AmbientBright, m_ambientBright, 0)             /* ambient mote brightness */ \
     X(AmbientStyle, m_ambientStyle, 0)               /* auto / fireflies / dust / spores */ \
@@ -1239,6 +1242,8 @@ private:
     float m_materialStrength = 1.0f;
     float m_terrainHD = 0.0f, m_buildingHD = 0.0f;
     float m_enhancedRocks = 0.0f;
+    float m_rockGeometry = 1.0f;
+    float m_barkGeometry = 1.0f;
     float m_rockShape = 0.0f;
     float m_farHaze=0.0f, m_hazeStart=400.0f, m_hazeEnd=1200.0f;
     float m_terrainFar=1.0f;
@@ -1400,7 +1405,7 @@ private:
         bool started = false;
         std::future<std::shared_ptr<RockMaps>> pending;
     } m_rock;
-    static std::shared_ptr<RockMaps> DecodeRock();
+    static std::shared_ptr<RockMaps> DecodeRock(std::string previewDirectory);
     void PollTerrainRock();
     struct SharedTerrainMaps;
     struct SharedTerrain {
@@ -1517,6 +1522,11 @@ private:
     std::vector<CapturedLight> m_lightsCur, m_lightsPrev;   // point / spot lights used this / last frame
     void CaptureLight(LightSlot& slot);
     void CaptureStreetLamp(uint32_t fvf,const void* vertices,uint32_t vertexCount);
+    struct FixedFixture { CapturedLight base; bool nightOnly, worldOnly, variation; uint64_t seen; };
+    std::vector<FixedFixture> m_fixedFixtures; // authored stationary emitters only; no game light/carrier pointers
+    void CaptureFixedFixture(const CapturedLight& base,bool nightOnly,bool worldOnly,bool variation);
+    bool EmitFixedFixture(const FixedFixture& fixture);
+    void RestoreFixedFixtures();
 
     // Sun shadows (shadow.cpp)
     uint32_t m_shadowSize = 4096;                // sun shadow map size (pixels, each cascade)
@@ -2293,6 +2303,9 @@ private:
     };
     std::vector<PushPoint> m_pushTrail;
     bool DrawTreePreview(uint32_t primitive,uint32_t fvf,const void* vertices,uint32_t vertexCount,const uint16_t* indices,uint32_t indexCount);
+    bool m_cliffPreviewDrawing=false;
+    bool m_cliffPreviewFractured=false;
+    bool DrawCliffPreview(uint32_t primitive,uint32_t fvf,const void* vertices,uint32_t vertexCount,const uint16_t* indices,uint32_t indexCount);
     bool m_treePreviewDrawing=false;
     float m_treeBlend[4]={};
     uint64_t m_treeDrawIdentity=0;
@@ -2528,6 +2541,7 @@ private:
         static constexpr int kBlocks = (kGroundN / kGroundBlock) * (kGroundN / kGroundBlock);
         float y[kCells];
         uint32_t colour[kCells];   // the ground texel's RGB; bit 24: grass
+        uint32_t arrival[kCells] = {}; // first built blades per cell; later captures do not restart existing grass
         uint32_t light[kCells];    // the lightmap texel's RGB
         uint8_t rank[kCells];      // 255: never seen
         // The lowest few surfaces of solid objects (a platform, a floor, a road piece) over each cell, lowest first
@@ -2553,9 +2567,12 @@ private:
         uint32_t first = 0, blades = 0, sparse = 0, farSparse = 0;
         bool built = false;
         bool sparseOnly = false;               // distant tiles store only the stable one-in-sixteen subset
+        double appeared = -1.;                // first nonempty build; ordinary rebuilds keep their arrival
         uint32_t builtVersion = 0;
         float minY = 0.0f, maxY = 0.0f;    // the roots' height range (culling, light masks)
     };
+    double m_grassArrivalEpoch = -1.;
+    uint32_t GrassArrivalClock();
     struct GrassTileHash {
         size_t operator()(const std::tuple<int32_t,int32_t,uint64_t>& k) const {
             uint64_t h=(uint64_t(uint32_t(std::get<0>(k)))<<32)|uint32_t(std::get<1>(k));
@@ -3004,6 +3021,18 @@ private:
     VkPipeline m_boltPipeline = VK_NULL_HANDLE;  // our lightning bolts, into m_rainNear (bolt.vert/frag)
     VkPipeline m_debrisPipeline = VK_NULL_HANDLE;   // a storm's blown debris (debris.vert/frag)
     VkPipeline m_ambientPipeline = VK_NULL_HANDLE;
+    float m_worldLife = 1.f;
+    struct WorldLifeAnchor { float point[3]; uint32_t kind; uint64_t seen; double touched; };
+    std::vector<WorldLifeAnchor> m_worldLifeAnchors;
+    float m_lifeShoreOrigins[8][4]{},m_lifeShoreEye[3]{};
+    unsigned m_lifeShoreCount=0;
+    double m_lifeShoreRefresh=-1.;
+    bool m_lifeCaptureHeightsOnly=false;
+    void NoteWorldLifeAnchor(const float point[3],uint32_t kind);
+    void CaptureWorldLife();
+    bool WorldCloth() const;
+    bool LifeGroundAt(float x,float z,float& height) const;
+    void RenderWorldLife(VkCommandBuffer cmd);
     float m_ambientMotes = 0.f, m_ambientBright = 1.f;
     float m_ambientStyle = 0.f;
     int m_ambientStyleCached = -1;
@@ -3012,6 +3041,7 @@ private:
     int32_t m_ambientCell[2] = {INT32_MIN,INT32_MIN};
     double m_ambientRefresh = -1.0;
     double m_ambientDrawClock = 0.0;
+    double m_ambientClockEpoch = -1.;           // remove uptime's high bits once, never wrap live animation
     void RenderAmbientMotes(VkCommandBuffer cmd);
     void RenderAmbientBatch(VkCommandBuffer cmd,const void* frame,const float (*points)[4],const char* profile);
     struct ShipBeaconSet {

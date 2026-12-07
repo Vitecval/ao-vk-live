@@ -1,8 +1,10 @@
 // World-scale art fixture; source meshes are simple like AO's cliffs.
+extern bool g_worldLifeLab;
 template<typename D> void RunRockCliffScene(D& dev,int frames,const std::string& shot)
 {
     dev.SetHdr(true);dev.SetSkyPlayfield(655);dev.SetPixelLighting(true);
     dev.SetKnob(Knob::EnhancedRocks,1);dev.SetKnob(Knob::RockShape,(g_visualToggle&1)?1.f:0.f);
+    dev.SetKnob(Knob::RockGeometry,1);
     dev.SetBloom(0,1);dev.SetTonemap(1,1);dev.SetDarkness(0,0);
     dev.SetNormalMaps(true,.8f);
     Device::PbrSettings pbr;pbr.enabled=true;pbr.specular=.4f;pbr.ambient=.35f;pbr.occlusion=.5f;dev.SetPbr(pbr);
@@ -56,6 +58,7 @@ template<typename D> void RunRockCliffScene(D& dev,int frames,const std::string&
     Part path{{},{},dirt};quad(path,{-4,-.04f,-20},{-2,-.04f,8},{2,-.04f,-20},{3,-.04f,8});parts.push_back(std::move(path));
     const Material material{{1,1,1,1},{1,1,1,1},{0,0,0,0},{0,0,0,0},0};
     for(int frame=0;frame<frames;++frame){
+        if(g_worldLifeLab && frame==8)std::this_thread::sleep_for(std::chrono::milliseconds(1500));
         if(frame==frames-1){dev.RequestScreenshot(shot);dev.RequestFrameDump("cliff-frame.txt");}
         dev.BeginFrame();dev.Clear(CLEAR_TARGET|CLEAR_ZBUFFER,0xFFBBCBD7,1);
         dev.SetViewport({0,0,g_width,g_height,0,1});dev.SetTransform(World,Identity());

@@ -47,6 +47,7 @@ const uint MAT_ICE_SURFACE = 16777216u;
 const uint MAT_READABLE_SIGN = 33554432u;
 const uint MAT_CAUSTIC_LIGHT = 67108864u;
 const uint MAT_LEAF_SURFACE = 134217728u;
+const uint MAT_FRACTURED_ROCK = 268435456u;
 vec4 CausticReceiverClip(vec4 clip,mat4 projection,float tolerance)
 {
     // Project a fixed view-distance tolerance, with one representable clip

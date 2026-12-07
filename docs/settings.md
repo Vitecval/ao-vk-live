@@ -17,24 +17,24 @@ by hand; run the script after changing a setting (`--check` tells whether this f
 - A setting renamed or given a new default carries over once (`kMigrations`); its old names are listed.
 - *knob*: a plain value set through the generic path (`rvk.h` `RVK_FLOAT_KNOBS`, `RVK_BOOL_KNOBS`).
 
-406 settings, 234 of them in the settings window.
+409 settings, 237 of them in the settings window.
 
 ## Sections
 
 - [General](#general) (20)
 - [Audio](#audio) (2)
 - [Lighting](#lighting) (21)
-- [Day/Night Cycle](#day/night-cycle) (2)
+- [Sunlight](#sunlight) (2)
 - [Materials](#materials) (32)
 - [Debug](#debug) (8)
 - [Terrain](#terrain) (27)
-- [Plants](#plants) (40)
+- [Plants](#plants) (42)
 - [Water](#water) (22)
 - [Weather](#weather) (49)
 - [Smoke](#smoke) (12)
 - [Sky](#sky) (48)
 - [Shadows](#shadows) (17)
-- [Effects](#effects) (52)
+- [Effects](#effects) (53)
 - [Tone mapping](#tone-mapping) (2)
 - [Colour grading](#colour-grading) (11)
 - [Anti-aliasing](#anti-aliasing) (6)
@@ -100,11 +100,11 @@ by hand; run the script after changing a setting (`--check` tells whether this f
 | `RVK_AreaLight` | Area lighting: daylight colour and ground bounce: area lighting strength | 0 .. 1 | 0.6 | window; switch `RVK_AreaLightOn`; game value 0; knob |
 | `RVK_LightGlow` | Light source glow: halo strength | 0 .. 2 | 0.6 | window; switch `RVK_LightGlowOn`; game value 0; knob |
 
-## Day/Night Cycle
+## Sunlight
 
 | Setting | What it does | Values | Default | Notes |
 | --- | --- | --- | --- | --- |
-| `RVK_DayCycle` | Day/Night Cycle: Server / Longer Day, Shorter Night / Enhanced Daylights (happier) / PermaDay / PermaNight | 0 / 1 / 2 / 3 / 4 | 0 | window; game value 0; knob |
+| `RVK_DayCycle` | Sunlight | 0 / 2 | 0 | window; game value 0; knob |
 | `RVK_InstantTime` | Instant Day/Night: Server / Day (13.5) / Night (0) | 0 / 1 / 2 | 0 | window |
 
 ## Materials
@@ -229,6 +229,8 @@ by hand; run the script after changing a setting (`--check` tells whether this f
 | `RVK_LeafOwn` | Trees: our own canopies where there is leaf art (randy-vk\\materials\\*_leaves.png), not the game's cards | on / off | on | ini only; switch `RVK_LeafOn` |
 | `RVK_LeafTrees` | Leaves on trees and shrubs: leaves on trees | on / off | on | ini only; switch `RVK_LeafOn` |
 | `RVK_TreeVolume` | Leaves on trees and shrubs: fuller 3D tree foliage | on / off | on | window; switch `RVK_LeafOn` |
+| `RVK_TreeFar` | Leaves on trees and shrubs: distant enhanced trees | on / off | on | window; switch `RVK_LeafOn` |
+| `RVK_TreeFade` | Leaves on trees and shrubs: smooth tree transitions | on / off | on | window; switch `RVK_LeafOn` |
 | `RVK_LeafShrubs` | Leaves on shrubs and bushes | on / off | on | ini only; switch `RVK_LeafOn` |
 | `RVK_LeafPalms` | Palm fronds bending in the wind | on / off | on | ini only; switch `RVK_LeafOn` |
 | `RVK_LeafShadow` | Leaves on trees and shrubs: leaves cast sun shadows | on / off | on | ini only; switch `RVK_LeafOn` |
@@ -412,9 +414,10 @@ by hand; run the script after changing a setting (`--check` tells whether this f
 | Setting | What it does | Values | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `RVK_Hdr` | Off-screen scene for every effect (0: none - the game's own drawing) | on / off | on | ini only; game value off; was env `RANDYVK_HDR` |
+| `RVK_WorldLife` | World activity<br>Working city lamps, subtle lamp variation, moths, wildlife, banners, equipment sparks, roof drips and occasional distant launches. | on / off | on | window; game value off; knob |
 | `RVK_AmbientMode` | Ambient life | 0 / 1 / 2 / 3 / 4 / 5 / 6 / 7 / 8 | 0 | window |
 | `RVK_AmbientOn` | Ambient life enabled (compatibility) | on / off | off | window |
-| `RVK_AmbientMotes` | Ambient life: density | 0 .. 2 | 2 | window; switch `RVK_AmbientMode`; game value 0; knob |
+| `RVK_AmbientMotes` | Ambient life: density | 0 .. 2 | 1.5 | window; switch `RVK_AmbientMode`; game value 0; knob |
 | `RVK_AmbientBright` | Ambient life: brightness | 0 .. 2 | 1.5 | window; switch `RVK_AmbientMode`; game value 0; knob |
 | `RVK_AmbientStyle` | Ambient life enabled: ambient style (compatibility) | 0 .. 7 | 0 | window; switch `RVK_AmbientOn`; knob; was env `0 1 2 3 4 5 6 7` |
 | `RVK_BloomOn` | Bloom | on / off | on | window |

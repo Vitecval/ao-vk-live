@@ -11,6 +11,7 @@
 #include "weather_options.h"
 #include "area_profiles.h"
 #include "ambient_policy.h"
+#include "world_life.h"
 #include "underwater_policy.h"
 #include "surface_attachment.h"
 #include "ship_shadow_policy.h"
@@ -420,7 +421,8 @@ void Device::RenderAmbientMotes(VkCommandBuffer cmd)
     rf.viewProj=MulMatrix(m_view,m_proj);
     rf.prevViewProj=m_prevViewProjValid ? MulMatrix(m_prevView,m_prevProj):rf.viewProj;
     rf.view=m_view;std::memcpy(rf.camera,eye,3*sizeof(float));rf.camera[3]=TaaActive()?1.f:0.f;
-    rf.time[0]=float(m_frameClock);rf.time[1]=float(m_frameClock-std::clamp(m_frameClock-m_ambientDrawClock,0.0,.1));
+    const double clock=ambient::Clock(m_frameClock,m_ambientClockEpoch);
+    rf.time[0]=float(clock);rf.time[1]=float(clock-std::clamp(m_frameClock-m_ambientDrawClock,0.0,.1));
     m_ambientDrawClock=m_frameClock;
     rf.time[2]=std::clamp(NightAmount(),0.f,1.f);
     const bool shadowlands=m_skyPlayfield>=4000 && m_skyPlayfield<5000;
@@ -472,7 +474,8 @@ void Device::RenderUnderwaterBubbles(VkCommandBuffer cmd)
     RainFrame rf{};rf.viewProj=MulMatrix(m_view,m_proj);
     rf.prevViewProj=m_prevViewProjValid?MulMatrix(m_prevView,m_prevProj):rf.viewProj;
     rf.view=m_view;std::memcpy(rf.camera,m_frameEye,3*sizeof(float));rf.camera[3]=TaaActive()?1.f:0.f;
-    rf.time[0]=float(m_frameClock);rf.time[1]=float(m_frameClock-std::clamp(m_frameClock-m_ambientDrawClock,0.0,.1));
+    const double clock=ambient::Clock(m_frameClock,m_ambientClockEpoch);
+    rf.time[0]=float(clock);rf.time[1]=float(clock-std::clamp(m_frameClock-m_ambientDrawClock,0.0,.1));
     m_ambientDrawClock=m_frameClock;
     const uint32_t perAnchor=4;
     rf.time[3]=float(count*perAnchor);rf.fall[3]=float(perAnchor);rf.fall[1]=ceiling;
@@ -503,6 +506,90 @@ void Device::RenderAmbientBatch(VkCommandBuffer cmd,const void* frame,const floa
         writes[i].descriptorCount=1;writes[i].descriptorType=VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;writes[i].pBufferInfo=&info[i];}
     vkCmdPushDescriptorSetKHR(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,m_rainLayout,0,3,writes);
     vkCmdDraw(cmd,uint32_t(rf.time[3])*6u,1,0,0);EndRendering();ProfileMark(profile);
+}
+
+bool Device::LifeGroundAt(float x,float z,float& height) const
+{
+    if(GroundAt(x,z,&height,nullptr,nullptr))return true;
+    if(!m_native.ground)return false;
+    const auto& g=*m_native.ground;
+    if(g.cellX<=0 || g.cellZ<=0)return false;
+    const int c=int(std::floor(x/g.cellX)),r=int(std::floor(z/g.cellZ));
+    if(c<0 || r<0 || c>=int(g.cellsX) || r>=int(g.cellsZ) || !g.CellVisible(c,r))return false;
+    const size_t at=size_t(r)*(g.cellsX+1)+c;const float u=x/g.cellX-c,v=z/g.cellZ-r;
+    height=(1-v)*(g.heights[at]*(1-u)+g.heights[at+1]*u)+v*(g.heights[at+g.cellsX+1]*(1-u)+g.heights[at+g.cellsX+2]*u);
+    return std::isfinite(height);
+}
+
+void Device::RenderWorldLife(VkCommandBuffer cmd)
+{
+    if(m_worldLife<=.5f){m_worldLifeAnchors.clear();m_lifeShoreCount=0;m_lifeShoreRefresh=-1.;return;}
+    if(!m_ambientPipeline || !m_scene || !m_hdr || !m_frameEyeValid || !m_skyPlayfield || m_indoors ||
+       m_loginScene>.5f || IsUnderwaterScene())return;
+    if(!m_grassOn && m_ambientMotes<=0.f && !m_native.ground)UpdateGrassTiles();
+    m_worldLifeAnchors.erase(std::remove_if(m_worldLifeAnchors.begin(),m_worldLifeAnchors.end(),[&](const auto& a){return a.touched+8.<m_frameClock;}),m_worldLifeAnchors.end());
+    const float night=std::clamp(NightAmount(),0.f,1.f);
+    const auto region=areas::For(m_skyPlayfield);
+    const bool insects=region!=areas::Biome::Snow && region!=areas::Biome::Volcanic && region!=areas::Biome::Ash;
+    float points[128][4]{};unsigned count=0,kinds[4]{};
+    struct Nearby {float distance;const WorldLifeAnchor* anchor;};std::vector<Nearby> nearby;
+    for(const auto& a:m_worldLifeAnchors){float d=0;for(int k=0;k<3;++k)d+=(a.point[k]-m_frameEye[k])*(a.point[k]-m_frameEye[k]);if(d<36.f*36.f)nearby.push_back({d,&a});}
+    std::sort(nearby.begin(),nearby.end(),[](const auto& a,const auto& b){return a.distance<b.distance;});
+    for(const auto& n:nearby) {
+        const auto& a=*n.anchor;const uint32_t kind=a.kind;
+        if(kind>3 || kind==1 || kinds[kind]>=8 || count>=32)continue;
+        if(kind==0 && (!insects || night<.35f || m_rain>.35f || m_pointLightScale<=0.f))continue;
+        const float wet=life::DripAmount(m_wetness,m_rain);
+        if(kind==3 && (wet<.015f || !m_weatherParams.enable))continue;
+        float ground=0;
+        if(kind==3 && (!LifeGroundAt(a.point[0],a.point[2],ground) || a.point[1]<ground+.35f))continue;
+        std::memcpy(points[count],a.point,12);points[count][3]=kind==0?14.f:kind==2?15.f:16.f;
+        if(kind==0)points[count][1]-=.18f;
+        points[64+count][0]=ground+.05f;points[64+count][1]=kind==3?wet:1.f;
+        if(m_dumpFile)std::fprintf(m_dumpFile,"# World emitter: kind %u at %.4f %.4f %.4f; strength %.3f; ground %.3f\n",unsigned(points[count][3]),points[count][0],points[count][1],points[count][2],points[64+count][1],ground);
+        ++count;++kinds[kind];
+    }
+    // Habitat queries run at most once per second, use captured water coverage
+    // and require a shallow bank nearby. No animals floating over dry ground.
+    float moved=0;for(int k=0;k<3;++k)moved+=(m_frameEye[k]-m_lifeShoreEye[k])*(m_frameEye[k]-m_lifeShoreEye[k]);
+    if(m_lifeShoreRefresh<0 || moved>36.f || m_frameClock-m_lifeShoreRefresh>1.5) {
+        m_lifeShoreRefresh=m_frameClock;m_lifeShoreCount=0;std::memcpy(m_lifeShoreEye,m_frameEye,12);
+        const auto biome=areas::For(m_skyPlayfield);
+        const bool habitat=biome!=areas::Biome::Volcanic && biome!=areas::Biome::Snow && biome!=areas::Biome::Ash;
+        const int cx=int(std::floor(m_frameEye[0]/4.f)),cz=int(std::floor(m_frameEye[2]/4.f));
+        if(habitat)for(int z=-4;z<=4 && m_lifeShoreCount<8;++z)for(int x=-4;x<=4 && m_lifeShoreCount<8;++x) {
+            if(x*x+z*z>16)continue;
+            const float px=float(cx+x)*4.f+1.3f,pz=float(cz+z)*4.f+1.7f;
+            float surface=0,ground=0;
+            if(!WaterSurfaceHeight(px,pz,surface) || !LifeGroundAt(px,pz,ground) || ground>surface || surface-ground>1.8f || std::fabs(surface-m_frameEye[1])>8.f)continue;
+            bool bank=false;
+            for(int side=0;side<4;++side){float h=0;const float dx=side<2?(side==0?-2.f:2.f):0.f,dz=side>=2?(side==2?-2.f:2.f):0.f;if(LifeGroundAt(px+dx,pz+dz,h) && h>=surface-.12f)bank=true;}
+            if(!bank || CoveredAt(px,pz,surface))continue;
+            bool room=true;
+            for(int side=0;side<4;++side){
+                float h=0,w=0;const float dx=side<2?(side==0?-.75f:.75f):0.f,dz=side>=2?(side==2?-.75f:.75f):0.f;
+                if(!WaterSurfaceHeight(px+dx,pz+dz,w) || std::fabs(w-surface)>.15f || !LifeGroundAt(px+dx,pz+dz,h) || h>=surface-.02f)room=false;
+            }
+            if(!room)continue;
+            float* p=m_lifeShoreOrigins[m_lifeShoreCount++];p[0]=px;p[1]=surface;p[2]=pz;p[3]=17.f;
+        }
+    }
+    unsigned shore=0;
+    if(m_rain<.45f)for(unsigned i=0;i<m_lifeShoreCount && count<40;++i) {
+        // Revalidate wet coverage while reusing the slower bank search.
+        float surface=0;const float* p=m_lifeShoreOrigins[i];
+        if(!WaterSurfaceHeight(p[0],p[2],surface) || std::fabs(surface-p[1])>.15f)continue;
+        std::memcpy(points[count],p,16);points[64+count][1]=1.f;++count;++shore;
+    }
+    if(!count)return;
+    RainFrame rf{};rf.view=m_aoProjValid?m_aoView:m_view;
+    rf.viewProj=MulMatrix(rf.view,m_aoProjValid?m_aoProj:m_proj);rf.prevViewProj=m_prevViewProjValid?MulMatrix(m_prevView,m_prevProj):rf.viewProj;
+    std::memcpy(rf.camera,m_frameEye,12);rf.camera[3]=TaaActive()?1.f:0.f;
+    rf.time[0]=float(std::fmod(m_frameClock,4096.));rf.time[1]=float(std::fmod(m_frameClock-std::clamp(double(m_frameDt),0.,.1),4096.));rf.time[2]=night;
+    rf.time[3]=float(count*3);rf.fall[3]=3.f;rf.colour[3]=1.f;
+    rf.viewport[0]=float(m_scene->m_width);rf.viewport[1]=float(m_scene->m_height);rf.viewport[2]=1.f/rf.viewport[0];rf.viewport[3]=1.f/rf.viewport[1];
+    SceneFog(rf.fogColour,rf.fogParams);OurSkyFog(rf.fogColour);RenderAmbientBatch(cmd,&rf,points,"world activity");
+    if(m_dumpFile)std::fprintf(m_dumpFile,"# World activity: moth lamps %u, damaged equipment %u, wet outlets %u, shoreline habitats %u; sprites %u; bounded 120\n",kinds[0],kinds[2],kinds[3],shore,count*3);
 }
 
 void Device::CaptureShipBeacons(uint32_t primitive,const FvfLayout& layout,const void* vertices,uint32_t vertexCount,
@@ -684,11 +771,7 @@ void Device::RenderRain(VkCommandBuffer cmd)
     // is wet - roofs and canopies keep the ground under them dry, and the rain off it).
     {
         const float wetTarget = P.enable ? std::clamp(m_rain, 0.0f, 1.0f) * std::max(m_rainWet, 0.0f) : 0.0f;
-        m_wetness += (std::min(wetTarget, 1.0f) - m_wetness) * (1.0f - std::exp(-dt / (wetTarget > m_wetness ? 25.0f : 240.0f)));
-        const float puddleTarget = std::min(wetTarget * wetTarget, 1.0f);
-        m_puddles += (puddleTarget - m_puddles) * (1.0f - std::exp(-dt / (puddleTarget > m_puddles ? 90.0f : 600.0f)));
-        if (m_wetness < 1e-3f && wetTarget == 0.0f) m_wetness = 0.0f;
-        if (m_puddles < 1e-3f && puddleTarget == 0.0f) m_puddles = 0.0f;
+        life::AccumulateRain(dt,wetTarget,m_wetness,m_puddles);
         if (P.enable && (m_rain > 0.01f || m_wetness > 0.01f)) {
             if (!SandActive())
                 UpdateSandMap();                 // (a sandstorm's volume keeps it already)

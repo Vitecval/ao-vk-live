@@ -16,12 +16,13 @@ float SwayMeanAlpha()
 // How much a texture's holes let it sway (1 = fully): leaves and grass are mostly holes (mean alpha ~0.1 - 0.45 in a
 // survey of the game's plants); signs, lamps and trims with a cut-out edge are mostly not (0.6 and up).
 float SwayHoles(float meanAlpha) { return smoothstep(0.8, 0.6, meanAlpha); }
+int SwayAxis(vec4 sway) { return clamp(int(sway.w+.5)-(sway.w>4.5?5:1),0,2); }
 
 // How high up the plant a vertex is (0 at the base, 1 at the top), along the model axis that points up in the world
 // (sway.w - 1: not always y; sway.y is negative when the axis points down).
 float SwayHeight(vec3 modelPos, vec4 sway)
 {
-    int axis = clamp(int(sway.w + 0.5) - 1, 0, 2);
+    int axis = SwayAxis(sway);
     return clamp((modelPos[axis] - sway.x) * sway.y, 0.0, 1.0);
 }
 
@@ -35,6 +36,10 @@ float SwayDistanceHoles(vec3 modelPos, vec4 sway, vec2 originXZ, float time, flo
     float h = SwayHeight(modelPos, sway);
     if (h <= 0.0 || holes <= 0.0) return 0.0;
     float phase = dot(originXZ + modelPos.xz, vec2(0.31, 0.23));
+    if(sway.w>4.5) {
+        float ripple=sin(time*2.7+phase-h*5.)*.65+sin(time*4.6+phase*1.3-h*8.)*.22;
+        return sway.z*h*h*(ripple+.25*sin(time*.41+phase));
+    }
     float wave = 0.6 * sin(time * 1.9 + phase) + 0.25 * sin(time * 3.7 + phase * 1.7) +
                  0.35 * (0.5 + 0.5 * sin(time * 0.37 + phase * 0.1));
     return wave * sway.z * h * h * holes;
@@ -43,5 +48,5 @@ float SwayDistanceHoles(vec3 modelPos, vec4 sway, vec2 originXZ, float time, flo
 float SwayDistance(vec3 modelPos, vec4 sway, vec2 originXZ, float time)
 {
     return SwayHeight(modelPos, sway) > 0.0
-               ? SwayDistanceHoles(modelPos, sway, originXZ, time, SwayHoles(SwayMeanAlpha())) : 0.0;
+               ? SwayDistanceHoles(modelPos, sway, originXZ, time, sway.w>4.5?1.:SwayHoles(SwayMeanAlpha())) : 0.0;
 }

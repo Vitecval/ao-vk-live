@@ -21,6 +21,7 @@
 #include <windows.h>
 #include "weather_options.h"
 #include "setting_choices.h"
+#include "options_layout.h"
 
 #include <algorithm>
 #include <set>
@@ -336,6 +337,7 @@ struct SettingRef {
     RvkSettingInfo info;
     bool hidden;
     const char* shortName;                       // the name without RVK_
+    unsigned optionDepth=0;
 };
 
 const char* Short(const char* name) { return _strnicmp(name, "RVK_", 4) == 0 ? name + 4 : name; }
@@ -1220,61 +1222,38 @@ void OpenOptions()
     g.dirty = true;
 }
 
-std::set<std::string> g_optionExpanded;
+std::set<std::string> g_optionCollapsed;
+
+std::vector<rvk::settings::menu::Entry> MenuEntries(const std::vector<SettingRef>& all)
+{
+    std::vector<rvk::settings::menu::Entry> entries;
+    for(const auto& r:all)entries.push_back({r.info.name,r.info.label,r.info.section,r.info.parent});
+    return entries;
+}
 
 const char* OptionParent(const RvkSettingInfo& info)
 {
-    const std::pair<const char*,const char*> groups[]={
-        {"RVK_TerrainHD","RVK_ModernTex"},{"RVK_BuildingHD","RVK_ModernTex"},{"RVK_Albedo","RVK_ModernTex"},
-        {"RVK_LiveDrones","RVK_LivePeople"},{"RVK_AirTraffic","RVK_LivePeople"},{"RVK_LiveWild","RVK_LivePeople"},
-        {"RVK_LiveMachine","RVK_LivePeople"},{"RVK_LiveAtmos","RVK_LivePeople"},
-        {"RVK_GroundOn","RVK_TerraBlend"}, {"RVK_ImprovedTiles","RVK_TerraBlend"},
-        {"RVK_TerraRough","RVK_TerraBlend"}, {"RVK_HDGround","RVK_TerraBlend"}
-    };
-    for(const auto& group:groups)if(std::strcmp(info.name,group.first)==0)return group.second;
-    return info.parent;
+    return rvk::settings::menu::Parent({info.name,info.label,info.section,info.parent});
 }
 
 std::vector<std::string> OptionSections()
 {
-    std::vector<std::string> sections{"Quick controls / Graphics", "Quick controls / Performance", "Quick controls / Weather"};
-    for (const SettingRef& r : AllSettings())
-        if (!r.hidden && std::find(sections.begin(), sections.end(), r.info.section) == sections.end())
-            sections.emplace_back(r.info.section);
+    auto all=AllSettings();all.erase(std::remove_if(all.begin(),all.end(),[](const auto& r){return r.hidden;}),all.end());
+    const auto entries=MenuEntries(all);std::vector<std::string> sections;
+    for(size_t category=0;category<std::size(rvk::settings::menu::categories);++category)
+        if(std::any_of(entries.begin(),entries.end(),[&](const auto& e){return rvk::settings::menu::Category(entries,size_t(&e-entries.data()))==int(category);}))
+            sections.emplace_back(rvk::settings::menu::categories[category]);
     return sections;
 }
 
 std::vector<SettingRef> OptionSettings()
 {
-    static const std::vector<const char*> quick[] = {
-        {"RVK_Enhance", "RVK_DayCycle", "RVK_InstantTime", "RVK_AreaLightOn", "RVK_SkyStyle", "RVK_LightGlowOn", "RVK_AmbientMode", "RVK_ModernTex", "RVK_AutoMat", "RVK_WindowDepth", "RVK_LivePeople", "RVK_TerraBlend", "RVK_FarScenery", "RVK_ImmersiveShips",
-           "RVK_BuildWear", "RVK_ZoneScreen", "RVK_RenderScale", "RVK_Taa", "RVK_GrassOn", "RVK_SunShadow", "RVK_AoOn",
-         "RVK_WaterOn", "RVK_WeatherOn", "RVK_GradeOn", "RVK_VividTone", "RVK_NormalMaps", "RVK_Pbr"},
-        {"RVK_RenderBg", "RVK_PerfHud", "RVK_UiRate", "RVK_RenderScale", "RVK_FrameGen"},
-        {"RVK_WeatherMode", "RVK_WeatherAmt", "RVK_WeatherOn", "RVK_RainAmount", "RVK_RainBright", "RVK_RainWet",
-         "RVK_WindStorm", "RVK_StrikeRate", "RVK_FogMode", "RVK_FogRange"}
-    };
-    std::vector<SettingRef> result;
-    if (g_optionSection < 3) {
-        for (const char* name : quick[g_optionSection]) {
-            SettingRef r{};
-            if (FindSetting(name, &r) && !r.hidden) result.push_back(r);
-        }
-    } else {
-        const auto sections = OptionSections();
-        for (const SettingRef& r : AllSettings())
-            if (!r.hidden && !OptionParent(r.info) && sections[size_t(g_optionSection)] == r.info.section) result.push_back(r);
-    }
-    const auto all = AllSettings();
+    auto all=AllSettings();all.erase(std::remove_if(all.begin(),all.end(),[](const auto& r){return r.hidden;}),all.end());
+    const auto entries=MenuEntries(all);const auto sections=OptionSections();
+    g_optionSection=std::clamp(g_optionSection,0,int(sections.size())-1);
+    int category=0;for(size_t c=0;c<std::size(rvk::settings::menu::categories);++c)if(sections[size_t(g_optionSection)]==rvk::settings::menu::categories[c])category=int(c);
     std::vector<SettingRef> visible;
-    auto append = [&](auto&& self, const SettingRef& parent, int depth) -> void {
-        visible.push_back(parent);
-        if (depth >= 8 || !g_optionExpanded.count(parent.info.name)) return;
-        for (const auto& child : all)
-            if (!child.hidden && OptionParent(child.info) && std::strcmp(OptionParent(child.info),parent.info.name)==0)
-                self(self, child, depth + 1);
-    };
-    for (const auto& row : result) append(append,row,0);
+    for(const auto& row:rvk::settings::menu::Rows(entries,category,g_optionCollapsed)){auto r=all[row.index];r.optionDepth=row.depth;visible.push_back(r);}
     return visible;
 }
 
@@ -1306,7 +1285,8 @@ void OptionKey(const Event& e)
         }
         const auto& s = settings[size_t(g_optionRow - extra)].info;
         if (e.code == VK_RETURN) {
-            if (!g_optionExpanded.erase(s.name)) g_optionExpanded.insert(s.name);
+            if (!g_optionCollapsed.erase(s.name)) g_optionCollapsed.insert(s.name);
+            g_optionRow=std::min(g_optionRow,int(OptionSettings().size())+extra-1);
             return;
         }
         float value = s.value;
@@ -1400,74 +1380,74 @@ void DrawOptions(uint32_t w, uint32_t h)
     g.width = w;
     g.height = h;
     g.pixels.assign(size_t(w) * h, 0);
-    const int left = std::max(0, (int(w) - 96 * cw) / 2);
-    const int right = std::min(int(w), left + 96 * cw);
-    const int cols = std::max(10, (right - left - 2 * pad) / cw);
-    const int valueX = right - pad - 18 * cw;
+    const int left = std::max(0, (int(w) - 128 * cw) / 2);
+    const int right = std::min(int(w), left + 128 * cw);
+    const bool sidebar=w>=900;
+    const int content=left+(sidebar?24*cw:pad);
+    const int cols = std::max(10, (right - content - pad) / cw);
+    const int valueX = right - pad - 32 * cw;
     Fill(left, 0, right, int(h), 0.025f, 0.04f, 0.055f, 0.96f);
     Fill(left, 0, right, 4, 0.44f, 0.77f, 0.82f, 1);
-    Text(left + pad, ch, "AO-VK options", cValue, cols);
-    Text(left + pad, 3 * ch, "Tab: next category  Shift+Tab: previous  Esc: close", cText, cols);
-    Text(left + pad, 4 * ch, "Left/Right: adjust  Enter: expand details  Backspace: default", cDim, cols);
+    Text(left + pad, ch, "Rubi-Ka Horizon - Graphics", cValue, (right-left-pad)/cw);
+    Text(content, 3 * ch, "Tab / Shift+Tab: category   Esc: close", cText, cols);
+    Text(content, 4 * ch, "Arrows: adjust   Enter: fold group   Backspace: reset", cDim, cols);
     const auto sections = OptionSections();
     const auto settings = OptionSettings();
-    Text(left + pad, 6 * ch, sections[size_t(g_optionSection)] + "  (" +
+    Text(content, 6 * ch, sections[size_t(g_optionSection)] + "  (" +
          std::to_string(g_optionSection + 1) + "/" + std::to_string(sections.size()) + ")", cValue, cols);
     const int extra = g_optionSection == 0 ? 1 : 0;
     const int count = int(settings.size()) + extra;
+    g_optionRow=std::clamp(g_optionRow,0,std::max(0,count-1));
     g_optionRows = std::max(1, int(h) / ch - 15);
+    if(sidebar){
+        Text(left+pad,6*ch,"Categories",cDim,21);
+        Fill(content-cw,6*ch,content-cw+1,int(h)-ch, .18f,.34f,.39f,1);
+        const int start=std::max(0,g_optionSection-g_optionRows+1);
+        for(int i=start;i<int(sections.size()) && i<start+g_optionRows;++i){
+            const int y=(8+i-start)*ch;
+            if(i==g_optionSection)Fill(left+pad/2,y,content-2*cw,y+ch,.10f,.22f,.27f,1);
+            Text(left+pad,y,sections[size_t(i)],i==g_optionSection?cName:cDim,21);
+        }
+    }
     const int from = std::max(0, g_optionRow - g_optionRows + 1);
     for (int row = from; row < count && row < from + g_optionRows; ++row) {
         const int y = (8 + row - from) * ch;
-        if (row == g_optionRow) Fill(left + pad / 2, y, right - pad / 2, y + ch, 0.12f, 0.25f, 0.30f, 1);
+        if (row == g_optionRow) Fill(content-cw/2, y, right - pad / 2, y + ch, 0.12f, 0.25f, 0.30f, 1);
         std::string label, value;
+        unsigned depth=0;
         if (extra && row == 0) {
             label = "Graphics preset (Enter to apply)";
             value = g_optionPreset<0 ? "Custom" : rvk_settings::PresetName(uint32_t(g_optionPreset));
         } else {
             const auto& r = settings[size_t(row - extra)];
-            label = g_optionSection<3 ? r.info.label : std::string(r.shortName) + "  " + r.info.label;
-            if (g_optionSection<3) {
-                const std::pair<const char*,const char*> labels[]={
-                    {"RVK_Enhance","Graphics enhancements"},{"RVK_ModernTex","Texture library"},
-                    {"RVK_ImmersiveShips","Immersive ships"},
-                    {"RVK_WindowDepth","Window interiors"},{"RVK_BuildWear","Building weathering"},
-                    {"RVK_RenderScale","Render scale"},{"RVK_Taa","Temporal anti-aliasing"},
-                    {"RVK_TerrainHD","Terrain materials"},{"RVK_BuildingHD","Building materials"},
-                    {"RVK_Albedo","HD replacement textures"},{"RVK_NormalMaps","Normal maps"},
-                    {"RVK_Pbr","Material reflections"},{"RVK_AoOn","Ambient occlusion"},
-                    {"RVK_GradeOn","Color grading"},{"RVK_WaterOn","Water"},{"RVK_WeatherOn","Weather"}
-                };
-                for(const auto& entry:labels)if(std::strcmp(r.info.name,entry.first)==0){label=entry.second;break;}
-            }
-            if (std::strcmp(r.info.name,"RVK_TerraBlend")==0) label="Terrain mode";
-            if (std::strcmp(r.info.name,"RVK_WeatherMode")==0) label="Weather";
+            label=rvk::settings::menu::Title({r.info.name,r.info.label,r.info.section,r.info.parent});
+            depth=r.optionDepth;
             bool children = false;
             for (const auto& child : AllSettings())
                 if (!child.hidden && OptionParent(child.info) && std::strcmp(OptionParent(child.info),r.info.name)==0) children=true;
-            const char* parent = OptionParent(r.info);
-            const bool nested = parent && std::any_of(settings.begin(), settings.begin() + (row - extra),
-                [&](const SettingRef& earlier) { return std::strcmp(earlier.info.name,parent)==0 && g_optionExpanded.count(parent); });
-            label = std::string(nested ? "    " : "") + (children ? (g_optionExpanded.count(r.info.name) ? "[-] " : "[+] ") : "    ") + label;
+            label = (children ? (g_optionCollapsed.count(r.info.name) ? "[+] " : "[-] ") : "    ") + label;
             value = FormatValue(r.info, r.info.value);
         }
-        Text(left + pad, y, label, row == g_optionRow ? cName : cText, std::max(1, (valueX - left - pad) / cw - 2));
-        Text(valueX, y, "< " + value + " >", cValue, 18);
+        const int labelX=content+int(depth)*3*cw;
+        for(unsigned level=1;level<=depth;++level){const int x=content+(int(level)*3-2)*cw;Fill(x,y,x+1,y+ch,.16f,.56f,.65f,1);}
+        if(depth){const int x=labelX-2*cw;Fill(x,y+ch/2,labelX-cw/2,y+ch/2+1,.16f,.56f,.65f,1);}
+        Text(labelX, y, label, row == g_optionRow ? cName : cText, std::max(1, (valueX - labelX) / cw - 2));
+        Text(valueX, y, "< " + value + " >", cValue, 32);
     }
     const int footer = (int(h) / ch - 6) * ch;
     if (g_optionRow >= extra && g_optionRow - extra < int(settings.size())) {
         const auto& s = settings[size_t(g_optionRow - extra)].info;
         const std::string label = s.label;
         for (int i = 0; i < 2; ++i)
-            if (size_t(i * cols) < label.size()) Text(left + pad, footer + i * ch, label.substr(size_t(i * cols)), cText, cols);
-        Text(left + pad, footer + 2 * ch, Range(s) + " | " + NoEffect(s), cWarn, cols);
+            if (size_t(i * cols) < label.size()) Text(content, footer + i * ch, label.substr(size_t(i * cols)), cText, cols);
+        Text(content, footer + 2 * ch, Range(s) + " | " + NoEffect(s), cWarn, cols);
     } else {
         const int current = rvk_settings::PresetCurrent();
-        Text(left + pad, footer, std::string("Current preset: ") +
+        Text(content, footer, std::string("Current preset: ") +
              (current < 0 ? "Custom" : rvk_settings::PresetName(uint32_t(current))), cText, cols);
-        Text(left + pad, footer + ch, "Left/Right chooses a preset; Enter applies it.", cDim, cols);
+        Text(content, footer + ch, "Left/Right chooses a preset; Enter applies it.", cDim, cols);
     }
-    Text(left + pad, footer + 4 * ch, "Changes save automatically. Ctrl+Shift+F12 opens this panel.", cDim, cols);
+    Text(content, footer + 4 * ch, "Saved automatically. Ctrl+Shift+F12 opens this panel.", cDim, cols);
 }
 
 // The console's image for a main target of w x h (strip + room for the candidates under it), slid in by g.slide.

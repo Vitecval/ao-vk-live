@@ -28,7 +28,7 @@ for name,options,frames in [('near',[],1800),('distant',['--grass-far'],1800),('
              VK_LOADER_LAYERS_DISABLE='~implicit~',VK_LAYER_PATH=str(root/'build/deps/vulkan-validation-1.4.321/build-x86/layers'),
              VK_INSTANCE_LAYERS='VK_LAYER_KHRONOS_validation',VK_LAYER_VALIDATE_SYNC='1')
     command=[str(exe),'--grass-bench','--grass-far-scene','--grass-field-dist','80','--grass-shadow','0',
-             '--size','960','540','--frames',str(frames),'--fixed-clock','0.000001','--profile-window','--shot','result.bmp',*options]
+             '--size','960','540','--frames',str(frames),'--fixed-clock','16.666667','--profile-window','--shot','result.bmp',*options]
     if name!='moving':command+=['--grass-bench-still','--grass-bench-rise','7','--grass-bench-pitch','.15']
     with (folder/'run.log').open('w') as f:subprocess.run(command,cwd=folder,env=env,stdout=f,stderr=subprocess.STDOUT,check=True,timeout=900)
     log=(folder/'run.log').read_text(errors='replace')

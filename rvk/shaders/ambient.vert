@@ -10,6 +10,21 @@ layout(location=4) out vec4 vPrevClip;
 layout(location=5) out float vGlow;
 layout(location=6) flat out float vShape;
 vec3 Position(vec3 origin,float t,float seed,float kind,float variant,float ceiling) {
+    if(kind>13.5 && kind<14.5) {
+        return origin+vec3(sin(t*1.7+seed)*(.22+.3*variant),sin(t*2.3+seed*2.)*.22,cos(t*1.3+seed)*(.25+.3*variant));
+    }
+    if(kind>14.5 && kind<15.5) {
+        float age=mod(t+seed*13.,47.+variant*44.);
+        return origin+vec3(cos(seed*3.)*age*2.,age*1.2-age*age*4.9,sin(seed*2.)*age*1.8);
+    }
+    if(kind>15.5 && kind<16.5) {
+        float span=clamp(origin.y-ceiling,.2,8.);
+        float age=fract(t*(.38+variant*.3)+seed);
+        return origin+vec3(sin(seed)*.025,-span*age*age,cos(seed)*.025);
+    }
+    if(kind>16.5 && kind<17.5) {
+        return origin+vec3(sin(t*.8+seed)*.65,.035+.015*sin(t*6.+seed),cos(t*.63+seed)*.65);
+    }
     if(kind>12.5 && kind<13.5){
         float span=max(.5,min(8.,ceiling-.08-origin.y));
         float age=fract(t*(.035+.025*variant)+seed*.173);
@@ -50,8 +65,52 @@ void main() {
     uint random=RainHash((id%perAnchor)*7919u+floatBitsToUint(anchor.x)+floatBitsToUint(anchor.z));
     float seed=RainRand(random)*6.2831853;
     float variant=RainRand(random);
-    float ceiling=anchor.w>12.5 && anchor.w<13.5 ? A.points[64u+id/perAnchor].x:R.fall.y;
+    // Reject inactive ordinary motes before evaluating both animated paths
+    // for all six vertices. Keep the same random sequence and visible density.
+    if(anchor.w<9.5) {
+        uint visibilityRandom=random;
+        float density=R.curtains.x*((anchor.w>3.5 && anchor.w<4.5)?.165:1.);
+        if(RainRand(visibilityRandom)>=density+.02 || distance(anchor.xyz,R.camera.xyz)>62.) {
+            vCorner=vec2(0.);vColour=vec3(0.);vAlpha=0.;vGlow=0.;
+            vClip=vPrevClip=vec4(0.,0.,0.,1.);gl_Position=vec4(2.,2.,2.,1.);return;
+        }
+    }
+    float ceiling=(anchor.w>12.5 && anchor.w<13.5) || (anchor.w>15.5 && anchor.w<16.5) ? A.points[64u+id/perAnchor].x:R.fall.y;
     vec3 p=Position(anchor.xyz,R.time.x,seed,anchor.w,variant,ceiling),before=Position(anchor.xyz,R.time.y,seed,anchor.w,variant,ceiling);
+    if(anchor.w>13.5 && anchor.w<17.5) {
+        bool moth=anchor.w<14.5,spark=anchor.w>14.5 && anchor.w<15.5,drip=anchor.w>15.5 && anchor.w<16.5;
+        vShape=moth?6.:spark?7.:drip?8.:9.;
+        vGlow=spark?clamp(FL.terrainFar.z,0.,1.):0.;
+        vColour=moth?vec3(.24,.23,.19):spark?vec3(3.8,1.8,.48):drip?vec3(.42,.53,.60):vec3(.055,.07,.065);
+        vAlpha=R.colour.w*A.points[64u+id/perAnchor].y*(1.-smoothstep(24.,36.,distance(p,R.camera.xyz)))*smoothstep(.5,1.5,distance(p,R.camera.xyz));
+        vAlpha*=moth?.50:spark?.85:drip?.28:.72;
+        float radius=moth?.028:spark?.018:drip?.014:.055;
+        if(moth) {
+            vAlpha*=R.time.z*(1.-smoothstep(.1,.5,FL.rainNear.y));
+            radius*=.55+.45*abs(sin(R.time.x*37.+seed));
+        }
+        if(spark) {
+            float age=mod(R.time.x+seed*13.,47.+variant*44.);
+            vAlpha*=smoothstep(0.,.035,age)*(1.-smoothstep(.20,.48,age));
+        }
+        if(drip) {
+            float age=fract(R.time.x*(.38+variant*.3)+seed);
+            vAlpha*=smoothstep(0.,.10,age)*(1.-smoothstep(.93,1.,age));
+            if(before.y<p.y)before=p;
+        }
+        if(anchor.w>16.5) {
+            float phase=mod(R.time.x+seed*17.,80.);
+            vAlpha*=smoothstep(0.,2.,phase)*(1.-smoothstep(14.,18.,phase));
+        }
+        const vec2 corners[6]=vec2[](vec2(-1,-1),vec2(1,-1),vec2(1,1),vec2(-1,-1),vec2(1,1),vec2(-1,1));
+        vCorner=corners[vertex];
+        vec3 right=vec3(R.view[0][0],R.view[1][0],R.view[2][0]),up=vec3(R.view[0][1],R.view[1][1],R.view[2][1]);
+        vec2 aspect=drip?vec2(.65,3.):spark?vec2(.7,2.2):vec2(1.);
+        vec3 offset=(right*vCorner.x*aspect.x+up*vCorner.y*aspect.y)*radius;
+        vClip=R.viewProj*vec4(p+offset,1.);vPrevClip=R.prevViewProj*vec4(before+offset,1.);
+        gl_Position=vClip;if(R.camera.w>.5)gl_Position.xy+=FL.taa.xy*gl_Position.w;
+        return;
+    }
     if(anchor.w>12.5 && anchor.w<13.5){
         vShape=5.;vGlow=0.;vColour=vec3(.58,.76,.84);
         float age=fract(R.time.x*(.035+.025*variant)+seed*.173);

@@ -52,16 +52,21 @@ inline void face(Part& part,const std::vector<P>& points,uint32_t seed,float sha
     }
 }
 
-inline void rock(Model& model,P at,P radii,uint32_t seed,bool moss=false,float turn=0,bool bevel=true){
+inline void rock(Model& model,P at,P radii,uint32_t seed,bool moss=false,float turn=0,bool bevel=true,float fracture=0,bool coarse=false){
     Random rnd{seed};
     std::vector<Plane> planes={{{1,.06f,.08f},1},{{-1,-.09f,.04f},1},{{.05f,1,-.05f},1},
         {{-.06f,-1,.07f},1},{{.11f,-.09f,1},1},{{rnd.range(-.16f,.16f),rnd.range(-.24f,.24f),-1},rnd.range(.78f,1.05f)}};
-    for(int k=0;k<8;++k){
+    if(fracture>0)for(unsigned i=0;i<planes.size();++i){
+        float* n=&planes[i].n.x;const unsigned primary=i/2;
+        for(unsigned k=0;k<3;++k)if(k!=primary)n[k]=rnd.range(-.46f,.46f)*fracture;
+        planes[i].d=rnd.range(.73f,1.17f);
+    }
+    if(!coarse)for(int k=0;k<8;++k){
         // Unequal oblique cuts, rather than identical bevels on a repeated cube.
         const float x=(k&1)?1.f:-1.f,y=(k&2)?1.f:-1.f,z=(k&4)?1.f:-1.f;
         planes.push_back({{x*rnd.range(.65f,1.2f),y*rnd.range(.65f,1.2f),z*rnd.range(.65f,1.2f)},rnd.range(1.55f,2.25f)});
     }
-    for(int side:{-1,1})planes.push_back({{float(side),rnd.range(-.15f,.15f),-rnd.range(.8f,1.2f)},rnd.range(1.4f,1.8f)});
+    if(!coarse)for(int side:{-1,1})planes.push_back({{float(side),rnd.range(-.15f,.15f),-rnd.range(.8f,1.2f)},rnd.range(1.4f,1.8f)});
     // Keep clipping intersections in double precision. Face membership must
     // be tighter than the inside test: admitting a nearby unrelated corner
     // creates a T-junction and leaves cracks between adjacent cut faces.

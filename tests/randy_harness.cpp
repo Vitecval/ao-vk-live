@@ -1614,6 +1614,7 @@ LONG WINAPI Crashed(EXCEPTION_POINTERS* e)
 
 int main(int argc, char** argv)
 {
+    unsigned width=640,height=480;
     SetUnhandledExceptionFilter(&Crashed);
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
     int frames = 3;
@@ -1726,6 +1727,7 @@ int main(int argc, char** argv)
         else if (a == "--shadow") g_shadow = true;
         else if (a == "--dynamic") g_dynamic = true;
         else if (a == "--materials") g_materials = true;
+        else if (a == "--size" && i+2<argc) {width=unsigned(std::clamp(std::atoi(argv[++i]),640,2560));height=unsigned(std::clamp(std::atoi(argv[++i]),480,1440));}
         else if (a == "--texture") g_texture = true;
         else if (a == "--png") g_png = true;
         else if (a == "--map-tiles" && i + 3 < argc) {
@@ -1743,7 +1745,6 @@ int main(int argc, char** argv)
         else if (a == "--static" && i + 1 < argc) staticMesh = argv[++i];
         else if (a == "--statics" && i + 1 < argc) statics = std::max(1, std::atoi(argv[++i]));
     }
-    const unsigned width = 640, height = 480;
 
     if (const char* client = std::getenv("RANDYVK_TEST_CLIENT")) SetDllDirectoryA(client);
     g_randy = LoadLibraryA("randy31.dll");

@@ -1,6 +1,5 @@
-Rubi-Ka Horizon 0.8.4
+Rubi-Ka Horizon 0.8.5
 
-- Softer skies, starry nights and gentle moon shadows.
-- Brighter street and lounge lamps, with less poster glare.
-- Enhanced Original tiles in AnarchyHD.
-- Smoother updates that remember your AO folder.
+- More natural, solid rocks and cliffs, with better distant detail.
+- Livelier surroundings, smoother grass and steadier lighting.
+- Clearer in-game graphics settings.

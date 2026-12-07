@@ -241,8 +241,12 @@ Device::GrassTile* Device::GrassTileAt(int32_t tx, int32_t tz) const
 void Device::CaptureTerrain(uint32_t primitive, const FvfLayout& layout, const void* vertices, uint32_t vertexCount,
                             const uint16_t* indices, uint32_t indexCount, bool asBase, int combinedStage)
 {
-    if ((!m_grassOn && m_ambientMotes<=0.f) || !vertices || layout.offset[0] < 0)
+    if ((!m_grassOn && m_ambientMotes<=0.f && m_worldLife<=.5f) || !vertices || layout.offset[0] < 0)
         return;
+    // Wildlife needs physical heights, not a new artwork classification. Do
+    // not mark textures as ground bases or lightmaps when grass/motes are off.
+    const bool heightsOnly=!m_grassOn && m_ambientMotes<=0.f;
+    if(heightsOnly!=m_lifeCaptureHeightsOnly){m_lifeCaptureHeightsOnly=heightsOnly;m_grassGroundReset=true;}
     if (primitive < d3d::TriangleList || primitive > d3d::TriangleFan)
         return;
     // Classic live combines (lightmap + diffuse) * base texture in one opaque, lit draw. Neither of the older
@@ -257,6 +261,7 @@ void Device::CaptureTerrain(uint32_t primitive, const FvfLayout& layout, const v
         (combinedStage < 0 && !asBase && m_rs[d3d::RS_LIGHTING] && IsMultiplyPass());
     const bool basePass = combinedStage == 1 || asBase ||
         (!m_rs[d3d::RS_LIGHTING] && !m_rs[d3d::RS_ALPHABLENDENABLE]);
+    if(heightsOnly && lightPass)return;
     if (!lightPass && !basePass)
         return;
     // Stage 0's coordinate set (the base pass' texture on set 0, the lightmap on set 1 - as the stage says; the
@@ -296,7 +301,7 @@ void Device::CaptureTerrain(uint32_t primitive, const FvfLayout& layout, const v
         if (native ? m_native.lightPixels.empty() : (!tex || !tex->m_thumbValid))
             return;                              // no lightmap to read (an unsupported format): the shader's fallback
         if (!native) tex->m_lightmap = true;
-    } else if (m_grassTex && !native && (!tex || !tex->m_thumbValid || tex->Width() * tex->Height() <= 32u * 32u)) {
+    } else if (!heightsOnly && m_grassTex && !native && (!tex || !tex->m_thumbValid || tex->Width() * tex->Height() <= 32u * 32u)) {
         // The base pass without a texture we can read: the game draws ground whose texture is still loading (walking
         // into an area) untextured or with a stand-in, and classifying that would take all of it as grass, of one
         // colour - for good, a cell only ever takes a finer triangle. Wait for the texture. A ground texture of 32 x 32
@@ -368,7 +373,7 @@ void Device::CaptureTerrain(uint32_t primitive, const FvfLayout& layout, const v
     }
     const float gridX0 = float(gx0) * kGrassTileSize, gridZ0 = float(gz0) * kGrassTileSize;
     const float gridX1 = float(gx1 + 1) * kGrassTileSize, gridZ1 = float(gz1 + 1) * kGrassTileSize;
-    const bool filter = basePass && m_grassTex && (tex || native);
+    const bool filter = !heightsOnly && basePass && m_grassTex && (tex || native);
     const uint8_t* src = static_cast<const uint8_t*>(vertices);
     const size_t stride = layout.stride, posOff = size_t(layout.offset[0]), uvOff = size_t(layout.offset[uvSet]);
     const uint32_t count = indices ? indexCount : vertexCount;
@@ -1273,9 +1278,18 @@ bool Device::EnsureGrassIndices(uint32_t blades)
 // Bakes one tile's grass: blades scattered over it where its ground is grass, each varying in height, width, lean,
 // tilt and wind phase, with a low-frequency noise clumping them and leaving bare gaps; colour from the ground's texel,
 // light from its lightmap. The records go to the pool (a rebuild replaces the tile's old ones).
+uint32_t Device::GrassArrivalClock()
+{
+    if(m_grassArrivalEpoch<0.)m_grassArrivalEpoch=m_frameClock;
+    return std::max(1u,uint32_t(uint64_t(std::max(0.,m_frameClock-m_grassArrivalEpoch)*64.)+1u)&0x7fffffffu);
+}
+
 bool Device::BuildGrassTile(GrassTile& tile, bool sparseOnly)
 {
     const double since = ProfileCpu();
+    const uint32_t arrivalClock=GrassArrivalClock();
+    for(int i=0;i<GrassTile::kCells;++i)
+        if(tile.rank[i]==255 || !(tile.colour[i]>>24&1u))tile.arrival[i]=0;
     const float x0 = float(tile.tx) * kGrassTileSize, z0 = float(tile.tz) * kGrassTileSize;
     const float spacing = std::max(0.3f, m_grassHeight * 0.75f);
     const float variety = std::clamp(m_grassVariety, 0.0f, 2.0f), flowers = std::clamp(m_grassFlowers, 0.0f, 3.0f);
@@ -1646,6 +1660,8 @@ bool Device::BuildGrassTile(GrassTile& tile, bool sparseOnly)
         b.head = pack(headRgb) | unorm(canopy, 1.0f, 255) << 24;
         b.inside = unorm(edge, 1.0f, 255);
         b.spare = sparse && (hv % 16u) != 0u ? 1u : 0u; // middle subset fades before the distant one
+        auto& born=tile.arrival[ecz*kGroundN+ecx];if(!born)born=arrivalClock;
+        b.spare|=born<<1; // reuse spare bits: the blade record and pool size stay unchanged
         m_grassLitBlades += plight ? 1 : 0;
         ++m_grassBuiltBlades;
         minY = std::min(minY, py);
@@ -1677,6 +1693,7 @@ bool Device::BuildGrassTile(GrassTile& tile, bool sparseOnly)
     nearFirst(sparseB);
     nearFirst(denseB);
     const uint32_t count = uint32_t(farB.size() + sparseB.size() + denseB.size());
+    if(count && (!tile.blades || tile.appeared<0.))tile.appeared=m_frameClock;
     FreeGrassBlades(tile);                       // a rebuild: the old records go once no frame draws them
     tile.built = true;
     tile.builtVersion = tile.version;
@@ -2117,6 +2134,8 @@ void Device::DrawGrassTiles(VkCommandBuffer cmd)
     gf.lod[0] = float(m_scene->m_height) * 0.5f * m_proj.m[1][1];   // pixels per world unit at view depth 1
     gf.lod[1] = 1.0f;                            // blades at least a pixel wide
     gf.lod[2] = m_grassDistance;                 // dense blades still fade at the original near radius
+    const uint32_t arrivalClock=GrassArrivalClock();
+    std::memcpy(&gf.trail2[1],&arrivalClock,4);
     // The frame lights (the sun, its cascades, the lights, the pushers) as of now, in this ring: the scene writes them
     // lazily, and an offset from an earlier ring would be another frame's data.
     const bool trails = m_trailValid && m_trailActive > 0;
@@ -2257,6 +2276,9 @@ void Device::DrawGrassTiles(VkCommandBuffer cmd)
             ++tiles;blades+=pair.second->blades;low=std::min(low,pair.second->minY);high=std::max(high,pair.second->maxY);
         }
         std::fprintf(m_dumpFile,"# Raised grass: tiles %u blades %u root heights %.3f %.3f\n",tiles,blades,low,high);
+        unsigned arriving=0;float youngest=1.6f,oldest=0;
+        for(const auto& v:visible){const float age=float(std::clamp(m_frameClock-v.tile->appeared,0.,1.6));arriving+=age<1.45f;youngest=std::min(youngest,age);oldest=std::max(oldest,age);}
+        std::fprintf(m_dumpFile,"# Grass arrival: %u of %zu visible tiles transitioning; age %.3f..%.3f seconds; build budget 0.6 ms\n",arriving,visible.size(),youngest,oldest);
     }
     ProfileMark("ground grass");
     m_grassBlades += drawn;
@@ -2302,6 +2324,8 @@ void Device::DrawGrassShadow(VkCommandBuffer cmd, const d3d::Matrix& lightViewPr
         p.cascade[1] = frame[0];
         p.cascade[2] = frame[1];
     }
+    const uint32_t arrivalMode=GrassArrivalClock()<<1;
+    std::memcpy(&p.cascade[3],&arrivalMode,4);
     vkCmdPushConstants(cmd, m_grassShadowLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(p), &p);
     const float tall = m_grassHeight * 1.7f + 1.0f;
     const float reach = m_grassDistance + kGrassTileSize * 0.7072f;
@@ -2404,7 +2428,8 @@ bool Device::DrawGrassPointShadow(VkCommandBuffer cmd, const d3d::Matrix& faceVi
             WindFrame(frame);                    // (the wind's patterns' frame; a cube face has no edge fade)
             p.cascade[1] = frame[0];
             p.cascade[2] = frame[1];
-            p.cascade[3] = 1.0f;
+            const uint32_t arrivalMode=(GrassArrivalClock()<<1)|1u;
+            std::memcpy(&p.cascade[3],&arrivalMode,4);
             vkCmdPushConstants(cmd, m_grassShadowLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(p), &p);
         }
         const uint32_t n = near2 > 6.0f * 6.0f && t.sparse ? t.sparse : t.blades;

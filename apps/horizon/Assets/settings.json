@@ -1,5 +1,5 @@
 {
-  "rendererRevision": 77,
+  "rendererRevision": 79,
   "settings": [
     {
       "key": "RVK_Enhance",
@@ -717,6 +717,19 @@
       "help": ""
     },
     {
+      "key": "RVK_RockGeometry",
+      "label": "3D cliffs and rocks",
+      "section": "Materials",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_EnhancedRocks",
+      "choices": "",
+      "help": "Solid rock surfaces with softer edges and continuous relief. Detailed stone materials are retained at distance."
+    },
+    {
       "key": "RVK_AutoMat",
       "label": "Character & equipment materials",
       "section": "Materials",
@@ -1248,6 +1261,19 @@
       "parent": "",
       "choices": "",
       "help": ""
+    },
+    {
+      "key": "RVK_BarkGeometry",
+      "label": "Enhanced hanging moss",
+      "section": "Plants",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_LeafOn",
+      "choices": "",
+      "help": "Soft folds and layers on hanging moss, with simpler detail at distance."
     },
     {
       "key": "RVK_LeafDensity",
@@ -2173,6 +2199,19 @@
       "help": ""
     },
     {
+      "key": "RVK_WorldLife",
+      "label": "World activity",
+      "section": "Effects",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "",
+      "choices": "",
+      "help": "Working city lamps, gentle lamp variation, moths, wildlife, banners, equipment sparks, roof drips and occasional distant launches."
+    },
+    {
       "key": "RVK_AmbientMode",
       "label": "Ambient life",
       "section": "Effects",
@@ -2193,7 +2232,7 @@
       "min": 0,
       "max": 2,
       "step": 0.100000001,
-      "defaultValue": 2,
+      "defaultValue": 1.5,
       "parent": "RVK_AmbientMode",
       "choices": "",
       "help": ""
@@ -3039,7 +3078,9 @@
         "RVK_ZoneScreen": 1,
         "RVK_DayCycle": 0,
         "RVK_SkipHugeShadows": 0,
-        "RVK_ReworkSound": 0
+        "RVK_ReworkSound": 0,
+        "RVK_RockGeometry": 0,
+        "RVK_BarkGeometry": 0
       }
     },
     {
@@ -3075,6 +3116,7 @@
         "RVK_WindowActivity": 1,
         "RVK_BuildWear": 0,
         "RVK_EnhancedRocks": 1,
+        "RVK_RockGeometry": 1,
         "RVK_AutoMat": 0,
         "RVK_MatStrength": 1,
         "RVK_Albedo": 1,
@@ -3183,7 +3225,7 @@
         "RVK_SkyTraffic": 0,
         "RVK_LightGlow": 0.600000024,
         "RVK_AmbientMode": 0,
-        "RVK_AmbientMotes": 2,
+        "RVK_AmbientMotes": 1.5,
         "RVK_AmbientBright": 1.5,
         "RVK_BloomOn": 1,
         "RVK_Bloom": 0.5,
@@ -3241,7 +3283,8 @@
         "RVK_PartBright": 8,
         "RVK_PartTrail": 0.0500000007,
         "RVK_ReworkSound": 0,
-        "RVK_GrassFar": 0
+        "RVK_GrassFar": 0,
+        "RVK_BarkGeometry": 1
       }
     },
     {
@@ -3277,6 +3320,7 @@
         "RVK_WindowActivity": 1,
         "RVK_BuildWear": 0,
         "RVK_EnhancedRocks": 1,
+        "RVK_RockGeometry": 1,
         "RVK_AutoMat": 0,
         "RVK_MatStrength": 1,
         "RVK_Albedo": 1,
@@ -3385,7 +3429,7 @@
         "RVK_SkyTraffic": 0,
         "RVK_LightGlow": 0.600000024,
         "RVK_AmbientMode": 0,
-        "RVK_AmbientMotes": 2,
+        "RVK_AmbientMotes": 1.5,
         "RVK_AmbientBright": 1.5,
         "RVK_BloomOn": 1,
         "RVK_Bloom": 1,
@@ -3443,7 +3487,8 @@
         "RVK_PartBright": 8,
         "RVK_PartTrail": 0.0500000007,
         "RVK_ReworkSound": 0,
-        "RVK_GrassFar": 0
+        "RVK_GrassFar": 0,
+        "RVK_BarkGeometry": 1
       }
     },
     {
@@ -3492,6 +3537,7 @@
         "RVK_WindowActivity": 1,
         "RVK_BuildWear": 1,
         "RVK_EnhancedRocks": 1,
+        "RVK_RockGeometry": 1,
         "RVK_AutoMat": 1,
         "RVK_MatStrength": 1,
         "RVK_Albedo": 1,
@@ -3601,7 +3647,7 @@
         "RVK_SkyTraffic": 1,
         "RVK_LightGlow": 0.600000024,
         "RVK_AmbientMode": 1,
-        "RVK_AmbientMotes": 2,
+        "RVK_AmbientMotes": 1.5,
         "RVK_AmbientBright": 1.5,
         "RVK_BloomOn": 1,
         "RVK_Bloom": 1,
@@ -3661,7 +3707,8 @@
         "RVK_ReworkSound": 0,
         "RVK_GrassFar": 1,
         "RVK_TreeFar": 1,
-        "RVK_TreeFade": 1
+        "RVK_TreeFade": 1,
+        "RVK_BarkGeometry": 1
       }
     }
   ]

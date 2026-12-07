@@ -73,7 +73,7 @@ struct BladeAt {
 
 // camera: the eye; R: the field radius; wind: x time, yz direction, w strength; gusts: their strength (0 = none);
 // frame: the wind's patterns' frame (wind.glsl WindAxes).
-BladeAt ShapeBlade(Blade bl, uint vi, vec3 camera, float R, float nearR, vec4 wind, float timeBefore, float gusts, vec2 frame)
+BladeAt ShapeBlade(Blade bl, uint vi, vec3 camera, float R, float nearR, vec4 wind, float timeBefore, float gusts, vec2 frame, uint arrivalClock)
 {
     BladeAt b;
     b.root = bl.a.xyz;
@@ -109,7 +109,7 @@ BladeAt ShapeBlade(Blade bl, uint vi, vec3 camera, float R, float nearR, vec4 wi
     // for them - last, shrinking towards their roots over the outer third (a whole-blade scale: the world stays put).
     float dist = length(b.root.xz - camera.xz);
     bool extended = R > nearR + 0.01;
-    bool middle = bl.c.w != 0u;
+    bool middle = (bl.c.w & 1u) != 0u;
     float radius = b.dense || (extended && middle) ? nearR : R;
     float fade = clamp((radius - dist) / (radius * 0.35), 0.0, 1.0);
     b.fade = fade * fade * (3.0 - 2.0 * fade);
@@ -125,6 +125,11 @@ BladeAt ShapeBlade(Blade bl, uint vi, vec3 camera, float R, float nearR, vec4 wi
         if (extended && !middle) b.widen += 1.5 * smoothstep(0.65 * nearR, nearR, dist);
     }
     b.widen *= 1.0 + 0.3 * b.steep;
+    // Stable per-blade staggering breaks up the newly prepared tile's outline.
+    // Ordinary rebuilds retain the age; turning the camera never restarts it.
+    uint born=bl.c.w>>1u;
+    float arrival=born==0u ? 1.6:float(min((arrivalClock-born)&0x7fffffffu,103u))*(1./64.);
+    b.fade *= smoothstep(0.0,1.1,arrival-b.rank*.35);
     b.pos = b.root + (axis0 - b.root) * b.fade;
     // The wind: waves running through the field (the upper blade bending most: the square of the height along it),
     // and the gusts sweeping over it on top - each bending the blade over, not stretching it.

@@ -2584,7 +2584,16 @@ private:
     GrassTile* GrassTileAt(int32_t tx, int32_t tz) const;
     // The terrain chunks seen (by contents, pass and texture): their ground box and when they were last captured, so
     // an unchanged chunk over tiles that already have it is skipped whole.
-    struct GrassChunk { float box[4] = {}; bool boxed = false; uint64_t processed = 0, lastSeen = 0, firstSeen = 0, surfaceStamp = 0; };
+    struct GrassChunk {
+        float box[4] = {}; bool boxed = false;
+        uint64_t processed = 0, lastSeen = 0, firstSeen = 0, surfaceStamp = 0;
+        // Terrain capture resumes against a frozen tile window. Advancing the
+        // completion stamp early loses uncaptured ground when a budget expires.
+        uint64_t capturing = 0;
+        uint32_t nextTriangle = 0, nextTile = 0;
+        int32_t captureBox[4] = {};
+        std::shared_ptr<const std::vector<std::pair<int32_t,int32_t>>> coverTiles;
+    };
     std::unordered_map<uint64_t, GrassChunk> m_grassChunks;
     // Per-object frame cache (objects.cpp; docs/render-batching-plan.md P1): a static mesh drawn at a world matrix - one
     // of the game's objects - keeps what its draws work out from those two alone, so its next frames' draws look it up
@@ -2630,6 +2639,8 @@ private:
     bool DrawStatelCasting(uint32_t vertexCount, uint32_t indexCount);   // StatelPieceCasting for the current draw
     std::vector<GrassTile*> m_grassChunkGrid;    // CaptureTerrain's scratch: the tiles under a chunk
     uint64_t m_grassTileEpoch = 0;               // the latest tile made or light reset (the chunks' clock)
+    uint64_t m_grassTerrainFrame = ~0ull, m_grassTerrainDeferred = 0;
+    double m_grassTerrainMs[2] = {}, m_grassTerrainPeakMs = 0.0;
     int32_t m_grassTileBox[4] = {0, 0, -1, -1};  // the tile range around the camera: x0, z0, x1, z1
     bool m_grassDirty = false;                   // a blade setting changed: rebuild the tiles
     bool m_grassGroundReset = false;             // the ground filter changed: capture the ground again
@@ -2726,6 +2737,7 @@ private:
     std::vector<GrassTile*> m_grassCoverGrid;    // CaptureCover's scratch: the new tiles under an object
     uint64_t m_grassCoverFrame = 0;              // the frame m_grassCoverMs counts
     double m_grassCoverMs = 0.0;                 // CaptureCover's time this frame (a budget: the rest waits)
+    double m_grassCoverPeakMs = 0.0;
     // asBase: the native ground drawn in one pass (RVK_GroundOne) taken as its base pass too - its heights and colours.
     // combinedStage: classic live's single-pass ground, stage 0 lightmap / stage 1 base; -1 detects the layout.
     void CaptureTerrain(uint32_t primitive, const detail::FvfLayout& layout, const void* vertices, uint32_t vertexCount,

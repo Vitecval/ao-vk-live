@@ -199,9 +199,12 @@ bool Texture::TexelRgbBilinear(float u, float v, uint8_t rgb[3], bool clamp) con
     const float fv = clamp ? std::clamp(v*float(m_thumbH)-.5f,0.0f,float(m_thumbH-1)) : (v - std::floor(v)) * float(m_thumbH) - 0.5f;
     const float bu = std::floor(fu), bv = std::floor(fv), tu = fu - bu, tv = fv - bv;
     const int W = int(m_thumbW), H = int(m_thumbH);
-    const int i0 = ((int(bu) % W) + W) % W, j0 = ((int(bv) % H) + H) % H;
-    const int i1 = clamp ? std::min(i0+1,W-1) : (i0 + 1) % W;
-    const int j1 = clamp ? std::min(j0+1,H-1) : (j0 + 1) % H;
+    // Coordinates were already clamped/wrapped above: the lower sample is in
+    // [-1, size-1]. Repeating signed division for every captured ground cell
+    // costs far more than correcting its single possible boundary crossing.
+    const int i0 = int(bu)<0 ? int(bu)+W:int(bu), j0 = int(bv)<0 ? int(bv)+H:int(bv);
+    const int i1 = clamp ? std::min(i0+1,W-1) : i0+1==W ? 0:i0+1;
+    const int j1 = clamp ? std::min(j0+1,H-1) : j0+1==H ? 0:j0+1;
     const uint8_t* a = m_thumb.data() + (size_t(j0) * W + i0) * 3;
     const uint8_t* b = m_thumb.data() + (size_t(j0) * W + i1) * 3;
     const uint8_t* c = m_thumb.data() + (size_t(j1) * W + i0) * 3;
@@ -312,7 +315,29 @@ void Device::CaptureTerrain(uint32_t primitive, const FvfLayout& layout, const v
     }
     if (m_grassTiles.empty())
         return;
+    if (m_grassTerrainFrame != m_frameNumber) {
+        m_grassTerrainFrame = m_frameNumber;
+        m_grassTerrainMs[0] = m_grassTerrainMs[1] = 0.0;
+    }
+    // A moving camera used to recapture arbitrarily many terrain cells in one
+    // frame (over 100 ms in a live capture). Give colour and light independent
+    // budgets so a large base pass cannot starve the lighting pass.
+    static const bool referenceCapture=[] {
+        const char* tests=std::getenv("RANDYVK_TEST_MODULES");
+        const char* reference=std::getenv("AOVK_TEST_GRASS_CAPTURE_REFERENCE");
+        return tests && std::strcmp(tests,"1")==0 && reference && std::strcmp(reference,"1")==0;
+    }();
+    const double captureBudgetMs = referenceCapture ? 1.e30 : 1.0;
+    double& spent = m_grassTerrainMs[lightPass ? 1 : 0];
+    if (spent >= captureBudgetMs) { ++m_grassTerrainDeferred; return; }
     const double since = ProfileCpu();
+    struct CaptureTime {
+        Device* device; double since; double& spent; double& total; double& peak; double* both;
+        ~CaptureTime() {
+            const double ms = device->ProfileCpu() - since;
+            spent += ms; total += ms; peak = std::max(peak, both[0] + both[1]);
+        }
+    } captureTime{this, since, spent, m_grassCaptureMs, m_grassTerrainPeakMs, m_grassTerrainMs};
     // A chunk already captured is skipped whole unless a tile under it is newer than that capture (made since, or its
     // light reset): drawing the same triangles again would add nothing - a cell only ever takes a finer one. Chunks are
     // known by their contents (the ground's level of detail changes them), the pass and the texture.
@@ -322,7 +347,6 @@ void Device::CaptureTerrain(uint32_t primitive, const FvfLayout& layout, const v
     GrassChunk& chunk = m_grassChunks[chunkKey];
     chunk.lastSeen = m_frameNumber;
     if (chunk.processed && chunk.processed > m_grassTileEpoch) {
-        m_grassCaptureMs += ProfileCpu() - since;
         return;
     }
     if (!chunk.boxed) {
@@ -340,19 +364,25 @@ void Device::CaptureTerrain(uint32_t primitive, const FvfLayout& layout, const v
     }
     if (!std::isfinite(chunk.box[0]) || !std::isfinite(chunk.box[1]) || !std::isfinite(chunk.box[2]) ||
         !std::isfinite(chunk.box[3]) || chunk.box[2] - chunk.box[0] > 1e5f || chunk.box[3] - chunk.box[1] > 1e5f) {
-        m_grassCaptureMs += ProfileCpu() - since;
         return;                                  // not a ground we can place grass on
     }
     // The tiles under the chunk, in a small grid (no map lookups per triangle); only those made or reset since the
     // chunk was last captured take its triangles.
-    const int32_t gx0 = std::max(int32_t(std::floor(chunk.box[0] / kGrassTileSize)), m_grassTileBox[0]);
-    const int32_t gz0 = std::max(int32_t(std::floor(chunk.box[1] / kGrassTileSize)), m_grassTileBox[1]);
-    const int32_t gx1 = std::min(int32_t(std::floor(chunk.box[2] / kGrassTileSize)), m_grassTileBox[2]);
-    const int32_t gz1 = std::min(int32_t(std::floor(chunk.box[3] / kGrassTileSize)), m_grassTileBox[3]);
+    if (!chunk.capturing) {
+        chunk.capturing = m_frameNumber + 1;
+        chunk.nextTriangle = 0;
+        chunk.nextTile = 0;
+        chunk.captureBox[0] = std::max(int32_t(std::floor(chunk.box[0] / kGrassTileSize)), m_grassTileBox[0]);
+        chunk.captureBox[1] = std::max(int32_t(std::floor(chunk.box[1] / kGrassTileSize)), m_grassTileBox[1]);
+        chunk.captureBox[2] = std::min(int32_t(std::floor(chunk.box[2] / kGrassTileSize)), m_grassTileBox[2]);
+        chunk.captureBox[3] = std::min(int32_t(std::floor(chunk.box[3] / kGrassTileSize)), m_grassTileBox[3]);
+    }
+    const int32_t gx0 = chunk.captureBox[0], gz0 = chunk.captureBox[1];
+    const int32_t gx1 = chunk.captureBox[2], gz1 = chunk.captureBox[3];
     const uint64_t capturedAt = chunk.processed;
-    chunk.processed = m_frameNumber + 1;         // (the tiles' clock: a tile made later this frame gets it next frame)
+    auto finished = [&] { chunk.processed = chunk.capturing; chunk.capturing = 0; chunk.nextTriangle = chunk.nextTile = 0; };
     if (gx0 > gx1 || gz0 > gz1) {
-        m_grassCaptureMs += ProfileCpu() - since;
+        finished();
         return;
     }
     const int32_t gw = gx1 - gx0 + 1, gh = gz1 - gz0 + 1;
@@ -368,7 +398,7 @@ void Device::CaptureTerrain(uint32_t primitive, const FvfLayout& layout, const v
             }
         }
     if (!any) {
-        m_grassCaptureMs += ProfileCpu() - since;
+        finished();
         return;
     }
     const float gridX0 = float(gx0) * kGrassTileSize, gridZ0 = float(gz0) * kGrassTileSize;
@@ -384,6 +414,7 @@ void Device::CaptureTerrain(uint32_t primitive, const FvfLayout& layout, const v
         return grid[size_t(tz - gz0) * gw + (tx - gx0)];
     };
     constexpr int kBlocksPerSide = kGroundN / kGroundBlock;
+    bool paused = false;
     auto triangle = [&](uint32_t a, uint32_t b, uint32_t c) {
         if (a >= vertexCount || b >= vertexCount || c >= vertexCount)
             return;
@@ -409,6 +440,13 @@ void Device::CaptureTerrain(uint32_t primitive, const FvfLayout& layout, const v
         bool uvs = false;
         for (int32_t tz = tz0; tz <= tz1; ++tz)
             for (int32_t tx = tx0; tx <= tx1; ++tx) {
+                const uint32_t tileNumber=uint32_t(tz-tz0)*uint32_t(tx1-tx0+1)+uint32_t(tx-tx0);
+                if(tileNumber<chunk.nextTile)continue;
+                // A coarse triangle can cover the entire field. Yield between
+                // 8 m tiles too, rather than making one large triangle a stall.
+                if(spent+ProfileCpu()-since>=captureBudgetMs) {
+                    chunk.nextTile=tileNumber;paused=true;return;
+                }
                 GrassTile* tile = tileAt(tx, tz);
                 if (!tile)
                     continue;
@@ -518,6 +556,19 @@ void Device::CaptureTerrain(uint32_t primitive, const FvfLayout& layout, const v
                 if (changed) {
                     ++tile->version;
                     tile->lastChange = m_frameNumber;
+                    if(!lightPass) {
+                        // Baked blade normals sample 0.6 m beyond their tile.
+                        // A budgeted capture may supply those heights later;
+                        // refresh already-built neighbours once they settle.
+                        for(int dz=-1;dz<=1;++dz)for(int dx=-1;dx<=1;++dx) {
+                            if(!dx&&!dz)continue;
+                            auto* neighbour=GrassTileAt(tx+dx,tz+dz);
+                            if(neighbour && neighbour->built) {
+                                neighbour->builtVersion=neighbour->version-1;
+                                neighbour->lastChange=m_frameNumber;
+                            }
+                        }
+                    }
                 }
                 if (!lightPass && filter && !native) {   // which base textures it holds (a re-upload recaptures the ground)
                     bool known = false;
@@ -542,17 +593,23 @@ void Device::CaptureTerrain(uint32_t primitive, const FvfLayout& layout, const v
                         }
                 }
             }
+        chunk.nextTile=0;
     };
-    if (primitive == d3d::TriangleList)
-        for (uint32_t i = 0; i + 2 < count; i += 3)
-            triangle(at(i), at(i + 1), at(i + 2));
-    else if (primitive == d3d::TriangleStrip)
-        for (uint32_t i = 0; i + 2 < count; ++i)
-            (i & 1) ? triangle(at(i + 1), at(i), at(i + 2)) : triangle(at(i), at(i + 1), at(i + 2));
-    else
-        for (uint32_t i = 1; i + 1 < count; ++i)
-            triangle(at(0), at(i), at(i + 1));
-    m_grassCaptureMs += ProfileCpu() - since;
+    const uint32_t triangles = primitive == d3d::TriangleList ? count / 3 : count > 2 ? count - 2 : 0;
+    for (uint32_t n = chunk.nextTriangle; n < triangles; ++n) {
+        if (spent + ProfileCpu() - since >= captureBudgetMs) {
+            chunk.nextTriangle = n;
+            ++m_grassTerrainDeferred;
+            return;
+        }
+        if (primitive == d3d::TriangleList) {
+            const uint32_t i = n * 3; triangle(at(i), at(i + 1), at(i + 2));
+        } else if (primitive == d3d::TriangleStrip)
+            (n & 1) ? triangle(at(n + 1), at(n), at(n + 2)) : triangle(at(n), at(n + 1), at(n + 2));
+        else triangle(at(0), at(n + 1), at(n + 2));
+        if(paused) { chunk.nextTriangle=n; ++m_grassTerrainDeferred; return; }
+    }
+    finished();
 }
 
 // The ground at a world x, z: the nearest captured cell within two cells (a stray gap at the captured region's edge).
@@ -587,6 +644,10 @@ void Device::HeapCheck(const char* where, int level)
 void Device::CaptureCover(uint32_t primitive, const FvfLayout& layout, const void* vertices, uint32_t vertexCount,
                           const uint16_t* indices, uint32_t indexCount)
 {
+    static const bool referenceCover=[] {
+        const char* tests=std::getenv("RANDYVK_TEST_MODULES");const char* reference=std::getenv("AOVK_TEST_COVER_REFERENCE");
+        return tests && std::strcmp(tests,"1")==0 && reference && std::strcmp(reference,"1")==0;
+    }();
     struct Check {
         Device* d;
         Check(Device* d_) : d(d_) { d->HeapCheck("before an object's cover capture", 2); }
@@ -624,7 +685,7 @@ void Device::CaptureCover(uint32_t primitive, const FvfLayout& layout, const voi
     Texture* surfaceTexture=m_textures[0];
     const uint64_t surfaceStamp=surfaceTexture ? uint64_t(reinterpret_cast<uintptr_t>(surfaceTexture)) ^
         (uint64_t(surfaceTexture->m_uploads)<<32) ^ (uint64_t(surfaceTexture->m_rdbType)<<17) ^ surfaceTexture->m_rdbId:0;
-    if(seen.surfaceStamp!=surfaceStamp){seen.surfaceStamp=surfaceStamp;seen.processed=0;}
+    if(seen.surfaceStamp!=surfaceStamp){seen.surfaceStamp=surfaceStamp;seen.processed=0;seen.capturing=0;seen.coverTiles.reset();}
     if (seen.lastSeen + 1 < m_frameNumber)
         seen.firstSeen = m_frameNumber;          // new, or back after a gap: its still run starts again
     seen.lastSeen = m_frameNumber;
@@ -637,6 +698,14 @@ void Device::CaptureCover(uint32_t primitive, const FvfLayout& layout, const voi
     if (m_grassCoverMs > kCoverBudgetMs)
         return;                                  // this frame's budget spent: next frame
     const double since = ProfileCpu();
+    struct CoverTime {
+        Device* device; double start;
+        ~CoverTime() {
+            const double ms=device->ProfileCpu()-start;
+            device->m_grassCoverMs+=ms;device->m_grassCaptureMs+=ms;
+            device->m_grassCoverPeakMs=std::max(device->m_grassCoverPeakMs,device->m_grassCoverMs);
+        }
+    } coverTime{this,since};
     const auto& w = m_world.m;
     if (!seen.boxed) {                           // the object's world box (its mesh's bounds under the world matrix)
         seen.box[0] = seen.box[1] = 1e30f;
@@ -654,15 +723,26 @@ void Device::CaptureCover(uint32_t primitive, const FvfLayout& layout, const voi
         }
         seen.boxed = true;
     }
-    // The tiles under it made since it was last taken.
-    const int32_t gx0 = std::max(int32_t(std::floor(seen.box[0] / kGrassTileSize)), m_grassTileBox[0]);
-    const int32_t gz0 = std::max(int32_t(std::floor(seen.box[1] / kGrassTileSize)), m_grassTileBox[1]);
-    const int32_t gx1 = std::min(int32_t(std::floor(seen.box[2] / kGrassTileSize)), m_grassTileBox[2]);
-    const int32_t gz1 = std::min(int32_t(std::floor(seen.box[3] / kGrassTileSize)), m_grassTileBox[3]);
+    if(!seen.capturing) {
+        seen.capturing=m_frameNumber+1;seen.nextTile=0;
+        auto tiles=std::make_shared<std::vector<std::pair<int32_t,int32_t>>>();
+        const int32_t x0=std::max(int32_t(std::floor(seen.box[0]/kGrassTileSize)),m_grassTileBox[0]);
+        const int32_t z0=std::max(int32_t(std::floor(seen.box[1]/kGrassTileSize)),m_grassTileBox[1]);
+        const int32_t x1=std::min(int32_t(std::floor(seen.box[2]/kGrassTileSize)),m_grassTileBox[2]);
+        const int32_t z1=std::min(int32_t(std::floor(seen.box[3]/kGrassTileSize)),m_grassTileBox[3]);
+        for(int32_t z=z0;z<=z1;++z)for(int32_t x=x0;x<=x1;++x) {
+            const auto* tile=GrassTileAt(x,z);
+            if(tile && (!seen.processed || tile->created>=seen.processed))tiles->emplace_back(x,z);
+        }
+        auto distance=[&](const auto& tile){const float x=(tile.first+.5f)*kGrassTileSize-m_frameEye[0],z=(tile.second+.5f)*kGrassTileSize-m_frameEye[2];return x*x+z*z;};
+        std::sort(tiles->begin(),tiles->end(),[&](const auto& a,const auto& b){return distance(a)<distance(b);});
+        seen.coverTiles=std::move(tiles);
+    }
     const uint64_t capturedAt = seen.processed;
-    seen.processed = m_frameNumber + 1;
-    if (gx0 > gx1 || gz0 > gz1)
-        return;
+    // A large island or floor can span thousands of cells. Finish whole 8 m
+    // tiles, nearest first, and resume without retiring the capture stamp early.
+    auto captureTile=[&](int32_t gx0,int32_t gz0) {
+    const int32_t gx1=gx0,gz1=gz0;
     const int32_t gw = gx1 - gx0 + 1, gh = gz1 - gz0 + 1;
     std::vector<GrassTile*>& grid = m_grassCoverGrid;
     grid.assign(size_t(gw) * gh, nullptr);
@@ -676,7 +756,6 @@ void Device::CaptureCover(uint32_t primitive, const FvfLayout& layout, const voi
             }
         }
     if (!any) {
-        m_grassCoverMs += ProfileCpu() - since;
         return;
     }
     const uint8_t* base = static_cast<const uint8_t*>(vertices);
@@ -718,6 +797,8 @@ void Device::CaptureCover(uint32_t primitive, const FvfLayout& layout, const voi
         !(m_tss[0][d3d::TSS_TEXCOORDINDEX]&0xffff0000u) &&
         m_tss[0][d3d::TSS_TEXTURETRANSFORMFLAGS]==0;
     const uint64_t surfaceKey=mapKey() | 1ull;
+    size_t surfaceLayers=0;
+    if(grassSurface)for(const auto& pair:m_grassTiles)surfaceLayers+=pair.second->surface!=0;
     auto addGrass=[&](int32_t cx,int32_t cz,float y,float u,float v) {
         if(!grassSurface)return;
         const bool clamp=m_tss[0][d3d::TSS_ADDRESSU]==d3d::TADDRESS_CLAMP && m_tss[0][d3d::TSS_ADDRESSV]==d3d::TADDRESS_CLAMP;
@@ -730,8 +811,8 @@ void Device::CaptureCover(uint32_t primitive, const FvfLayout& layout, const voi
         if(baseTile && baseTile->rank[index]!=255 && std::fabs(baseTile->y[index]-y)<.15f && (baseTile->colour[index]&(1u<<24)))return;
         auto key=TileKey(tx,tz,surfaceKey);auto it=m_grassTiles.find(key);
         if(it==m_grassTiles.end()) {
-            size_t layers=0;for(const auto& pair:m_grassTiles)layers+=pair.second->surface!=0;
-            if(layers>=128)return; // bounded extra CPU/GPU residency
+            if(referenceCover){surfaceLayers=0;for(const auto& pair:m_grassTiles)surfaceLayers+=pair.second->surface!=0;}
+            if(surfaceLayers>=128)return; // bounded extra CPU/GPU residency
             auto t=std::make_unique<GrassTile>();t->tx=tx;t->tz=tz;t->surface=surfaceKey;
             std::memset(t->rank,255,sizeof(t->rank));std::memset(t->lightRank,255,sizeof(t->lightRank));
             std::memset(t->blockRank,255,sizeof(t->blockRank));std::memset(t->blockLightRank,255,sizeof(t->blockLightRank));
@@ -739,6 +820,7 @@ void Device::CaptureCover(uint32_t primitive, const FvfLayout& layout, const voi
             t->created=m_frameNumber+1;t->lastChange=m_frameNumber;t->bases[0]=grassTex;
             grassTex->m_groundBase=true;
             it=m_grassTiles.emplace(key,std::move(t)).first;
+            ++surfaceLayers;
         }
         GrassTile& t=*it->second;
         uint32_t colour=uint32_t(rgb[0])<<16 | uint32_t(rgb[1])<<8 | rgb[2] | (1u<<24) | (uint32_t(cover*127.f+.5f)<<25);
@@ -865,8 +947,12 @@ void Device::CaptureCover(uint32_t primitive, const FvfLayout& layout, const voi
             }
         }
     }
-    m_grassCoverMs += ProfileCpu() - since;
-    m_grassCaptureMs += ProfileCpu() - since;
+    };
+    while(seen.nextTile<seen.coverTiles->size()) {
+        if(!referenceCover && m_grassCoverMs+ProfileCpu()-since>=kCoverBudgetMs)return;
+        const auto tile=(*seen.coverTiles)[seen.nextTile++];captureTile(tile.first,tile.second);
+    }
+    seen.processed=seen.capturing;seen.capturing=0;seen.coverTiles.reset();
 }
 
 // Whether a solid object lies on the ground at x, z (its cell or a neighbour: a blade leans a little).
@@ -2263,6 +2349,22 @@ void Device::DrawGrassTiles(VkCommandBuffer cmd)
     m_cache = StateCache{};                      // this pipeline and its vertex input are not the scene's
     m_arenaBound = m_bindlessBound = false;      // ... and its pushed set 0 replaced the scene's: rebind those too
     if(m_dumpFile) {
+        uint64_t knownGround=0,knownLight=0,groundHash=1469598103934665603ull;
+        unsigned unfinished=0;
+        for(const auto& [key,chunk]:m_grassChunks)unfinished+=chunk.capturing!=0;
+        // Order-independent content fingerprint: verify resumed capture ends
+        // with the same ground/light classification as uninterrupted capture.
+        for(const auto& [key,tp]:m_grassTiles)for(int c=0;c<GrassTile::kCells;++c) {
+            knownGround+=tp->rank[c]!=255; knownLight+=tp->lightRank[c]!=255;
+            if(tp->rank[c]!=255) {
+                uint64_t h=(uint64_t(uint32_t(tp->tx))<<32)^uint32_t(tp->tz)^
+                    (uint64_t(c)*0x9e3779b97f4a7c15ull)^(std::get<2>(key)*0x100000001b3ull);
+                h=(h ^ tp->colour[c])*1099511628211ull;
+                if(tp->lightRank[c]!=255)h=(h ^ tp->light[c])*1099511628211ull;
+                groundHash^=h;
+            }
+        }
+        std::fprintf(m_dumpFile,"# Grass capture: terrain %.3f ms this frame; peak %.3f ms; %u unfinished chunks; known ground %llu light %llu; content %016llx\n",m_grassTerrainMs[0]+m_grassTerrainMs[1],m_grassTerrainPeakMs,unfinished,(unsigned long long)knownGround,(unsigned long long)knownLight,(unsigned long long)groundHash);
         unsigned fullTiles=0,sparseTiles=0,farDraws=0;uint64_t stored=0;
         for(const auto& pair:m_grassTiles)if(pair.second->built && pair.second->blades) {
             (pair.second->sparseOnly ? sparseTiles : fullTiles)++;stored+=pair.second->blades;

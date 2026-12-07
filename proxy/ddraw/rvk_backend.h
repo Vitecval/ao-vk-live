@@ -209,6 +209,7 @@ struct RvkState {
     DWORD displayWidth = 0, displayHeight = 0;   // SetDisplayMode (0 = desktop)
     std::string gpuName = "Vulkan GPU";
     bool presentationSuspended = false;
+    bool presentationSuspendedForFocus = false;
 
     bool EnsureDevice(uint32_t width, uint32_t height);   // creates or resizes the rvk device
     bool WindowDrawable();                              // suspend minimized/optional background windows; refresh on resume

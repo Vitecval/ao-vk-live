@@ -2079,6 +2079,12 @@ void Device::BeginFrame()
                 (unsigned long long)m_grassLeftOut[1], (unsigned long long)m_grassLeftOut[2],
                 (unsigned long long)m_grassLeftOut[3], (unsigned long long)GrassTilesWaiting(),
                 double(m_grassShadowBlades) / 600.0, double(m_grassPointShadowBlades) / 600.0);
+        if (m_grassOn) {
+            Log("grass capture budget: peak %.3f ms a frame; %llu deferred draws; colour/light budgets 1.0/1.0 ms; unfinished chunks resume", m_grassTerrainPeakMs, (unsigned long long)m_grassTerrainDeferred);
+            m_grassTerrainPeakMs = 0.0; m_grassTerrainDeferred = 0;
+            Log("grass object cover: peak %.3f ms a frame; large surfaces resume in 8 m tiles",m_grassCoverPeakMs);
+            m_grassCoverPeakMs=0.0;
+        }
         if (m_leaf.on)
             Log("leaves: canopy draws a frame %.1f shrubs, %.1f trees, %.1f palms; %.1f leaf draws a frame (%.1f in the "
                 "depth pre-pass), %.0f leaves a frame; %zu sets, %u baked (%.2f ms each, %.0f leaves each); %.0f leaves a "

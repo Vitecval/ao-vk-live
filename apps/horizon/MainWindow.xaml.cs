@@ -190,7 +190,7 @@ namespace Horizon {
   void Refresh_Click(object s,RoutedEventArgs e){if(store==null||busy)return;if(SavePending()){RefreshSettings(true);Status("Settings refreshed.","Changes made in the game are shown here too.");}}
   void Preset_Click(object s,RoutedEventArgs e){ApplySelectedPreset();}
   void Undo_Click(object s,RoutedEventArgs e){if(store==null||busy||!SavePending())return;try{store.Undo();RefreshSettings(true);if(presets?.ActiveCustom(client)!=null)presets.RecordEdits(client,catalog.settings.Where(x=>!x.NeedsReview).ToDictionary(x=>x.key,x=>x.Value));RefreshPresetReview();Status("Previous settings restored.","AO will pick up the restored values automatically.");UpdateState();}catch(Exception ex){Status("Undo paused to preserve newer settings.",ex.Message);}}
-  async Task Operation(string action){
+  async Task Operation(string action,string existingEdition=null){
    if(busy)return;if(store==null){Status("Choose an AO folder first.","Use Change folder or Browse on the Installation page.");return;}if(!SavePending())return;
    if((action=="Install"||action=="Update"||action=="Repair")&&LiteChoice.IsChecked!=true&&FullChoice.IsChecked!=true){ShowPage("Installation");Status("Choose Lite or Full HD first.","Lite keeps the original textures. Full HD installs the new artwork.");return;}
    try{ClientClosedCheck(client);}catch(Exception ex){Status("Close this AO client before setup.",ex.Message);return;}
@@ -201,7 +201,7 @@ namespace Horizon {
    try{
     SavePreferences();
     if((action=="Install"||action=="Update")&&!SetupService.AppInstalled){OperationText.Text="Installing the Horizon application…";await Task.Run(AppInstaller);}
-    await GraphicsSetupRunner(action,client,FullChoice.IsChecked==true?"full":"lite",(message,percent)=>Dispatcher.BeginInvoke(new Action(()=>ReportSetupActivity(message,percent))),MemoryOption.IsChecked!=true);
+    await GraphicsSetupRunner(action,client,existingEdition??(FullChoice.IsChecked==true?"full":"lite"),(message,percent)=>Dispatcher.BeginInvoke(new Action(()=>ReportSetupActivity(message,percent))),MemoryOption.IsChecked!=true);
     OperationText.Text=action=="Uninstall"?"Graphics removed. Your preferences and personal files were preserved.":action=="Reset settings"?"Settings reset. Defaults will be created when AO starts again.":"Installation finished. You can launch AO from the sidebar.";
     if(action=="Reset settings")store=new SettingsStore(client,catalog.settings);RefreshSettings(true);Status("Finished.",OperationText.Text);
    }catch(Exception ex){OperationText.Text=ex.Message;StopSetupActivity();Status("Setup did not finish.","Your installation remains protected by the existing recovery checks. See the setup log for details.");MessageBox.Show(this,ex.Message,"Horizon setup",MessageBoxButton.OK,MessageBoxImage.Information);}
@@ -234,30 +234,54 @@ namespace Horizon {
     UpdateDetail.Text=newer?"One click downloads and installs the newest release, then restarts Horizon. Installed graphics keep their Lite or Full HD edition. Missing graphics stay uninstalled.":"Checked GitHub's latest stable app and this installation against the bundled graphics. No texture packs were downloaded.";
     SetUpdateNotice(newer||needsGraphics||(needsApp&&detected!=null&&detected.AppPresent),newer?"Horizon "+release.Tag.TrimStart('v')+" is available.":needsGraphics?"An update is available for your selected AO graphics.":"An update is available for the installed Horizon app.");
     if(!manual&&(newer||needsGraphics))Status("A Horizon update is available.","Use View updates above to open the Updates page. Your game continues running.");
-   }catch(OperationCanceledException){if(!lifetime.IsCancellationRequested){UpdateMessage.Text="The update check timed out.";UpdateDetail.Text="Try again when the connection is available. AO is unchanged.";}}
-   catch(Exception ex){UpdateMessage.Text="Could not check for updates.";UpdateDetail.Text=ex.Message;}
+   }catch(OperationCanceledException){if(!lifetime.IsCancellationRequested)ShowUpdateCheckFailure("The update check timed out. Try again when the connection is available.");}
+   catch(Exception ex){ShowUpdateCheckFailure(ex.Message);}
    finally{checkingUpdate=false;UpdateState();}
+  }
+  void ShowUpdateCheckFailure(string detail){
+   bool knownNewer=availableUpdate!=null&&UpdateService.Compare(availableUpdate.Tag,UpdateService.VersionTag)>0;
+   bool local=!knownNewer&&detected!=null&&(!detected.AppCurrent||(detected.GraphicsPresent&&!detected.GraphicsCurrent));
+   if(local){graphicsUpdate=true;ApplyUpdateButton.Visibility=Visibility.Visible;ApplyUpdateButton.Content=detected.GraphicsPresent&&!detected.GraphicsCurrent?"Update graphics":"Update installed app";}
+   UpdateMessage.Text=local?"Online check unavailable. The bundled update is still available.":"Could not check for updates.";
+   UpdateDetail.Text=detail+(local?" Use the update button to apply the verified files already bundled with this Horizon app.":"");
   }
   async void ApplyUpdate_Click(object s,RoutedEventArgs e){
    await ApplyLatestUpdate();
   }
   internal async Task ApplyLatestUpdate(){
    if(busy||checkingUpdate||downloadingUpdate)return;
-   bool updateExisting=false;downloadingUpdate=true;UpdateState();UpdateProgress.Visibility=Visibility.Visible;UpdateMessage.Text="Checking the newest Horizon release…";
+   downloadingUpdate=true;UpdateState();UpdateProgress.Visibility=Visibility.Visible;UpdateMessage.Text="Checking the newest Horizon release…";
    try{
+    // A graphics-only retry applies this executable's pinned package. It does
+    // not need release discovery or a new app download, even when GitHub is down.
+    if(graphicsUpdate&&(availableUpdate==null||UpdateService.Compare(availableUpdate.Tag,UpdateService.VersionTag)<=0)){
+     UpdateMessage.Text="Applying the bundled update…";await ApplyBundledUpdate();return;
+    }
     var prepared=await UpdateService.DownloadLatest(ReleaseChecker,async(release,cancel)=>{
      UpdateMessage.Text="Downloading Horizon "+release.Tag.TrimStart('v')+"…";long last=0;
      return await ReleaseDownloader(release,(done,total)=>{long now=Environment.TickCount;if(done!=total&&now-last<100)return;last=now;Dispatcher.BeginInvoke(new Action(()=>{UpdateProgress.Value=100.0*done/total;UpdateDetail.Text=(done/1000000.0).ToString("0.0")+" / "+(total/1000000.0).ToString("0.0")+" MB";}));},cancel);
     },lifetime.Token);
     availableUpdate=prepared.Release;downloadedUpdate=prepared.File;
     if(downloadedUpdate.Length>0){UpdateMessage.Text="Applying the newest verified Horizon update…";await ApplyDownloadedAppUpdate();}
-    else if(graphicsUpdate)updateExisting=true;
+    else if(graphicsUpdate)await ApplyBundledUpdate();
     else{ApplyUpdateButton.Visibility=Visibility.Collapsed;SetUpdateNotice(false,"");UpdateMessage.Text="Horizon is up to date.";}
    }
    catch(OperationCanceledException){if(!lifetime.IsCancellationRequested){UpdateMessage.Text="The update timed out.";UpdateDetail.Text="Try again. Nothing was installed.";}}
    catch(Exception ex){UpdateMessage.Text="Update was not installed.";UpdateDetail.Text=ex.Message;}
    finally{downloadingUpdate=false;UpdateProgress.Visibility=Visibility.Collapsed;UpdateState();}
-   if(updateExisting){await RefreshInstalled(true);if(detected!=null&&!detected.AppCurrent)await InstallAppOnly();if(detected!=null&&detected.GraphicsPresent&&!detected.GraphicsCurrent)await Operation("Update");await RefreshInstalled(true);}
+  }
+  async Task ApplyBundledUpdate(){
+   string selected=client;await RefreshInstalled(true);
+   if(client!=selected)throw new IOException("The selected AO folder changed. Choose the update again for that folder.");
+   if(detected!=null&&!detected.AppCurrent)await InstallAppOnly();
+   if(detected!=null&&detected.GraphicsPresent&&!detected.GraphicsCurrent){
+    string edition=UpdateService.InstalledGraphicsEdition(client);
+    if(edition.Length==0)throw new IOException("The existing graphics changed or could not be verified. Use Installation to review this folder.");
+    bool wasBusy=busy;busy=true;try{FullChoice.IsChecked=edition=="full";LiteChoice.IsChecked=edition=="lite";}finally{busy=wasBusy;}
+    await Operation("Update existing",edition);
+   }
+   await RefreshInstalled(true);
+   UpdateMessage.Text=detected!=null&&detected.GraphicsPresent&&!detected.GraphicsCurrent?"Graphics still need updating. See the setup status for details.":"The bundled update is complete.";
   }
   internal Task ApplyDownloadedAppUpdate(){
    if(downloadedUpdate.Length==0||availableUpdate==null)return Task.CompletedTask;

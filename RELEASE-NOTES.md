@@ -1,4 +1,6 @@
-Rubi-Ka Horizon 0.8.6
+Rubi-Ka Horizon 0.8.7
 
-- Find graphics settings faster with a new category sidebar.
-- Browse all settings or search within a category.
+- Smoother performance around rocks, grass and busy areas.
+- Rocks stay visible when turning and after zoning.
+- Faster texture loading after zoning.
+- More reliable Horizon updates, including local previews.

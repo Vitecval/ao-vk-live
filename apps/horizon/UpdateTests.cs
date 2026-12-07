@@ -133,7 +133,7 @@ namespace Horizon {
     string target=AppUpdateClient(root,"single click AO folder",false,true);var before=AppUpdateSnapshot(target);
     var release=new HorizonRelease{Tag="v9.0.3",Sha256=SetupService.Hash(installer),Bytes=new FileInfo(installer).Length,DownloadUrl=UpdateService.Repository+"/releases/download/v9.0.3/"+UpdateService.DownloadName};
     window=AppUpdateWindow(target,"sender-fixture",false);window.client=target;
-    window.availableUpdate=new HorizonRelease{Tag="v9.0.2"};
+    window.availableUpdate=new HorizonRelease{Tag="v9.0.2"};window.graphicsUpdate=true;
     int downloads=0,starts=0,closes=0;string args="";
     window.ReleaseChecker=token=>Task.FromResult(release);
     window.ReleaseDownloader=(chosen,progress,token)=>{downloads++;AppUpdateCheck(chosen==release,"Old notification downloads only the newest release",checks);return Task.FromResult(installer);};
@@ -152,6 +152,28 @@ namespace Horizon {
     await window.CompleteAppUpdate(AppUpdateTicket(target,"app"));
     AppUpdateCheck(restarted.Contains("--client \""+target+"\""),"Restart explicitly carries the chosen AO folder, including spaces",checks);
     AppUpdateCheck(AppUpdateSame(before,AppUpdateSnapshot(target)),"Update selection and handoff leave AO files, settings and timestamps unchanged",checks);
+    window.Close();window=null;
+    string core=await Task.Run(()=>SetupService.EnsureCore((m,p)=>{}));
+    foreach(bool failedCheck in new[]{true,false}){
+     string retry=AppUpdateClient(root,failedCheck?"rate limited graphics retry":"offline graphics retry",false,true);AppUpdateManaged(retry,core,"full",false);
+     window=AppUpdateWindow(retry,"retry-fixture",false);window.client=retry;window.store=new SettingsStore(retry,window.catalog.settings);window.LiteChoice.IsChecked=true;window.FullChoice.IsChecked=false;
+     int releaseChecks=0,graphicsRuns=0,closedChecks=0;
+     window.ReleaseChecker=token=>{releaseChecks++;throw new IOException("GitHub has temporarily limited update checks.");};
+     window.ReleaseDownloader=(chosen,progress,token)=>{throw new Exception("Bundled retry tried to download an app");};
+     window.AppInstaller=()=>installer;window.ClientClosedCheck=path=>{closedChecks++;};
+     window.GraphicsSetupRunner=(action,path,edition,progress,skip)=>{graphicsRuns++;AppUpdateCheck(action=="Update existing"&&path==retry&&edition=="full","Bundled retry keeps the installed Full HD edition and requires existing graphics",checks);AppUpdateManaged(retry,core,"full",true);return Task.CompletedTask;};
+     if(failedCheck){await window.CheckForUpdates(true);AppUpdateCheck(window.graphicsUpdate&&window.ApplyUpdateButton.Visibility==System.Windows.Visibility.Visible&&window.UpdateMessage.Text.Contains("bundled"),"A failed online check leaves the bundled graphics update available",checks);}
+     else{window.graphicsUpdate=true;window.availableUpdate=null;}
+     await window.ApplyLatestUpdate();
+     AppUpdateCheck(releaseChecks==(failedCheck?1:0)&&graphicsRuns==1&&closedChecks==1,"Graphics retry needs no GitHub release request or app download",checks);
+     AppUpdateCheck(UpdateService.GraphicsCurrent(retry,"full")&&window.FullChoice.IsChecked==true,"The bundled retry completes against the pinned graphics catalogue and shows the installed edition",checks);
+     window.Close();window=null;
+    }
+    string removed=AppUpdateClient(root,"removed before bundled retry",false,true);AppUpdateManaged(removed,core,"full",false);
+    window=AppUpdateWindow(removed,"retry-fixture",false);window.client=removed;window.store=new SettingsStore(removed,window.catalog.settings);window.graphicsUpdate=true;window.availableUpdate=null;
+    window.ReleaseChecker=token=>{throw new Exception("Removed graphics retry contacted GitHub");};window.AppInstaller=()=>installer;
+    int missingRuns=0;window.GraphicsSetupRunner=(action,path,edition,progress,skip)=>{missingRuns++;return Task.CompletedTask;};AppUpdateRemoveGraphics(removed);
+    await window.ApplyLatestUpdate();AppUpdateCheck(missingRuns==0&&!File.Exists(Path.Combine(removed,"ao-vk.dll")),"Retry cannot reinstall graphics removed after the app update",checks);
     File.WriteAllText(Path.Combine(root,"ONE-CLICK-UPDATE-RESULTS.json"),UpdatePolicyJson().Serialize(new{result="passed",checks,networkContacted=false,gameLaunched=false,retailClientsChanged=false}));
    }finally{if(window!=null)window.Close();App.ClientArgument=savedClient;App.UpdateTicket=savedTicket;App.RenderingPreview=savedPreview;App.AppUpdateComplete=savedComplete;System.Windows.Application.Current.ShutdownMode=shutdown;}
   }

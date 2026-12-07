@@ -8,7 +8,7 @@ namespace rvk::rocks::fractured {
 using namespace clusters;
 struct Colour {uint32_t source[3];float weight[3];};
 struct Mesh {std::vector<Vertex> vertices;std::vector<uint16_t> indices;std::vector<Colour> colours;uint32_t blocks=0,sourceComponents=0,components=0;bool cliff=false;};
-struct Source {const void* vertices;const uint16_t* indices;uint32_t verticesCount,indicesCount,stride,positionOffset;int normalOffset,uvOffset;uint32_t primitive,seed;float scale;P up;bool distant=false;float relief=.5f;};
+struct Source {const void* vertices;const uint16_t* indices;uint32_t verticesCount,indicesCount,stride,positionOffset;int normalOffset,uvOffset;uint32_t primitive,seed;float scale;P up;bool distant=false;float relief=.5f;uint32_t triangleBudget=6000;};
 
 // Refine the original connected surface, without appended shells or outcrops.
 struct Surface {
@@ -109,8 +109,11 @@ inline Mesh Build(const Source& s){
     else if(s.primitive==6){for(uint32_t i=1;i+1<count;++i)if(!triangle(at(0),at(i),at(i+1)))return {};}
     else return {};
     const float span=std::max({hi.x-lo.x,hi.y-lo.y,hi.z-lo.z})*s.scale;
-    const size_t limit=s.distant?6000:18000;
-    if(span<.3f || out.indices.empty() || out.indices.size()>limit)return {};
+    const size_t maximum=s.distant?6000:18000;
+    if(span<.3f || out.indices.empty() || out.indices.size()>maximum)return {};
+    // Retain authored detail, but do not multiply every small rock or cliff
+    // section up to the same high triangle count in a crowded playfield.
+    const size_t limit=std::max(out.indices.size(),std::min(maximum,size_t(std::clamp(s.triangleBudget,128u,6000u))*3));
     out.sourceComponents=Components(Topology(out));
     out.cliff=span>7.5f || std::min({hi.x-lo.x,hi.y-lo.y,hi.z-lo.z})*s.scale<span*.12f;
     for(unsigned round=0;round<5 && out.indices.size()*4<=limit;++round){

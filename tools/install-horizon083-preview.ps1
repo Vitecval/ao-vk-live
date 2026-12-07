@@ -47,22 +47,24 @@ $bindings=Join-Path $cache 'bindings.tsv'
 $beforeBindings=Hash $bindings
 $beforeCache=@(Get-ChildItem -LiteralPath $cache -Filter '*.rvkm' -File).Count
 $sourceDll=Join-Path $workspace 'build\windows-live\ao-vk.dll'
-$dllHash=CopyChecked $sourceDll (Join-Path $clientPath 'ao-vk.dll')
+$dllHash=Hash $sourceDll
 $installed=@()
+$previewFiles=@(@{path='ao-vk.dll';source=$sourceDll;sha256=$dllHash})
 foreach($file in Get-ChildItem -LiteralPath $packSource -File -Recurse){
     $relative='randy-vk\packs\ao-trees-083-preview\'+$file.FullName.Substring($packSource.Length).TrimStart('\')
-    $digest=CopyChecked $file.FullName (Join-Path $clientPath $relative)
+    $digest=Hash $file.FullName
     $installed+=@{path=$relative;sha256=$digest;bytes=$file.Length}
+    $previewFiles+=@{path=$relative.Replace('\','/');source=$file.FullName;sha256=$digest}
 }
+$descriptorPath=Join-Path $candidate 'local-preview-descriptor.json'
+WriteJson $descriptorPath @{format=1;version='0.8.3-local-preview';files=$previewFiles}
+$null=& (Join-Path $workspace 'tools/register-local-preview.ps1') -ClientDir $clientPath -DescriptorFile $descriptorPath -Install
 $appSource=Join-Path $candidate 'app-preview\Rubi-Ka Horizon.exe'
 $appReceiptPath=Join-Path $appPath 'horizon-install.json'
 $appReceipt=Get-Content -LiteralPath $appReceiptPath -Raw | ConvertFrom-Json
 if($appReceipt.product -ne 'Rubi-Ka Horizon'){throw 'Unexpected app ownership receipt.'}
 $appHash=CopyChecked $appSource (Join-Path $appPath 'Rubi-Ka Horizon.exe')
 $preview=@{version='0.8.3-local-preview';installedAtUtc=[DateTime]::UtcNow.ToString('o');published=$false;manifest='randy-vk\preview-083.json'}
-$receipt.addon.'ao-vk.dll'=$dllHash
-$receipt | Add-Member -NotePropertyName localPreview -NotePropertyValue $preview -Force
-WriteJson $receiptPath $receipt
 $appReceipt.sha256=$appHash
 $appReceipt | Add-Member -NotePropertyName localPreview -NotePropertyValue $preview -Force
 WriteJson $appReceiptPath $appReceipt

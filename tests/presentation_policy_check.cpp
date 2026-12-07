@@ -27,6 +27,8 @@ int main()
         assert(context==expectedContext[i]);
     }
     using rvk::presentation::SuspendForFocus;
+    assert(!rvk::presentation::RefreshAfterSuspension(true)); // focus-only restore does no GPU-wide wait
+    assert(rvk::presentation::RefreshAfterSuspension(false)); // minimization still restores the surface
     assert(!rvk::presentation::UsableClient(154,10));
     assert(!rvk::presentation::UsableClient(0,0));
     assert(rvk::presentation::UsableClient(640,480));

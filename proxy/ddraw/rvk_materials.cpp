@@ -486,7 +486,7 @@ using DecodedPtr = std::shared_ptr<const rvk::maps::Decoded>;
 struct Worker {
     std::mutex mutex;
     std::condition_variable wake;
-    struct Job { uint64_t key; uint32_t gen; rvk::maps::MaterialFiles files; };
+    struct Job { uint64_t key; uint32_t gen; rvk::maps::MaterialFiles files; uint64_t priority=0; };
     struct Done { uint64_t key; uint32_t gen; DecodedPtr decoded; };
     std::deque<Job> jobs;
     std::vector<Done> done;
@@ -504,8 +504,9 @@ void WorkerLoop(Worker* w)
             // Bounded look-ahead also progresses while AO is loading without
             // presenting. Never accumulate an entire zone's decoded maps.
             w->wake.wait(lock, [w] { return !w->jobs.empty() && w->done.size() < 32 && w->doneBytes < (12u << 20); });
-            job = std::move(w->jobs.front());
-            w->jobs.pop_front();
+            const auto next=std::max_element(w->jobs.begin(),w->jobs.end(),[](const auto& a,const auto& b){return a.priority<b.priority;});
+            job = std::move(*next);
+            w->jobs.erase(next);
             w->decoding = job.key;
         }
         DecodedPtr decoded;
@@ -621,9 +622,9 @@ void CachePut(uint64_t key, DecodedPtr d)
 
 unsigned g_attached = 0;
 
-void Upload(const Waiter& w, const rvk::maps::Decoded& d)
+size_t Upload(const Waiter& w, const rvk::maps::Decoded& d)
 {
-    if (w.top->texture != w.texture || !g_rvk.device) return;
+    if (w.top->texture != w.texture || !g_rvk.device) return 0;
     const auto* resource=w.top->buildingFamily ? rvk::buildings::ResourceOf(w.top->rdbType,w.top->rdbId) : nullptr;
     const Folder& folder=FolderFor(w.top->rdbType,w.top->rdbId);
     const bool completedWorld=folder.modern==2 && rvk::materials::Preview23CompletedWorld(w.top->rdbType,w.top->rdbId);
@@ -635,17 +636,17 @@ void Upload(const Waiter& w, const rvk::maps::Decoded& d)
         ((required&1u) && d.albedo.Empty()) || ((required&2u) && d.normal.Empty()) ||
         ((required&4u) && d.orm.Empty()) || ((required&8u) && d.emissive.Empty()) || ((required&16u) && !d.height))) {
         g_failed.insert(KeyOf(w.top->rdbType,w.top->rdbId));
-        return;
+        return 0;
     }
-    if (d.Bytes() && ShareUploaded(w)) return;
+    if (d.Bytes() && ShareUploaded(w)) return 0;
     if (w.top->texture != w.texture || !g_rvk.device)
-        return;                                    // made again since: that one asks for itself
+        return 0;                                  // made again since: that one asks for itself
     RSurface* top = w.top;
     if (w.texture->MaterialsState()!=rvk::Texture::MaterialState::Ready) w.texture->MaterialsPending();
     const bool complete=rvk::maps::Replace(*g_rvk.device, w.texture, d); // exactly these maps, including removed ones
     if (!complete) {
         g_deferred[KeyOf(top->rdbType,top->rdbId)]=GetTickCount();
-        return;
+        return 0;
     }
     if (d.Bytes()) g_uploaded[KeyOf(top->rdbType,top->rdbId)].push_back(w);
     ++g_attached;
@@ -656,6 +657,7 @@ void Upload(const Waiter& w, const rvk::maps::Decoded& d)
                d.emissive.Empty() ? "" : " [emissive map]",
                !d.albedo.Empty() && d.preserveAlbedoAlpha ? " [original alpha]" : "",
                d.Bytes() ? "" : " nothing", g_attached);
+    return d.Bytes();
 }
 
 void PollBuildingFamilies()
@@ -719,10 +721,19 @@ void SetCharacterMaterialPack(bool enabled, unsigned style)
 // between frames. This keeps the same byte budget and never uploads mid-frame.
 void DrainMaterialUploads(bool pressure)
 {
+    auto priority=[](const Waiter& waiter) {
+        return waiter.top->texture==waiter.texture ? waiter.texture->MaterialDrawFrame():uint64_t(0);
+    };
     if (g_worker) {
         std::vector<Worker::Done> done;
         {
             std::lock_guard<std::mutex> lock(g_worker->mutex);
+            // AO requests an entire zone before drawing its first view. Once
+            // visible, service those surfaces ahead of the offscreen backlog.
+            for(auto& job:g_worker->jobs) {
+                auto waiting=g_waiting.find(job.key);job.priority=0;
+                if(waiting!=g_waiting.end())for(const auto& waiter:waiting->second)job.priority=std::max(job.priority,priority(waiter));
+            }
             done.swap(g_worker->done);
             g_worker->doneBytes = 0;
         }
@@ -746,11 +757,14 @@ void DrainMaterialUploads(bool pressure)
         }
     }
     size_t bytes = 0;
-    while (!g_uploads.empty() && bytes < kUploadBytesPerFrame) {
-        auto [w, d] = std::move(g_uploads.front());
-        g_uploads.pop_front();
-        bytes += d->Bytes();
-        Upload(w, *d);
+    unsigned dispatched=0;
+    while (!g_uploads.empty() && bytes < kUploadBytesPerFrame && dispatched++<64) {
+        const auto next=std::max_element(g_uploads.begin(),g_uploads.end(),[&](const auto& a,const auto& b){return priority(a.first)<priority(b.first);});
+        auto [w, d] = std::move(*next);
+        g_uploads.erase(next);
+        // Sharing a set with another native mip/quality copy uploads no bytes.
+        // It must not consume a full material's staging allowance again.
+        bytes += Upload(w, *d);
     }
     if (g_worker) g_worker->wake.notify_one();
 }

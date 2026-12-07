@@ -27,7 +27,9 @@ inline float Coverage(const uint8_t* bits, float u, float v, bool clamp, int n=6
     float fx=x-ix,fy=y-iy;
     auto at=[&](int a,int b) {
         if (clamp) { a=std::clamp(a,0,n-1);b=std::clamp(b,0,n-1); }
-        else { a=(a%n+n)%n;b=(b%n+n)%n; }
+        // Fractional wrapping above bounds these four samples to [-1,n].
+        // Avoid sixteen integer divisions for each terrain-cell lookup.
+        else { a=a<0 ? a+n:a>=n ? a-n:a; b=b<0 ? b+n:b>=n ? b-n:b; }
         int i=b*n+a;return float((bits[i>>3]>>(i&7))&1);
     };
     return (at(ix,iy)*(1-fx)+at(ix+1,iy)*fx)*(1-fy)+

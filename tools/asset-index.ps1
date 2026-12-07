@@ -111,12 +111,20 @@ function Get-AoIndexedAssetHash([string]$Target, [string]$Relative, $Verified) {
 function Save-AoAssetIndex([string]$Client, [string]$ReceiptHash, $Assets, $Verified) {
     # Only entries verified before/after hashing (or trusted unchanged entries)
     # can be carried forward. Renaming a verified stage preserves its stamp.
-    $paths = @($Assets.PSObject.Properties | ForEach-Object { $_.Name })
-    if ($Assets -is [Collections.IDictionary]) { $paths = @($Assets.Keys) }
+    # A different dynamic PSCustomObject member name on every iteration makes
+    # PowerShell compile thousands of member-access bindings on Full HD records.
+    # Materialize the lookup once; dictionary access stays linear at this scale.
+    $hashes = @{}
+    if ($Assets -is [Collections.IDictionary]) {
+        foreach ($relative in $Assets.Keys) { $hashes[$relative] = [string]$Assets[$relative] }
+    } else {
+        foreach ($property in $Assets.PSObject.Properties) { $hashes[$property.Name] = [string]$property.Value }
+    }
+    $paths = @($hashes.Keys)
     $current = [AoVk.AssetIndexV1]::Snapshot($Client, [string[]]$paths)
     $result = [AoVk.AssetIndexV1]::Empty()
     foreach ($relative in $paths) {
-        $hash = if ($Assets -is [Collections.IDictionary]) { [string]$Assets[$relative] } else { [string]$Assets.$relative }
+        $hash = $hashes[$relative]
         $entry = $Verified[$relative]
         if ($entry -and $entry.Matches($hash, $current[$relative])) { $result.Add($relative, $entry) }
     }

@@ -4047,7 +4047,8 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
         // the proxy services at most eight such owners per frame. Requiring
         // Ready here stranded an evicted owner until AO explicitly rebound it.
         const auto materialState=t->MaterialsState();
-        if ((materialState==Texture::MaterialState::Evicted &&
+        if (((materialState==Texture::MaterialState::Original || materialState==Texture::MaterialState::Pending ||
+              materialState==Texture::MaterialState::Evicted) &&
              (m_pbr.albedoMaps || m_normalMaps || m_pbr.enabled)) ||
             (materialState==Texture::MaterialState::Ready &&
             ((m_pbr.albedoMaps && t->m_albedoMap && !t->m_preserveGroundColour) ||

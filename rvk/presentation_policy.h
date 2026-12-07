@@ -17,6 +17,9 @@ constexpr bool UsableClient(unsigned width,unsigned height){return width>=32&&he
 constexpr bool SuspendForFocus(bool drawable,bool focused,bool renderInBackground,bool hasLocalCharacter){
     return drawable&&!focused&&!renderInBackground&&hasLocalCharacter;
 }
+// Focus alone leaves the surface valid. Recreating it waits for the entire
+// GPU, and a brief overlay/focus change used to cause that stall every time.
+constexpr bool RefreshAfterSuspension(bool suspendedForFocus){ return !suspendedForFocus; }
 
 
 struct Rect { uint32_t x=0,y=0,width=0,height=0; };

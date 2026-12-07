@@ -1,3 +1,6 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "grass_coverage.h"
 #include <array>
 #include <cassert>
@@ -18,6 +21,23 @@ int main() {
         assert(Coverage(bits.data(),1.1f,v,true)==0);
     }
     assert(Coverage(bits.data(),1,.5f,false)==.5f);
+    // Compare every interpolation boundary and negative/wrapped atlas UVs
+    // against the former modulo sampler, using a nonuniform mask.
+    for(int i=0;i<512;++i)bits[i]=uint8_t((i*139u)^(i>>2));
+    auto reference=[&](float u,float v,bool clamp) {
+        const int n=64;float x=u*n-.5f,y=v*n-.5f;
+        if(clamp){x=std::clamp(x,0.f,float(n-1));y=std::clamp(y,0.f,float(n-1));}
+        else{x-=std::floor((x+.5f)/n)*n;y-=std::floor((y+.5f)/n)*n;}
+        int ix=int(std::floor(x)),iy=int(std::floor(y));float fx=x-ix,fy=y-iy;
+        auto at=[&](int a,int b){if(clamp){a=std::clamp(a,0,n-1);b=std::clamp(b,0,n-1);}else{a=(a%n+n)%n;b=(b%n+n)%n;}int k=b*n+a;return float((bits[k>>3]>>(k&7))&1);};
+        return (at(ix,iy)*(1-fx)+at(ix+1,iy)*fx)*(1-fy)+(at(ix,iy+1)*(1-fx)+at(ix+1,iy+1)*fx)*fy;
+    };
+    for(bool clamp:{false,true})for(int i=-1024;i<=1024;++i) {
+        const float u=i/128.f,v=(i*17%1999)/127.f;
+        assert(Coverage(bits.data(),u,v,clamp)==reference(u,v,clamp));
+    }
+    bits.fill(0);
+    for(int y=0;y<64;++y)for(int x=0;x<24;++x){int k=y*64+x;bits[k>>3]|=uint8_t(1u<<(k&7));}
     // A narrow path in a large baked atlas must still be resolved: the RGB
     // thumbnail's 16x16 samples could miss this strip altogether.
     std::array<uint8_t,2048> large;

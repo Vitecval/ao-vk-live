@@ -1936,6 +1936,7 @@ float g_strikeRate = 6.0f;        // --strike-rate R: RVK_StrikeRate (strikes a 
 int g_lightningAt = -1;           // --lightning-at N: a strike ahead of the camera at frame N (the grass bench)
 bool g_sandAsh = false;           // --sand-ash: RVK_SandAsh
 bool g_grassBenchStill = false;   // --grass-bench-still: the camera stays where it starts (to watch the wind)
+int g_grassCaptureStress = 0;     // re-upload terrain and its light until frame N, then verify capture settles
 bool g_terrainPbr = false;        // --terrain-pbr: the bench's ground texture gets a PBR material (a glossy path through
                                   // rough grass), per-pixel lighting, no grass field: the ground's PBR (MAT_BASE) path
 int g_grassBenchFilm = 0;         // --grass-bench-film N: ~60 frames a second, a screenshot every N (film_NNN.bmp)
@@ -3236,6 +3237,7 @@ void RunSharedTerrainTest(Device& dev,int frames,const std::string& shot)
     Texture* islandTex=nullptr;
     if(g_raisedGrass) {
         dev.SetGrassField(g_raisedGrass!=2,40.f,4.f,.3f,true);
+        if(g_raisedGrass==9){dev.SetGrassField(true,80.f,4.f,.3f,true);dev.SetKnob(Knob::GrassFar,1.f);}
         const auto pixels=Checker(64,16,g_raisedGrass==3 ? 0xFF666666:0xFF416B26,g_raisedGrass==3 ? 0xFF777777:0xFF608C36);
         islandTex=dev.CreateTexture(64,64,pixels.data());
         if(g_raisedGrass>=5 && g_raisedGrass<=8) {
@@ -3386,6 +3388,7 @@ void RunSharedTerrainTest(Device& dev,int frames,const std::string& shot)
     for(int frame=0;frame<frames;++frame) {
         if(frame==frames/2 && g_raisedGrass==7)dev.SetTextureRdbId(islandTex,207100,1010004,0);
         if(frame==frames/2 && g_raisedGrass==8){const std::vector<uint32_t> bare(64*64,0xFF777777);dev.UpdateTexture(islandTex,0,0,0,64,64,bare.data(),64*4);}
+        if(g_raisedGrass==9 && frame<300 && frame%60==0){const auto green=Checker(64,16,0xFF416B26,0xFF608C36);dev.UpdateTexture(islandTex,0,0,0,64,64,green.data(),64*4);}
         if(g_profileWindow && frame==frames/2)dev.ProfileWindow(true,"");
         if(g_profileWindow && frame==frames-1)dev.ProfileWindow(false,"window: ");
         if(frame==frames-1){dev.RequestScreenshot(shot);dev.RequestFrameDump("terrain-frame.txt");}
@@ -3435,8 +3438,9 @@ void RunSharedTerrainTest(Device& dev,int frames,const std::string& shot)
             dev.SetDrawVisual(0,nullptr);
         }
         if(g_raisedGrass) {
-            const VtxMesh island[]={ {4,2,4,0,1,0,0xffffffff,0,0},{4,2,12,0,1,0,0xffffffff,0,1},
+            VtxMesh island[]={ {4,2,4,0,1,0,0xffffffff,0,0},{4,2,12,0,1,0,0xffffffff,0,1},
                 {12,2,4,0,1,0,0xffffffff,1,0},{12,2,12,0,1,0,0xffffffff,1,1} };
+            if(g_raisedGrass==9)for(auto& v:island){v.x=8.f+(v.x-8.f)*64.f;v.z=8.f+(v.z-8.f)*64.f;}
             dev.SetRenderState(RS_ALPHABLENDENABLE,0);dev.SetRenderState(RS_ZFUNC,CMP_LESSEQUAL);dev.SetRenderState(RS_ZWRITEENABLE,1);
             dev.SetTexture(0,islandTex);dev.SetTexture(1,nullptr);dev.SetTextureStageState(1,TSS_COLOROP,TOP_DISABLE);
             dev.SetTextureStageState(0,TSS_COLOROP,TOP_MODULATE);dev.SetTextureStageState(0,TSS_COLORARG1,TA_TEXTURE);dev.SetTextureStageState(0,TSS_COLORARG2,TA_DIFFUSE);
@@ -3506,8 +3510,9 @@ void RunGrassBench(D& dev, int frames, const std::string& shot)
                                  : 1.5f * std::sin(x * 0.13f) * std::cos(z * 0.11f);
     };
     const int kChunks = g_grassFarScene ? 12 : 6;
-    constexpr int kChunkCells = 16;
-    constexpr float kChunk = 32.0f, kCell = kChunk / kChunkCells;
+    const int kChunkCells = g_grassCaptureStress!=0 ? 1:16;
+    constexpr float kChunk = 32.0f;
+    const float kCell = kChunk / kChunkCells;
     const float kOrigin = -kChunk * kChunks / 2;
     std::vector<std::vector<VtxTerrain>> chunks;
     for (int cz = 0; cz < kChunks; ++cz)
@@ -3602,6 +3607,10 @@ void RunGrassBench(D& dev, int frames, const std::string& shot)
             Sleep(16);
         if (g_grassBenchLoading > 0 && frame == g_grassBenchLoading)
             dev.UpdateTexture(grassGround, 0, 0, 0, 64, 64, grassPixels.data(), 64 * 4);
+        if(g_grassCaptureStress>0 && frame<g_grassCaptureStress) {
+            if(frame%20==0)dev.UpdateTexture(grassGround,0,0,0,64,64,grassPixels.data(),64*4);
+            if(frame%12==0)dev.UpdateTexture(lightmap,0,0,0,64,64,lightmapPixels.data(),64*4);
+        }
         Texture* const groundNow = g_grassBenchLoadingNull && frame < g_grassBenchLoading ? nullptr : grassGround;
         dev.BeginFrame();
         dev.SetViewport({0, 0, g_width, g_height, 0.0f, 1.0f});
@@ -5838,6 +5847,8 @@ int g_fixtureLookAwayAfter=-1;
 bool g_fixtureOccluder=false;
 float g_cliffPreviewRocks=-1;
 bool g_cliffPreviewToggle=false;
+bool g_rockRevisitTest=false;
+bool g_rockZoneSwapTest=false;
 bool g_cliffOpaqueBlend=false;
 float g_rockGeometry=-1;
 float g_barkGeometry=-1;
@@ -6015,6 +6026,11 @@ void RunLeafScene(D& dev, int frames, const std::string& shot, const std::string
             std::snprintf(name, sizeof(name), "film_%03d.bmp", (frame - 30) / g_leafFilm);
             dev.RequestScreenshot(name);
         }
+        if(g_rockRevisitTest && (frame==g_fixtureHiddenAfter-1 || frame==g_fixtureReturnAfter)){
+            const bool returning=frame==g_fixtureReturnAfter;
+            dev.RequestFrameDump(returning?"return-frame.txt":"warm-frame.txt");
+            dev.RequestScreenshot(returning?"return.bmp":"warm.bmp");
+        }
         if (g_leafFilm > 0)
             Sleep(16);
         dev.BeginFrame();
@@ -6083,13 +6099,17 @@ void RunLeafScene(D& dev, int frames, const std::string& shot, const std::string
         }
         const uint32_t kFvfTree = FVF_XYZ | FVF_NORMAL | (1 << 8);   // 0x112, as the game's statics
         if(g_fixtureOccluder)dev.DrawIndexedPrimitive(TriangleList,kFvfMesh,fixtureBox.data(),uint32_t(fixtureBox.size()),fixtureBoxIndices.data(),uint32_t(fixtureBoxIndices.size()));
+        if(g_rockZoneSwapTest && (frame==0 || frame==g_fixtureReturnAfter))dev.SetSkyPlayfield(frame==0?4310:566);
         for (const Placed& pl : placed) {
             if(g_fixtureHiddenAfter>=0 && frame>=g_fixtureHiddenAfter &&
                (g_fixtureReturnAfter<0 || frame<g_fixtureReturnAfter))continue;
             const Tree& tree = trees[pl.tree];
+            if(g_rockRevisitTest)dev.SetDrawVisual(uint32_t(VisualKind::Static),"rock revisit fixture",0,
+                uint32_t(&pl-placed.data())+1u+(frame>=g_fixtureReturnAfter?100000u:0u));
             // (The model's origin is its foot on the ground, as the game places it; the trunk reaches a little below.)
             Matrix w = Mul(Translate(-0.5f * (tree.lo[0] + tree.hi[0]), 0.0f, -0.5f * (tree.lo[2] + tree.hi[2])),
                            Mul(RotateY(pl.turn), Translate(pl.x, g_leafLift, pl.z)));
+            if(g_rockZoneSwapTest && frame>=g_fixtureReturnAfter)for(int i=0;i<3;++i)for(int j=0;j<3;++j)w.m[i][j]*=1.375f;
             for (const TreePart& part : tree.parts) {
                 dev.SetTransform(World, Mul(part.world, w));
                 dev.SetTexture(0, part.texture);
@@ -6104,6 +6124,7 @@ void RunLeafScene(D& dev, int frames, const std::string& shot, const std::string
                                          uint32_t(part.indices.size()));
             }
         }
+        if(g_rockRevisitTest)dev.SetDrawVisual(0,nullptr);
         dev.SetRenderState(RS_ALPHABLENDENABLE, 0);
         dev.SetRenderState(RS_ALPHATESTENABLE, 0);
         dev.SetTransform(World, Identity());
@@ -6496,6 +6517,7 @@ int main(int argc, char** argv)
         else if (a == "--grass-late" && i + 1 < argc) g_grassLate = std::atoi(argv[++i]);
         else if (a == "--grass-field") { g_grassFieldOn = true; hdr = true; }
         else if (a == "--grass-bench") { g_grassFieldOn = g_grassBench = true; hdr = true; }
+        else if (a == "--grass-capture-stress" && i+1<argc) { g_grassCaptureStress=std::atoi(argv[++i]);g_grassFieldOn=g_grassBench=g_grassFarScene=g_grassFar=true;hdr=true; }
         else if (a == "--grass-combined") g_grassCombined = true;
         else if (a == "--native-unlit-combined") g_nativeUnlitCombined = true;
         else if (a == "--grass-upload-test") g_grassUploadTest = true;
@@ -6713,6 +6735,8 @@ int main(int argc, char** argv)
         else if (a == "--fixture-occluder")g_fixtureOccluder=true;
         else if (a == "--enhanced-rocks" && i+1<argc)g_cliffPreviewRocks=float(std::atof(argv[++i]));
         else if (a == "--cliff-toggle-test")g_cliffPreviewToggle=true;
+        else if (a == "--rock-revisit-test")g_rockRevisitTest=true;
+        else if (a == "--rock-zone-swap-test")g_rockZoneSwapTest=g_rockRevisitTest=true;
         else if (a == "--cliff-opaque-blend")g_cliffOpaqueBlend=true;
         else if (a == "--sky-camera-offset" && i+1<argc) g_skyCameraOffset=float(std::atof(argv[++i]));
         else if (a == "--sky-clouds" && i+1<argc) g_skyClouds=float(std::atof(argv[++i]));

@@ -378,6 +378,9 @@ bool RvkState::WindowDrawable()
     const bool background = rvk::presentation::SuspendForFocus(drawable,InputFocused(),
         rvk_settings::Get("RVK_RenderBg")!=0,RenderingSessionState()==2);
     drawable = drawable && !background;
+    // A real minimization can follow a focus suspension without another state
+    // transition. Remember it so restoring still refreshes the surface.
+    if (presentationSuspended && !drawable && !background) presentationSuspendedForFocus = false;
     const auto& displayOptions=rvk::display::StartupOptions(rvk_settings::IniPath());
     if(drawable && rvk::display::HasOverride(displayOptions)){
         const auto dpi=rvk::display::dpi::Inspect(window);
@@ -392,10 +395,13 @@ bool RvkState::WindowDrawable()
     if (presentationSuspended != !drawable) {
         presentationSuspended = !drawable;
         if (drawable) {
-            device->RefreshPresentation();
-            RvkLog("presentation: window resumed; refreshing swapchain (present count %llu)",
+            const bool recreate = rvk::presentation::RefreshAfterSuspension(presentationSuspendedForFocus);
+            if (recreate) device->RefreshPresentation();
+            RvkLog("presentation: window resumed; %s (present count %llu)",
+                   recreate ? "refreshing swapchain" : "retaining swapchain after focus change",
                    static_cast<unsigned long long>(presentCount));
         } else {
+            presentationSuspendedForFocus = background;
             RvkLog("presentation: %s; world rendering suspended (present count %llu)",
                    background ? "AO not focused" : "minimized or zero-area window",
                    static_cast<unsigned long long>(presentCount));

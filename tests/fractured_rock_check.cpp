@@ -52,6 +52,9 @@ int main(){
         const auto& a=original.vertices[i];const auto& b=small.vertices[i];assert(a.x==b.x && a.y==b.y && a.z==b.z);
     }
     auto farSource=source(boulder.stone);farSource.distant=true;auto far=Build(farSource);valid(far,true,uint32_t(boulder.stone.v.size()));assert(far.indices.size()<=6000);
+    auto crowdedSource=source(wall);crowdedSource.triangleBudget=2000;auto crowded=Build(crowdedSource);
+    valid(crowded,false,uint32_t(wall.v.size()));assert(crowded.indices.size()<=6000 && crowded.indices.size()<first.indices.size());
+    auto crowdedBoulder=source(boulder.stone);crowdedBoulder.triangleBudget=2000;valid(Build(crowdedBoulder),true,uint32_t(boulder.stone.v.size()));
     for(unsigned seed=0;seed<32;++seed){s.seed=seed;valid(Build(s),false,uint32_t(wall.v.size()));auto b=source(boulder.stone);b.seed=seed;valid(Build(b),true,uint32_t(boulder.stone.v.size()));}
     s.seed=71;auto different=Build(s);assert(std::memcmp(first.vertices.data(),different.vertices.data(),first.vertices.size()*sizeof(Vertex))!=0);
     auto invalid=source(wall);invalid.up={0,0,0};assert(Build(invalid).vertices.empty());invalid=source(wall);invalid.scale=0;assert(Build(invalid).vertices.empty());

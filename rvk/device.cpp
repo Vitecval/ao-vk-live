@@ -2257,6 +2257,7 @@ void Device::EndFrame()
     ProfileCpuAdd("sun shadows", cpu);
     ProfileMark("sun shadows");
     RestoreFixedFixtures();                    // lamp visibility must not decide whether nearby ground is lit
+    RestoreCityAreaLights();                   // the game's wide city fills are culled per view too
     FindCarriers();
     EndFrameDump();                              // after the carriers: it lists them
     cpu = ProfileCpu();

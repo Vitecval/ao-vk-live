@@ -12,6 +12,28 @@ float gPbrSunVisibility = 1.0;   // how much of the sun reaches the pixel, fully
 
 const float kPbrPi = 3.14159265;
 
+// Lighting-space art direction, before the material and tone mapper. Never
+// touch interface draws, the sky, or deliberately unlit/emissive labels.
+float CyberpunkLighting()
+{
+    return (C.flags.x & F_HDR)!=0u && (D.mat.z & MAT_SKY)==0u ? FL.cyberpunk.x:0.;
+}
+vec3 CyberpunkAmbient(vec3 original,vec3 normal)
+{
+    float amount=CyberpunkLighting();
+    if(amount<=0.)return original;
+    float up=dot(normal,normal)>1e-8 ? normalize(normal).y:0.;
+    float day=clamp(FL.cyberpunk.z,0.,1.);
+    // Replace flat fill with cool sky and a small warm ground bounce. Scale
+    // existing energy instead of imposing a minimum on dark indoor materials.
+    vec3 sky=vec3(.75,.92,1.08)*mix(.38,.68,day)*(.70+.30*max(up,0.));
+    // Broad urban roof/sky fill, centred overhead rather than following the
+    // sun's azimuth. A diffuse lobe, not a second hard shadow or camera light.
+    sky+=vec3(1.08,1.,.90)*(.12*day*(.45+.55*max(up,0.))*step(.99,FL.cyberpunk.w));
+    vec3 bounce=vec3(1.,.77,.55)*(.045*(1.-max(up,0.))*day);
+    return mix(original,original*(sky+bounce),amount);
+}
+
 // GGX / height-correlated Smith / Schlick, times nl, in the game's light units: its Lambert term is albedo x nl
 // (no 1 / pi), so the specular BRDF is scaled by pi to match.
 vec3 PbrSpecular(vec3 n, vec3 L, vec3 V)
@@ -89,6 +111,17 @@ void AccumulateLight(Light l, vec3 posW, vec3 normalW, vec3 toEye, float sunScal
                 att *= pow(clamp((rho - l.spot.y) / max(l.spot.x - l.spot.y, 1e-6), 0.0, 1.0), l.atten.w);
         }
     }
+    float cyber=CyberpunkLighting();
+    if(cyber>0.) {
+        if(type==3u) {
+            bool key=dot(L,FL.sunTrue.xyz)>.99;
+            vec3 tint=key ? mix(vec3(.78,.90,1.12),vec3(1.20,1.075,.88),FL.cyberpunk.z)
+                          : vec3(.72,.84,1.0);
+            l.diffuse.rgb*=mix(vec3(1.),tint,cyber);
+            l.specular.rgb*=mix(vec3(1.),tint,cyber);
+            l.ambient.rgb=CyberpunkAmbient(l.ambient.rgb,normalW);
+        }
+    }
     ambient += att * l.ambient.rgb;
     float nl = max(dot(normalW, L), 0.0);
     // A sandstorm (FL.windFrame.z = k): the dust takes k of the sun's direct light - what is left keeps its direction,
@@ -163,7 +196,7 @@ void AccumulateLights(vec3 posW, vec3 normalW, float sunScale, float localScale,
         }
         if(abs(FL.areaSun.w-8.)<.1)
             skyColour=mix(skyColour,vec3(.98,1.,1.02),clamp(FL.areaSky.w/.6,0.,1.));
-        ambient+=skyColour*(daylight*missing);
+        ambient+=skyColour*(daylight*missing)*(1.-CyberpunkLighting());
         skyColour=mix(skyColour,skyColour*FL.areaSky.rgb,FL.areaSky.w);
         // Retail ICC supplies ambient 0x7e, above the floor above: that floor
         // supplied no sky light at all to its vertical facades. Add a bounded
@@ -176,7 +209,7 @@ void AccumulateLights(vec3 posW, vec3 normalW, float sunScale, float localScale,
         bounce+=skyColour*FL.areaGround.w*side;
         // Reflected energy follows the zone's ambient, rather than imposing a
         // second lighting floor on deliberately dim/near-black materials.
-        ambient+=bounce*(daylight*clamp(2.0*ambientLuma,0.0,1.0)*(1.0-.85*FL.rainNear.y));
+        ambient+=bounce*(daylight*clamp(2.0*ambientLuma,0.0,1.0)*(1.0-.85*FL.rainNear.y))*(1.-CyberpunkLighting());
     }
     for (uint i = 0u; i < C.lightInfo.x; ++i)
         AccumulateLight(C.lights[i], posW, normalW, toEye, sunScale, localScale, ambient, diff, spec);

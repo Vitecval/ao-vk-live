@@ -18,6 +18,12 @@ namespace Horizon {
    if(sound.type!=0||sound.defaultValue!=0||sound.min!=0||sound.max!=1||sound.Title!="Reworked Sound"||!sound.Quick)throw new Exception("Reworked Sound must be a visible default-off toggle.");
    if(soundCatalog.presets.Any(p=>!p.values.ContainsKey("RVK_ReworkSound")||p.values["RVK_ReworkSound"]!=0))throw new Exception("A shipped preset enables Reworked Sound without an explicit choice.");
    var checks=new List<string>();
+   var style=soundCatalog.settings.Single(s=>s.key=="RVK_VisualStyle");
+   Check(style.type==3&&style.defaultValue==0&&OptionPresentation.Choices(style.key).Select(c=>c.Label).SequenceEqual(new[]{"Horizon","Cyberpunk"}),"Visual style offers named, optional Horizon and Cyberpunk choices",checks);
+   Check(style.Quick&&!style.hidden&&style.VisibleInOptions,"Visual style is easy to find in the ordinary settings list",checks);
+   Check(soundCatalog.settings.Where(s=>s.hidden).All(s=>!s.VisibleInOptions),"The full catalogue never exposes hidden compatibility controls",checks);
+   Check(soundCatalog.settings.Single(s=>s.key=="RVK_StylePower").parent==style.key,"Style strength belongs beneath the visual style",checks);
+   Check(soundCatalog.presets.All(p=>!p.values.ContainsKey(style.key)&&!p.values.ContainsKey("RVK_StylePower")),"Quality presets retain the independent visual style",checks);
    string initialRoot=Path.Combine(root,"fresh-ultra-selection");Directory.CreateDirectory(initialRoot);var initialStore=new PresetStore(initialRoot);
    initialStore.RememberInitial("C:\\fixture-client",soundCatalog,null);Check(initialStore.Selection("C:\\fixture-client")==null,"Existing clients without the fresh-install marker receive no forced preset",checks);
    initialStore.RememberInitial("C:\\fixture-client",soundCatalog,"Ultra");Check(initialStore.Selection("C:\\fixture-client").BuiltIn=="Ultra","Fresh Ultra is reflected in the preset picker without rewriting settings",checks);

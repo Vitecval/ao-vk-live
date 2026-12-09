@@ -431,7 +431,19 @@ bool Device::CreateWaterResources(std::string* error)
     try {
         maps::Image lava;maps::MipChain chain;std::string note;
         if(maps::LoadImageFromMemory(kLavaSurface,sizeof(kLavaSurface),&lava,&note)){
-            maps::MakeAlbedoChain(lava,&chain);m_lavaDetail=maps::Upload(*this,chain);
+            int w=lava.w,h=lava.h;chain.w=w;chain.h=h;
+            std::vector<float> energy(size_t(w)*h*4);
+            for(size_t i=0;i<size_t(w)*h;++i){
+                const auto p=lava::SurfaceEnergy(lava.rgba[i*4]/255.f,lava.rgba[i*4+1]/255.f,lava.rgba[i*4+2]/255.f);
+                std::copy(p.begin(),p.end(),energy.begin()+i*4);
+            }
+            for(;;){
+                std::vector<uint32_t> pixels(size_t(w)*h);
+                for(size_t i=0;i<pixels.size();++i)pixels[i]=lava::SurfacePixel(energy.data()+i*4);
+                chain.levels.push_back(std::move(pixels));if(w==1 && h==1)break;
+                int nw,nh;energy=maps::Halve(energy,w,h,4,&nw,&nh);w=nw;h=nh;
+            }
+            m_lavaDetail=maps::Upload(*this,chain);
         }
     } catch(const std::bad_alloc&) {Log("lava: material unavailable; procedural surface retained");}
     if (!CreateWaterSim(&simError))              // (the water works without it, only the characters' ripples are lost)

@@ -217,7 +217,7 @@ void Device::EndFrameDump()
             unsigned(t->m_independentGroundPainting),
             unsigned(SharedGroundPlus() && m_hdGroundMode>.5f && m_hdGroundState.uploaded==6),
             unsigned(t->MaterialsState()),static_cast<unsigned long long>(t->MaterialDrawFrame()),unsigned(t->m_preserveGroundColour),
-              classic ? ((painting!=t || materials::ClassicAuthoredGround(t->m_rdbType,t->m_rdbId)) ?
+              classic ? ((materials::ClassicAuthoredGround(t->m_rdbType,t->m_rdbId) || (painting!=t && m_hdGroundMode<=.5f)) ?
                   "shared077-authored-layout" : m_hdGroundMode>.5f ? "shared077-HD-master/native-transition" : "shared077-detail/native-transition"):
               SharedGroundPlus() && m_hdGroundMode>.5f && !materials::AuthoredGround(t->m_rdbType,t->m_rdbId) &&
                 !(painting!=t && t->m_independentGroundPainting && materials::IceGround(t->m_rdbType,t->m_rdbId)) ?

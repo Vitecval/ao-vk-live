@@ -21,17 +21,25 @@ int main(int argc,char**argv){
     auto set=(int(__cdecl*)(const char*,float))GetProcAddress(lib,"RvkSettings_Set");
     auto apply=(int(__cdecl*)(uint32_t))GetProcAddress(lib,"RvkPresets_Apply");
     auto names=(const char*(__cdecl*)(uint32_t))GetProcAddress(lib,"RvkPresets_Name");
+    auto hidden=(int(__cdecl*)(uint32_t))GetProcAddress(lib,"RvkCatalog_Hidden");
+    if(auto allGet=GetProcAddress(lib,"RvkCatalog_Get")) {
+        auto allCount=GetProcAddress(lib,"RvkCatalog_Count");
+        if(!allCount)return 4;
+        get=reinterpret_cast<decltype(get)>(allGet);count=reinterpret_cast<decltype(count)>(allCount);
+    }
     if(!get||!count||!set||!apply||!names)return 4;
     std::vector<RvkSettingInfo> settings(count());
     for(uint32_t i=0;i<settings.size();++i){settings[i].size=sizeof(RvkSettingInfo);if(!get(i,&settings[i]))return 5;}
     FILE* f=std::fopen(argv[1],"wb");if(!f)return 6;
-    std::fprintf(f,"{\"rendererRevision\":63,\"settings\":[\n");
+    std::fprintf(f,"{\"rendererRevision\":81,\"settings\":[\n");
     for(size_t i=0;i<settings.size();++i){auto& s=settings[i];if(i)std::fputc(',',f);
         std::fputs("{\"key\":",f);quoted(f,s.name);std::fputs(",\"label\":",f);quoted(f,s.label);
         std::fputs(",\"section\":",f);quoted(f,s.section);
         std::fprintf(f,",\"type\":%u,\"min\":%.9g,\"max\":%.9g,\"step\":%.9g,\"defaultValue\":%.9g,\"parent\":",s.type,s.min,s.max,s.step,s.defaultValue);
         quoted(f,s.parent);std::fputs(",\"choices\":",f);quoted(f,s.choices);
-        std::fputs(",\"help\":",f);quoted(f,s.help);std::fputc('}',f);
+        std::fputs(",\"help\":",f);quoted(f,s.help);
+        if(hidden)std::fprintf(f,",\"hidden\":%s",hidden(uint32_t(i))?"true":"false");
+        std::fputc('}',f);
     }
     // Determine the preset's exact write set using two distinct initial states.
     // Settings excluded by the renderer retain different values in the two runs.

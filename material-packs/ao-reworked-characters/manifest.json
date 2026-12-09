@@ -1,6 +1,6 @@
 {
   "name": "ao-reworked-characters",
-  "version": "0.7.8",
+  "version": 1,
   "setting": "RVK_AutoMat=1; RVK_CharacterStyle=1; RVK_MatStrength>0; RVK_Enhance=1",
   "materials": [
     {
@@ -14556,12 +14556,5 @@
     "1010004_304759_orm.png": "a2cc409b8b7204ddcff7d67c7da550859ba908704f8a0cbf64dbd07ff87fe6f5",
     "1010004_304759_e.png": "57b5e40e68e97c62837b9d0a5a8f7aac22471c1633897f9bcf4fa62864ecc974"
   },
-  "new_art_surfaces": 485,
-  "publication": {
-    "release": "0.7.8",
-    "acceptedOnly": true,
-    "sourceManifestSha256": "87e01463b8c0a65c1b8e6c307e8ccf3a527ef84232a3ef8c92d297319a0da59a",
-    "originalReferencesIncluded": false,
-    "liveMeshFitVerified": false
-  }
+  "new_art_surfaces": 485
 }

@@ -10,6 +10,25 @@
 layout(set = 0, binding = 16) uniform sampler2D rainNear;   // the rain (rvk rain.cpp m_rainNear: premultiplied; FL.rainNear.x)
 layout(location = 0) out vec4 outColor;
 
+// Cool neutral shadows and warm practical lights, with chromatic lamps and
+// midtone materials protected. No extra image taps or exposure feedback.
+vec3 CyberpunkGrade(vec3 c,float far)
+{
+    float amount=P.areaFogLamp.z;
+    if(amount<=0.)return c;
+    float peak=max(c.r,max(c.g,c.b));
+    float chroma=(peak-min(c.r,min(c.g,c.b)))/max(peak,.001);
+    float neutral=1.-smoothstep(.18,.65,chroma);
+    float l=dot(c,vec3(.3,.59,.11));
+    float shadows=(1.-smoothstep(.06,.42,l))*smoothstep(.003,.035,l);
+    float highlights=smoothstep(.4,.85,l);
+    float night=.35+.45*P.grade2.x+.20*FL.rainNear.y;
+    float weight=amount*(1.-.65*smoothstep(.8,1.,far));
+    vec3 tint=vec3(1.)+vec3(-.12,.015,.09)*(shadows*night*neutral)
+                         +vec3(.025,.005,-.035)*(highlights*neutral);
+    return clamp(c*mix(vec3(1.),tint,weight),0.,1.);
+}
+
 // Colour grading of the tone mapped colour (0..1): white balance, a cooler, paler night, contrast (in a perceptual
 // square-root space, around its middle), saturation, the day / night lookup tables, vignette. far: 0 near .. 1 at
 // the far clip and the sky - the warmth is for what's near; the distance and the sky lean cool, as the air makes
@@ -52,6 +71,7 @@ vec3 Grade(vec3 c, float far)
         vec3 night = texture(lutNight, c * (size - 1.0) / size + 0.5 / size).rgb;
         c = mix(c, mix(day, night, P.grade2.x), P.grade.w);
     }
+    c=CyberpunkGrade(c,far);
     if (P.grade2.z > 0.0) {
         vec2 uv = gl_FragCoord.xy / vec2(textureSize(scene, 0)) - 0.5;
         c *= 1.0 - P.grade2.z * smoothstep(0.35, 0.9, length(uv * vec2(1.0, 0.75)) * 1.4);
@@ -182,6 +202,7 @@ float FogBanks(vec3 V, float dist)
 
 vec3 Mist(vec3 c, vec3 V, float dist, float phase)
 {
+    if(P.areaFogTint.w>.5)return c; // automatic atmosphere composites the improved layer once, below
     // Its depth along the ray: the density's integral over the heights the ray crosses, over how fast it climbs - and
     // the fog banks'. Lit as the air - the zone's colour, paler - and the sun's (moon's) glow.
     if (P.fog.w > 0.0 || FL.fogBanks.w > 0.0) {
@@ -255,6 +276,107 @@ void AirRay(float z, out vec3 V, out float dist, out float phase)
     dist = length(V);
     float g = P.air2.w, cosT = dot(V / max(dist, 1e-4), P.air2.xyz);
     phase = min((1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * cosT, 1.5), 5.0);
+}
+
+// Analytic height fog with broad world-anchored banks. Two fixed cover samples
+// replace the legacy ten-step march. No frame jitter or camera-relative noise.
+vec3 FogLampScatter(vec3 ray,float dist)
+{
+    if(P.areaFogLamp.x<=0. || P.areaFogLamp.y<=0.)return vec3(0.);
+    vec3 direction=vec3(dot(FL.skyView[0].xyz,ray),dot(FL.skyView[1].xyz,ray),dot(FL.skyView[2].xyz,ray));
+    vec3 eye=FL.userFogEye.xyz,scattered=vec3(0.);
+    uint contributing=0u;
+    for(uint i=0u;i<min(FL.info.x,64u);++i){
+        Light lamp=FL.lights[i];
+        if(lamp.position.w>2.5 || lamp.ambient.w>.5 || lamp.specular.w>.5)continue; // suns, carriers, floor/studio fill
+        float radius=min(lamp.direction.w,P.areaFogLamp.w);
+        vec3 offset=lamp.position.xyz-eye;
+        if(radius<=0. || dot(offset,offset)>3600.)continue;
+        float along=dot(offset,direction),apart2=max(dot(offset,offset)-along*along,0.);
+        if(apart2>=radius*radius)continue;
+        float halfLength=sqrt(max(radius*radius-apart2,0.));
+        float first=max(along-halfLength,.35),last=min(along+halfLength,dist);
+        if(last<=first)continue;
+        // Suppress a hidden emitter rather than shining a halo through a wall.
+        float visibility=1.;
+        vec3 viewLight=offset.x*FL.skyView[0].xyz+offset.y*FL.skyView[1].xyz+offset.z*FL.skyView[2].xyz;
+        if(viewLight.z>0.){
+            vec2 uv=vec2(.5+.5*viewLight.x*P.air0.x/viewLight.z,.5-.5*viewLight.y*P.air0.y/viewLight.z);
+            if(all(greaterThan(uv,vec2(0.)))&&all(lessThan(uv,vec2(1.)))){
+                float d=texelFetch(depthTex,ivec2(uv*vec2(textureSize(depthTex,0))),0).r;
+                float wall=P.proj.y/min(d-P.proj.x,-1e-9);
+                float hidden=d<1. ? smoothstep(.5,2.5,viewLight.z-wall):0.;
+                float border=min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y));
+                // A source leaving the depth image must not abruptly switch
+                // from occluded to fully scattering at the screen boundary.
+                visibility=1.-hidden*smoothstep(0.,.08,border);
+            }
+        }
+        // Three fixed quadrature samples keep cone/attenuation integration
+        // continuous as a view ray turns across a nearby source. The old single
+        // midpoint could jump from no cone to a very bright column of air.
+        const float nodes[3]=float[3](.1127016654,.5,.8872983346);
+        const float weights[3]=float[3](.2777777778,.4444444444,.2777777778);
+        float integral=0.;
+        for(int sampleIndex=0;sampleIndex<3;++sampleIndex){
+            vec3 fromLight=direction*mix(first,last,nodes[sampleIndex])-offset;
+            float r=max(length(fromLight),.45),cone=1.;
+            if(lamp.position.w>1.5){
+                float cosine=dot(fromLight/r,lamp.direction.xyz);
+                cone=smoothstep(lamp.spot.y,max(lamp.spot.x,lamp.spot.y+.001),cosine);
+            }
+            integral+=weights[sampleIndex]*cone/max(dot(lamp.atten.xyz,vec3(1.,r,r*r)),.5);
+        }
+        float edge=1.-smoothstep(.15,1.,apart2/(radius*radius));
+        float nearFade=1.-smoothstep(1600.,3600.,dot(offset,offset));
+        float weight=(last-first)*P.areaFogLamp.y*integral*edge*nearFade*visibility;
+        if(weight<=.000001)continue;
+        scattered+=min(lamp.diffuse.rgb,vec3(6.))*weight;
+        if(++contributing>=6u)break; // bounded overlap, without dropping off-screen lamps globally
+    }
+    return min(scattered*P.areaFogLamp.x,vec3(.12));
+}
+
+vec3 AtmosphericFog(vec3 c,float depth)
+{
+    if(P.areaFogTint.w<.5 || (P.areaFogLayer.x<=0. && P.areaFogLayer.w<=0. && P.areaFogLamp.x*P.areaFogLamp.y<=0.))return c;
+    float z=depth<1. ? P.proj.y/min(depth-P.proj.x,-1e-9) : P.areaFogEye.w;
+    vec3 V;float dist,phase;AirRay(z,V,dist,phase);
+    vec3 ray=V/max(dist,1e-4);
+    vec3 lamp=FogLampScatter(ray,dist);
+    float up=dot(ray,P.air1.xyz),segment=max(dist-P.areaFogLayer.z,0.);
+    if(segment<=0.)return c+lamp;
+    float layer=1.;
+    if(P.areaHazeLayer.z>.5){
+        float height=max(P.areaFogLayer.y,1.);
+        float h0=(P.areaHazeLayer.y+up*P.areaFogLayer.z)/height;
+        float delta=clamp(up*segment/height,-6.,6.);
+        layer=exp(-clamp(h0,-.4,8.))*(abs(delta)<.001?1.:(1.-exp(-delta))/delta);
+        layer=clamp(layer,0.,1.5);
+    }
+    vec3 worldRay=vec3(dot(FL.skyView[0].xyz,ray),dot(FL.skyView[1].xyz,ray),dot(FL.skyView[2].xyz,ray));
+    float banks=0.;
+    if(P.areaFogLayer.w>0.){
+        vec2 origin=P.areaFogEye.xy,heading=worldRay.xz;
+        float scale=max(P.areaFogEye.z,1.);
+        float a=BankNoise((origin+heading*(P.areaFogLayer.z+segment*.28))/scale);
+        float b=BankNoise((origin+heading*(P.areaFogLayer.z+segment*.72))/scale+vec2(17.3,41.7));
+        banks=smoothstep(.22,.78,.5*(a+b));
+    }
+    float tau=segment*layer*(P.areaFogLayer.x+P.areaFogLayer.w*banks)*smoothstep(0.,20.,segment);
+    if(depth>=1.)tau*=1.-smoothstep(.025,.24,abs(up));
+    float opacity=min(1.-exp(-tau),.96);
+    bool own=FL.skyRing[0].w>.5 && P.areaHazeLayer.w>.5;
+    gSkyDelta=SkyDelta(ray);
+    vec3 air=own?HazeColour():max(P.haze.rgb,vec3(0.));
+    const vec3 luma=vec3(.3,.59,.11);
+    float night=clamp(FL.sunTrue.w,0.,1.);
+    float energy=clamp(dot(air,luma),mix(.12,.07,night),mix(.35,.20,night));
+    vec3 tint=P.areaFogTint.rgb/max(dot(P.areaFogTint.rgb,luma),.1);
+    vec3 fog=mix(air/max(dot(air,luma),.001),tint,.78)*energy;
+    float forward=pow(max(dot(worldRay,FL.sunTrue.xyz),0.),8.);
+    fog+=vec3(1.,.87,.68)*(.035*forward*(1.-night)*smoothstep(-.02,.18,FL.sunTrue.y));
+    return mix(c,max(fog,vec3(0.)),opacity)+lamp;
 }
 
 vec3 Air(vec3 c, vec3 V, float dist, float phase)
@@ -420,20 +542,36 @@ void main()
         AirRay(z,V,dist,phase);
         vec3 direction=V/max(dist,1e-4);
         gSkyDelta=SkyDelta(direction);
-        vec3 haze=FL.skyRing[0].w>0.5 ? HazeColour() : max(P.haze.rgb,vec3(0.0));
+        bool regional=P.areaHazeTint.w>0.;
+        bool ownHaze=FL.skyRing[0].w>.5 && (!regional || P.areaHazeLayer.w>.5);
+        vec3 haze=ownHaze ? HazeColour() : max(P.haze.rgb,vec3(0.0));
         float weight=smoothstep(FL.screen.z,FL.screen.w,dist);
+        if(regional){
+            const vec3 luma=vec3(.3,.59,.11);
+            vec3 tint=P.areaHazeTint.rgb/max(dot(P.areaHazeTint.rgb,luma),.1);
+            haze=mix(haze,vec3(dot(haze,luma))*tint,.72);
+            if(!ownHaze)haze*=mix(1.,.12,FL.sunTrue.w);
+        }
         if (d>=1.0) weight=1.0-smoothstep(.035,.22,abs(dot(direction,P.air1.xyz)));
         else {
             // Integrate a shallow air layer along the ray: valleys hold more
             // haze than high ridges. A uniform distance veil flattened both
             // into the same pale cutout. No noise or time-dependent grain.
-            float h=clamp(dot(V,P.air1.xyz)/120.0,-2.0,2.0);
+            float height=regional?max(P.areaHazeLayer.x,1.):120.;
+            float segment=regional?max(dist-FL.screen.z,0.):dist;
+            float up=dot(direction,P.air1.xyz);
+            float h=clamp(up*segment/height,regional?-6.:-2.,regional?6.:2.);
             float layer=abs(h)<.001 ? 1.0 : (1.0-exp(-h))/h;
-            weight=clamp(weight*clamp(layer,.65,1.25),0.0,1.0);
+            if(regional){
+                if(P.areaHazeLayer.z>.5)layer*=exp(-clamp((P.areaHazeLayer.y+up*FL.screen.z)/height,-.5,4.));
+                layer=mix(1.,clamp(layer,.35,1.5),.55);
+                float beyond=max(dist-FL.screen.w,0.)/max(FL.screen.w-FL.screen.z,1.);
+                weight=(weight+.35*beyond*beyond/(1.+beyond))*layer;
+            }else weight=clamp(weight*clamp(layer,.65,1.25),0.0,1.0);
         }
         // Optical depth separates successive ridges without converging to an
         // opaque flat wash. Keep original near colours and readable far shapes.
-        float veil=1.0-exp(-1.25*weight*min(FL.cond.y,1.0));
+        float veil=1.0-exp(-1.25*min(weight,3.)*min(FL.cond.y,1.0)*(regional?P.areaHazeTint.w:1.));
         if (d<1.0) c=mix(c,vec3(dot(c,vec3(.3,.59,.11))),.12*veil);
         c=mix(c,haze,veil);
     }
@@ -506,6 +644,7 @@ void main()
         // through - else a darker, greyer band of "sky" over a storm that covers it.
         far *= through;
     }
+    if((int(P.proj.w)&16)!=0)c=AtmosphericFog(c,d);
     // A rainbow after rain over the sky and the clouds (not the land: the sky's depth).
     if (d >= 1.0 && (int(P.proj.w) & 16) != 0)
         c = Rainbow(c);

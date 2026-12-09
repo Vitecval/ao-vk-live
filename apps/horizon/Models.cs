@@ -52,7 +52,8 @@ namespace Horizon {
   public string Title{get{string v;return OptionPresentation.Title(key)??(Titles.TryGetValue(key,out v)?v:label);}}
   public string Description{get{return Titles.ContainsKey(key)&&!string.Equals(label,Title,StringComparison.OrdinalIgnoreCase)?label:"";}}
   public bool Quick{get{return Titles.ContainsKey(key);}}
-  [ScriptIgnore] public bool VisibleInOptions{get{return OptionPresentation.Visible(key);}}
+  public bool hidden{get;set;}
+  [ScriptIgnore] public bool VisibleInOptions{get{return !hidden&&OptionPresentation.Visible(key);}}
   [ScriptIgnore] public string Category{get{return OptionPresentation.Category(this);}}
   [ScriptIgnore] public string OptionParent{get{return OptionPresentation.Parent(this);}}
   [ScriptIgnore] public string DisplayHelp{get{return OptionPresentation.Help(this);}}
@@ -63,6 +64,10 @@ namespace Horizon {
   public List<Choice> Options(){
    var named=OptionPresentation.Choices(key);if(named!=null)return named;
    var parts=(choices??"").Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
+   // Legacy integer choices can omit a list; the renderer accepts their
+   // bounded min/max/step range. Keep them valid in the full catalogue too.
+   if(type==3&&parts.Length==0&&step>0&&(max-min)/step<=256)
+    parts=Enumerable.Range(0,(int)Math.Floor((max-min)/step)+1).Select(i=>(min+i*step).ToString(CultureInfo.InvariantCulture)).ToArray();
    var words=label.Contains(":")?label.Substring(label.IndexOf(':')+1).Split('/'):new string[0];
    var result=new List<Choice>();
    for(int i=0;i<parts.Length;i++){double n;if(!double.TryParse(parts[i],NumberStyles.Float,CultureInfo.InvariantCulture,out n))continue;string title=i<words.Length?words[i].Trim():parts[i];
@@ -87,6 +92,7 @@ namespace Horizon {
   public event PropertyChangedEventHandler PropertyChanged;
   void Notify(string name){PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(name));}
   static readonly Dictionary<string,string> Titles=new Dictionary<string,string>{
+   {"RVK_VisualStyle","Visual style"},{"RVK_StylePower","Style strength"},
    {"RVK_Enhance","Graphics enhancements"},{"RVK_ReworkSound","Reworked Sound"},{"RVK_InstantTips","Instant tooltips"},{"RVK_ZoneScreen","Zoning screens"},{"RVK_ZoneClick","Click to continue after zoning"},
    {"RVK_RenderBg","Render while AO is in the background"},{"RVK_SunShadow","Sun shadows"},{"RVK_SunDist","Sun-shadow distance"},
    {"RVK_SunRes","Sun-shadow resolution"},{"RVK_GrassOn","Ground grass"},{"RVK_GrassDist","Grass distance"},

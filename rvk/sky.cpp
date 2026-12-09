@@ -114,6 +114,7 @@ void Device::SetSkyPlayfield(uint32_t playfield, uint64_t generation)
     // to the departed scene, even when the new instance has the same ID.
     m_lightsPrev.clear();
     m_lightsCur.clear();
+    m_cityAreaLights.clear();
     m_fixedFixtures.clear();
     m_pointShadowCount=0;
     if(m_nightMoonTexture){DestroyTexture(m_nightMoonTexture);m_nightMoonTexture=nullptr;}
@@ -135,6 +136,7 @@ void Device::SetSkyPlayfield(uint32_t playfield, uint64_t generation)
     m_ambientOriginCount=0;m_ambientRefresh=-1.0;m_ambientPlayfield=~0u;
     m_worldLifeAnchors.clear();m_lifeShoreCount=0;m_lifeShoreRefresh=-1.;
     m_wetness=0;m_puddles=0;m_rainLastClock=-1.;
+    m_mistFloorSet=false;m_mistSamples.clear(); // no old playfield's height layer after zoning
     m_grassGroundReset=true;
     m_daylightWorldSeen = ~0ull;
     m_skyZoneLean = 0.0f;

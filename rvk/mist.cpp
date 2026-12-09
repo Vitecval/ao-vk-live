@@ -25,7 +25,8 @@ constexpr float kMistDepth = 25.0f;           // the layer's top over the low gr
 // A terrain draw's heights (its base pass): a few hundred of its vertices near the eye.
 void Device::NoteTerrainHeights(uint32_t fvf, const void* vertices, uint32_t vertexCount)
 {
-    if (!vertices || vertexCount == 0 || m_mist <= 0.0f || m_mistSamples.size() >= 8192)
+    if (!vertices || vertexCount == 0 ||
+        (m_mist <= 0.0f && m_fogBanks <= 0.f && !(m_hazeMode>.5f && m_farHaze>0.f)) || m_mistSamples.size() >= 8192)
         return;
     const FvfLayout layout = DecodeFvf(fvf);
     const uint8_t* base = static_cast<const uint8_t*>(vertices);

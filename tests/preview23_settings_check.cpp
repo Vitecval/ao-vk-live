@@ -76,6 +76,31 @@ int main(int argc,char** argv) {
     if(!set||!get||!count||!preset||!effective)return 2;
     auto check=[](bool ok,const char* why){if(!ok){std::printf("FAILED %s\n",why);std::exit(3);}};
     auto info=[&](const char* name){for(uint32_t i=0;i<count();++i){RvkSettingInfo s{};s.size=sizeof(s);if(get(i,&s)&&std::strcmp(s.name,name)==0)return s;}check(false,name);return RvkSettingInfo{};};
+    if(argc==2 && std::strcmp(argv[1],"--cyberpunk-style")==0){
+        check(info("RVK_VisualStyle").defaultValue==0 && info("RVK_VisualStyle").type==3,"style is an optional named choice");
+        check(std::strcmp(info("RVK_StylePower").parent,"RVK_VisualStyle")==0,"strength grouped beneath visual style");
+        set("RVK_Enhance",1);set("RVK_VisualStyle",0);set("RVK_StylePower",1);
+        set("RVK_BloomOn",0);set("RVK_GradeOn",0);set("RVK_Contrast",.91f);set("RVK_VividTone",1);
+        set("RVK_PtShadows",4);set("RVK_RenderScale",85);set("RVK_WeatherMode",2);
+        std::vector<RvkSettingInfo> saved;std::vector<float> values;
+        for(uint32_t i=0;i<count();++i){RvkSettingInfo s{};s.size=sizeof(s);get(i,&s);saved.push_back(s);values.push_back(effective(s.name));}
+        set("RVK_VisualStyle",1);
+        check(effective("RVK_BloomOn")==1 && effective("RVK_GradeOn")==1,"style enables effect parents");
+        check(std::fabs(effective("RVK_Contrast")-1.05f)<1e-5f && effective("RVK_VividTone")==0,"coordinated grading avoids doubled adaptive grading");
+        for(const auto& s:saved)if(std::strcmp(s.name,"RVK_VisualStyle")!=0)check(info(s.name).value==s.value,"style preserves stored choices");
+        std::printf("style quality: point shadows %.2f, render scale %.2f, weather mode %.2f\n",effective("RVK_PtShadows"),effective("RVK_RenderScale"),effective("RVK_WeatherMode"));
+        for(const char* key:{"RVK_PtShadows","RVK_RenderScale","RVK_WeatherMode"})
+            for(size_t i=0;i<saved.size();++i)if(std::strcmp(saved[i].name,key)==0)
+                check(effective(key)==values[i],"quality and weather unchanged");
+        set("RVK_Enhance",0);check(effective("RVK_VisualStyle")==0 && effective("RVK_Bloom")==0,"master disables style and effects");set("RVK_Enhance",1);
+        set("RVK_VisualStyle",0);
+        for(size_t i=0;i<saved.size();++i)check(effective(saved[i].name)==values[i],"switching off restores every effective option");
+        set("RVK_VisualStyle",1);set("RVK_StylePower",0);
+        for(size_t i=0;i<saved.size();++i)if(std::strcmp(saved[i].name,"RVK_VisualStyle")!=0 && std::strcmp(saved[i].name,"RVK_StylePower")!=0)
+            check(effective(saved[i].name)==values[i],"zero strength restores the previous look");
+        set("RVK_StylePower",1);preset(3);check(info("RVK_VisualStyle").value==1,"quality preset retains the chosen visual style");
+        std::puts("Cyberpunk settings: optional choice, reversible overlay, parent activation, master toggle, strength and quality independence passed");return 0;
+    }
     if(argc==2 && std::strcmp(argv[1],"--options-layout")==0){
         using namespace rvk::settings::menu;std::vector<RvkSettingInfo> settings;
         for(uint32_t i=0;i<count();++i){RvkSettingInfo s{};s.size=sizeof(s);check(get(i,&s)!=0,"read visible setting");settings.push_back(s);}
@@ -242,6 +267,9 @@ int main(int argc,char** argv) {
     check(std::fabs(info("RVK_AmbientMotes").value-1.5f)<.0001f && std::fabs(info("RVK_AmbientMotes").defaultValue-1.5f)<.0001f,"ambient density default 1.5");
     check(info("RVK_SkyClouds").value==1 && info("RVK_SkyTraffic").value==1 && info("RVK_CloudsOn").value==0,"Ultra sky enhancements independent of legacy clouds");
     check(info("RVK_WaterStyle").value==1.f,"Ultra uses Water Style Look 1");
+    check(info("RVK_HazeMode").value==1 && info("RVK_HazeMode").defaultValue==1 &&
+          info("RVK_HazeMode").type==3 && std::strcmp(info("RVK_HazeMode").choices,"1 0")==0 &&
+          effective("RVK_FarHaze")>.5f,"Ultra uses adjustable playfield-aware haze");
     set("RVK_AmbientOn",0);set("RVK_LightGlowOn",0);
     set("RVK_LightGlowOn",1);set("RVK_LightGlow",.6f);
     check(std::fabs(effective("RVK_LightGlow")-.6f)<.001,"light source halo independent strength");

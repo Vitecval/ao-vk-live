@@ -2,6 +2,21 @@
 #include <cstdint>
 
 namespace rvk::environment {
+// Reviewed additive world sign: retail diffuse alpha .20, SRCALPHA/ONE.
+inline bool EmissiveSign(uint32_t type,uint32_t id) {
+    return (type==1010004 || type==1010016 || type==1010017) && id==200348;
+}
+// Classic ICC holographic direction panels and shop-sign atlases. Restrict the
+// optical treatment to reviewed world screens; destination text is never replaced.
+inline bool HolographicSign(uint32_t type,uint32_t id) {
+    if(type!=1010004 && type!=1010016 && type!=1010017)return false;
+    switch(id){
+    case 297746:case 297784:case 297788:case 297824:case 297825:
+    case 297708:case 297710:case 297712:case 297714:case 297716:case 297718:
+    case 297720:case 297722:case 297724:case 297726:case 297728:case 297730:return true;
+    default:return false;
+    }
+}
 // The four white-backed ICC profession posters. Their pictures should stay
 // legible instead of behaving like broad white lamps at night.
 inline bool BacklitPoster(uint32_t type,uint32_t id) {

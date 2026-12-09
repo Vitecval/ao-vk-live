@@ -780,6 +780,9 @@ EXPORTS
     RvkSettings_Get
     RvkSettings_Set
     RvkSettings_Effective
+    RvkCatalog_Count
+    RvkCatalog_Get
+    RvkCatalog_Hidden
     RvkPresets_Count
     RvkPresets_Name
     RvkPresets_Apply

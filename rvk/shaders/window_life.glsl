@@ -2,11 +2,22 @@
 float RoomActivity(uint hash)
 {
     if(FL.windowLife.y<.5 || ((hash>>12u)&3u)==0u)return 1.0;
-    // Divisors of 4096 keep the UTC wrap continuous. 17/34-minute periods,
-    // with roughly 25/50-second fades, stable after reopening the client.
-    float period=((hash>>14u)&1u)!=0u?2048.0:1024.0;
+    // Divisors of 4096 keep the UTC wrap continuous. Mixed 4/8/17/34-minute
+    // periods with slow fades, stable after reopening the client.
+    float period=256.0*exp2(float((hash>>14u)&3u));
     float phase=FL.windowLife.x/period+float((hash>>16u)&1023u)/1024.0;
-    return mix(.22,1.0,smoothstep(-.08,.08,sin(phase*6.28318530718)));
+    return mix(.22,1.0,smoothstep(-.12,.12,sin(phase*6.28318530718)));
+}
+
+vec3 RoomDecoration(uint content,uint category,uint material)
+{
+    float choice=float((content>>20u)&3u);
+    vec3 tint=choice<.5?vec3(1.08,1.01,.91):choice<1.5?vec3(.89,1.04,1.02):
+        choice<2.5?vec3(1.03,.94,1.07):vec3(.96,1.,1.06);
+    if(category==1u)tint=mix(tint,vec3(.91,.99,1.07),.6);
+    if(material==0u||material==1u)return tint;
+    if(material==4u||material==5u||material==10u||material==14u)return mix(vec3(1.),tint,.75);
+    return vec3(1.);
 }
 
 void RoomLifeProp(vec3 s,uint preset,int i,out vec3 lo,out vec3 hi,out uint mat,out uint shape)

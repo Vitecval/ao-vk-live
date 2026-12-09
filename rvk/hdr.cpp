@@ -5,6 +5,9 @@
 // The switch: during the scene phase m_main *is* the float target (every "is this the main target" test keeps
 // working); the first pre-transformed (interface) draw after the frame's first 3D draw ends the phase.
 #include "internal.h"
+#include "area_haze.h"
+#include "area_fog.h"
+#include "cyberpunk_style.h"
 
 #include <algorithm>
 #include <cmath>
@@ -467,6 +470,10 @@ void Device::BeginScene()
     m_livingCameraValid=false;m_livingWorldCamera=false;m_livingLightingValid=false;m_livingLightCount=0;m_livingReplaced=0;
     m_sceneSaw3D = false;
     m_aoProjValid = false;
+    // A character preview can be rendered before the main world in one frame.
+    // Its camera/light grid must not become the next HDR scene's frame state.
+    m_frameEyeValid=false;m_frameViewProjValid=false;m_frameLightsDirty=true;
+    m_lightGridTexFrame=~0ull;
     m_sceneClass = 0;
     m_shadeClass = 0;
     m_sceneClassMarks = 0;
@@ -509,6 +516,20 @@ void Device::EndScene()
     m_renderEndCause = kEndScene;
     EndRendering();
     ProfileSceneClass(0);                        // close the last scene class for the GPU profile
+    if(m_aoProjValid && m_sceneSaw3D) {
+        float changed=0.f;
+        for(int k=0;k<3;++k){
+            const float eye=-(m_aoView.m[3][0]*m_aoView.m[k][0]+m_aoView.m[3][1]*m_aoView.m[k][1]+m_aoView.m[3][2]*m_aoView.m[k][2]);
+            changed+=std::fabs(eye-m_frameEye[k])+std::fabs(m_aoView.m[k][2]-m_frameForward[k]);
+            m_frameEye[k]=eye;m_frameForward[k]=m_aoView.m[k][2];
+        }
+        m_frameEyeValid=true;
+        m_frameViewProj=MulMatrix(m_aoView,m_aoProj);m_frameViewProjValid=true;
+        if(changed>.0001f){m_frameLightsDirty=true;m_lightGridTexFrame=~0ull;}
+        EnsureRingSpace(sizeof(FrameLights)+m_props.limits.minUniformBufferOffsetAlignment+1024);
+        if(m_frameLightsDirty || m_frameLightsGeneration!=m_ringGeneration)WriteFrameLights();
+        if(m_dumpFile)std::fprintf(m_dumpFile,"# Post world camera: %.3f %.3f %.3f; captured scene view; light state refreshed %u\n",m_frameEye[0],m_frameEye[1],m_frameEye[2],unsigned(changed>.0001f));
+    }
     m_shadeClass = 0;                            // (its shading query ended with the rendering)
     ProfileMark("scene");
     RenderGrassField(cmd);                       // RVK_GrassOn: our ground grass, over the scene (its own block)
@@ -551,7 +572,9 @@ void Device::EndScene()
     // params[8..15]: colour grading (identity lookup tables until the proxy loads others).
     for (Texture*& lut : m_lut)
         if (!lut) lut = CreateLut(16, nullptr);
-    float params[16] = {m_tonemapKnee, m_exposure * m_darkGain, bloom ? (m_bloomStrength>0.f ? m_bloomStrength:1.f) / m_bloomWeightSum : 0.0f,
+    const float diurnal=m_skyStyle>.5f && m_hazeMode>.5f && !m_indoors && m_loginScene<.5f && SunKnown()?
+        areas::AtmosphereExposure(SunUp(),m_sunRising,StormOvercast()):1.f;
+    float params[16] = {m_tonemapKnee, m_exposure * m_darkGain * diurnal, bloom ? (m_bloomStrength>0.f ? m_bloomStrength:1.f) / m_bloomWeightSum : 0.0f,
                         m_bloomDepth ? m_bloomOverNearer : -1.0f, m_aoProj.m[2][2], m_aoProj.m[3][2],
                         gi ? m_giStrength : 0.0f,
                         float((volume ? 1 : 0) | (ssr ? 2 : 0) | (ao ? 4 : 0) | (contact ? 8 : 0))};
@@ -750,7 +773,7 @@ void Device::MakeDepthReadable(VkCommandBuffer cmd)
 void Device::TonemapInputsPass(VkCommandBuffer cmd, Texture* dst, VkPipeline pipeline, Texture* scene, bool bloom, bool ao,
                                bool gi, bool volume, const float params[16])
 {
-    EnsureRingSpace(256 + m_props.limits.minUniformBufferOffsetAlignment);
+    EnsureRingSpace(352 + m_props.limits.minUniformBufferOffsetAlignment);
     Transition(cmd, dst, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     Transition(cmd, m_glow, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);   // (binding 12: the effects' share, for TAA)
     if (m_rainNear && m_rainNearFrame == m_frameNumber)
@@ -822,14 +845,52 @@ void Device::TonemapInputsPass(VkCommandBuffer cmd, Texture* dst, VkPipeline pip
     w[kTonemapInputs + 1].descriptorCount = 1;
     w[kTonemapInputs + 1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     w[kTonemapInputs + 1].pImageInfo = &rainInfo;
-    float push[64] = {};
+    float push[88] = {};
     std::memcpy(push, params, 16 * sizeof(float));
+    // Reserved component of the existing post block: no layout/FrameLights ABI
+    // change, extra pass or texture lookup. Interface and login never enter it.
+    push[86]=m_sceneSaw3D ? cyberpunk::GradeWeight(m_visualStyle,m_stylePower,m_skyPlayfield,m_indoors,m_loginScene>.5f):0.f;
+    if(m_dumpFile && push[86]>0.f)std::fprintf(m_dumpFile,"# Cyberpunk style: area %u; strength %.2f; world only\n",m_skyPlayfield,push[86]);
     if (depthView == m_depthView && m_aoProjValid) {
         push[7] = float(int(push[7]) | 16);      // (the depth is the scene's: the grading's distance, the land's haze)
         LandHaze(push + 16);
     }
     SandHaze(push + 40);                         // (wind.cpp: a sand or ash storm's air)
     SandGusts(push + 48);                        // (... its distant gusts)
+    // Automatic mode owns the valley layer even when disabled; otherwise the
+    // legacy mist could reappear when the player turns atmospheric fog off.
+    push[75]=m_hazeMode>.5f && m_userFogMode<.5f &&
+        areas::HazeEnabled(m_skyPlayfield,m_indoors,m_loginScene>.5f,m_aoProjValid,1.f)?1.f:0.f;
+    const bool climateAir=m_hazeMode>.5f && areas::HazeEnabled(m_skyPlayfield,m_indoors,m_loginScene>.5f,m_aoProjValid,
+        std::max({m_farHaze,m_atmos?m_mist:0.f,m_atmos?m_fogBanks:0.f}));
+    if(climateAir){
+        const auto haze=cyberpunk::Haze(m_skyPlayfield,m_rain,m_visualStyle,m_stylePower,m_indoors,NightAmount());
+        for(int i=0;i<3;++i)push[64+i]=haze.tint[i];
+        push[67]=haze.density;push[68]=haze.height;
+        const auto& view=m_aoView.m;
+        const float eyeY=-(view[3][0]*view[1][0]+view[3][1]*view[1][1]+view[3][2]*view[1][2]);
+        push[69]=m_mistFloorSet?eyeY-m_mistFloor:0.f;
+        push[70]=m_mistFloorSet?1.f:0.f;
+        push[71]=m_skyFogSet?1.f:0.f; // the sky model needs a measured horizon colour before it can tint haze
+        if(m_atmos && m_userFogMode<.5f){
+            const auto fog=areas::AtmosphericFog(m_skyPlayfield,SunUp(),m_sunRising,m_rain,m_mistWet,SkyCloudiness()*SkyVariation());
+            for(int i=0;i<3;++i)push[72+i]=fog.tint[i];
+            push[75]=1.f;push[76]=fog.density*std::clamp(m_mist,0.f,2.f);
+            push[77]=fog.height;push[78]=fog.clear;push[79]=fog.banks*std::clamp(m_fogBanks,0.f,2.f);
+            const float eyeX=-(view[3][0]*view[0][0]+view[3][1]*view[0][1]+view[3][2]*view[0][2]);
+            const float eyeZ=-(view[3][0]*view[2][0]+view[3][1]*view[2][1]+view[3][2]*view[2][2]);
+            push[80]=eyeX-m_fogBankDrift[0];push[81]=eyeZ-m_fogBankDrift[1];
+            push[82]=260.f;push[83]=std::max(400.f,fog.height*8.f);
+            push[84]=m_worldLife>.5f?std::max(std::clamp(m_lightGlow,0.f,1.f),std::clamp(m_volume,0.f,1.f))*
+                std::clamp(1.f-Smoothstep(.05f,.35f,SunUp())+.65f*m_rain,0.f,1.f):0.f;
+            push[85]=std::clamp(std::max(push[76]+push[79]*.5f,.0022f*NightAmount()),0.f,.006f);push[87]=14.f;
+            const float city=cyberpunk::Urban(m_skyPlayfield) ? cyberpunk::Strength(m_visualStyle,m_stylePower):0.f;
+            push[76]+=city*(.00045f+.00045f*NightAmount());
+            push[85]=std::min(.006f,push[85]+city*(.0005f+.001f*NightAmount()));
+            if(m_dumpFile)std::fprintf(m_dumpFile,"# Atmospheric fog: zone %u; sun %.2f; rain %.2f; wet %.2f; density %.5f; banks %.5f; height %.0f m; clear %.0f m; tint %.2f %.2f %.2f\n",m_skyPlayfield,SunUp(),m_rain,m_mistWet,push[76],push[79],fog.height,fog.clear,fog.tint[0],fog.tint[1],fog.tint[2]);
+        }
+        if(m_dumpFile)std::fprintf(m_dumpFile,"# Playfield haze layer: eye above ground %.1f m; ground known %u; horizon known %u\n",push[69],unsigned(m_mistFloorSet),unsigned(m_skyFogSet));
+    }
     void* parameterData;
     const VkDeviceSize parameterOffset = Allocate(sizeof(push), std::max<VkDeviceSize>(16, m_props.limits.minUniformBufferOffsetAlignment), &parameterData);
     std::memcpy(parameterData, push, sizeof(push));
@@ -855,7 +916,7 @@ void Device::LandHaze(float out[24]) const
     SceneFog(fog, fogParams);
     // Horizon haze has its own range and works when ordinary atmosphere/land
     // haze is off. Its ray reconstruction still needs the real camera basis.
-    if (m_farHaze>0.0f && m_aoProjValid) {
+    if ((m_farHaze>0.0f || (m_atmos && m_hazeMode>.5f && (m_mist>0.f || m_fogBanks>0.f))) && m_aoProjValid) {
         out[8]=m_aoProj.m[0][0]; out[9]=m_aoProj.m[1][1];
         for (int k=0;k<3;++k) { out[12+k]=m_aoView.m[1][k]; out[k]=fog[k]; }
         static bool logged=false;

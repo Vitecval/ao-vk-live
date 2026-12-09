@@ -1,7 +1,7 @@
 {
   "format": 1,
   "normalization": "LF for text",
-  "rendererSha256": "a24589f9c3bebcab1a7f6f329db7be6c9650ea10343f1d115e38012a5d449a5a",
+  "rendererSha256": "15875fa74458388f4e6b491b6616be4b6c757dbd6afcbaaaf04b6f05de921362",
   "files": [
     {
       "path": "cmake/embed_file.cmake",
@@ -45,8 +45,8 @@
     },
     {
       "path": "proxy/ddraw/rvk_console.cpp",
-      "bytes": 79422,
-      "sha256": "43f1056c3c11bc3f03b109cb3459a98e961bc55e31e7e9ffb32c0f2caae6826f"
+      "bytes": 79606,
+      "sha256": "34a5831f1bbc3c9b4c249f19c11671ab0a9176c4a434eefaacfe620fd221878b"
     },
     {
       "path": "proxy/ddraw/rvk_ddraw.cpp",
@@ -85,8 +85,8 @@
     },
     {
       "path": "proxy/ddraw/rvk_settings.cpp",
-      "bytes": 131715,
-      "sha256": "e1d630b0e5fb81980b4ac790060a36c0cd1b137b3615feb826cb49cf6bd9d664"
+      "bytes": 133601,
+      "sha256": "8a7104042beb8e858a0be1f9f588a2ac1260c980bd040e95bb1eafdb19370f0e"
     },
     {
       "path": "proxy/ddraw/rvk_settings.h",
@@ -855,8 +855,8 @@
     },
     {
       "path": "proxy/randy31.def",
-      "bytes": 53377,
-      "sha256": "133f5d9643c677ad74a143eb068e07153eda1b016ef0691ad62969b287aa7856"
+      "bytes": 53439,
+      "sha256": "9594b7efd21e17041c814c1fac025872c8efa5fa327499504a79477268951fd2"
     },
     {
       "path": "proxy/trace.cpp",
@@ -882,6 +882,16 @@
       "path": "rvk/ambient_policy.h",
       "bytes": 2701,
       "sha256": "8b0d70eeec8b9096aee00d369bad292eb3c1d2be8ec65f86e5e09b35654b04d6"
+    },
+    {
+      "path": "rvk/area_fog.h",
+      "bytes": 3600,
+      "sha256": "225e981787f7efffeaa54aac4a5ff3e5944e2fbe44c2e022347db926dfb524fd"
+    },
+    {
+      "path": "rvk/area_haze.h",
+      "bytes": 1569,
+      "sha256": "b720bc22eebbdf1b3e1a2e78707eea2394fda7862cb2193592cac5baa1efd9f3"
     },
     {
       "path": "rvk/area_profiles.h",
@@ -1039,6 +1049,11 @@
       "sha256": "87be7a0a3fb3739102515e9e06ce1c894632e17520a790ce0d0a1a0ca4fb64fe"
     },
     {
+      "path": "rvk/cyberpunk_style.h",
+      "bytes": 4026,
+      "sha256": "5f5f705c3f4e6acb466812d5390f7d832030653d22a26f8ad2b88cfbd799475a"
+    },
+    {
       "path": "rvk/d3d7.h",
       "bytes": 5002,
       "sha256": "59992b59240063982b2b61b275036f0058f17b27c41ffcee53dc18d9d6165610"
@@ -1055,13 +1070,13 @@
     },
     {
       "path": "rvk/device.cpp",
-      "bytes": 133165,
-      "sha256": "1283e5fe7fc4f341ef48e71dd27a86634e7b0d57470526f61da82e99392f4dbd"
+      "bytes": 133266,
+      "sha256": "05d717f60fdf60a12497e681ba1503e246fe74aee1e014d0a54bfaf3f6f5a543"
     },
     {
       "path": "rvk/diag.cpp",
-      "bytes": 50801,
-      "sha256": "6b9e80f8aa8993f148097428c3529851fa30694ea22092643202c8d7e0cf6af8"
+      "bytes": 50826,
+      "sha256": "6d5ede1f5d0a10edde02591d54b8473e5486f95a536342abe2f060d4048e99a5"
     },
     {
       "path": "rvk/display_color_win32.h",
@@ -1070,13 +1085,13 @@
     },
     {
       "path": "rvk/draw.cpp",
-      "bytes": 280366,
-      "sha256": "a2e21a573903ae92862c1c29e54a05b3acbe85b7b5ce32e876ec433973bb4614"
+      "bytes": 287695,
+      "sha256": "77c0d6b28513a6ec20ccc62e884472d8d94613862cacda98a69e2371d06586af"
     },
     {
       "path": "rvk/environment_materials.h",
-      "bytes": 2776,
-      "sha256": "301a279e6adfb2e4bd811fc8ef617d631b1331db50e5920e9c998900909cfced"
+      "bytes": 3552,
+      "sha256": "bb265d6b00b8a92628973ecba930ae7ddb83f7e836e6a19e41d97669840fa640"
     },
     {
       "path": "rvk/ffx_vk_shim.h",
@@ -1155,8 +1170,8 @@
     },
     {
       "path": "rvk/hdr.cpp",
-      "bytes": 109102,
-      "sha256": "9be20153ab97bed2e1a2c8ad60a6b7b9d60972a14097721b458349632ea80676"
+      "bytes": 114029,
+      "sha256": "e3c8108af714f7e5c6ab4d27331f51ae65657d738b727c633fc10e1696a56315"
     },
     {
       "path": "rvk/huge_shadow_policy.h",
@@ -1180,8 +1195,8 @@
     },
     {
       "path": "rvk/internal.h",
-      "bytes": 23076,
-      "sha256": "87f04eaa103639e224713a114917f71e9a87cfcd5b43527b2ba1d23f791e0ea4"
+      "bytes": 23244,
+      "sha256": "471d57070f7f8005bdb76fc11ecee3b56513767b44c6dbb61e408e72f5f28d7f"
     },
     {
       "path": "rvk/knobs.cpp",
@@ -1190,8 +1205,8 @@
     },
     {
       "path": "rvk/lava_lighting.h",
-      "bytes": 1877,
-      "sha256": "f2d2f0bd01180e678b56875f3378b34b1a2b339b7fd5fea9faf9dde4eb0611db"
+      "bytes": 2763,
+      "sha256": "0fdbadb7497b02c6cddca5b251502b57f73a32e671551f7c4f4b4f9a90095ddd"
     },
     {
       "path": "rvk/leaves.cpp",
@@ -1225,8 +1240,8 @@
     },
     {
       "path": "rvk/material_profiles.h",
-      "bytes": 1817,
-      "sha256": "65f19731831a23838f2561aab0fe733a18c7e57497cdef8ec60a54a5904ec1e2"
+      "bytes": 1990,
+      "sha256": "47ce84d79b1ad34a791fde303e4f84b80585ccf2c5a40acc0e426c4197b7e110"
     },
     {
       "path": "rvk/mesh_id.h",
@@ -1235,23 +1250,23 @@
     },
     {
       "path": "rvk/meshids.cpp",
-      "bytes": 35012,
-      "sha256": "c4890b0e6a39e405d9a858478e39e788843a42381214d4b331521ee98fd24171"
+      "bytes": 39677,
+      "sha256": "cc2754be7dff2b2f2d7fbf84308a3c061bb4cd4875dc162dafdd3954298a0ce1"
     },
     {
       "path": "rvk/mist.cpp",
-      "bytes": 6632,
-      "sha256": "482c804c55701a861a714cc2c1fd1e565394c8efaa8699fda7f4f32630bbfa38"
+      "bytes": 6701,
+      "sha256": "c434928d4b1d2957a297804bab2f102fc9bd94d21a013442eb052ebc6a24d4f1"
     },
     {
       "path": "rvk/native_ground.cpp",
-      "bytes": 47089,
-      "sha256": "eb4de9f589d21b065c86224a4d24df3598850f99e7e4686b4fff83a94b8c92b4"
+      "bytes": 47076,
+      "sha256": "0ac3766c1151fc1a361915ecf4052b3d01188e569cb12a02afb37becb83bf848"
     },
     {
       "path": "rvk/night.cpp",
-      "bytes": 8472,
-      "sha256": "93977af88fd0c8757511138c1e1ffc9af16d85d7da0f0fcef2ce0d3d160b9a6c"
+      "bytes": 8682,
+      "sha256": "3369c03698cc123d7a0e26e35585d09d8f1f5f7672bfef7d0b63af5aac71dc55"
     },
     {
       "path": "rvk/object_cache.h",
@@ -1285,8 +1300,8 @@
     },
     {
       "path": "rvk/pointshadow.cpp",
-      "bytes": 41500,
-      "sha256": "f4610b7b3b4389ddc4bca1f4a161e85a36e9f4d36f7d017ef8bf4deedfd34f51"
+      "bytes": 41603,
+      "sha256": "da6372773cc4c3b203178c9cea789c6f12fecea694283d4bcf4f8946b15af7fa"
     },
     {
       "path": "rvk/prepass.cpp",
@@ -1310,8 +1325,8 @@
     },
     {
       "path": "rvk/rain.cpp",
-      "bytes": 76791,
-      "sha256": "996b550ddfdf1b82903a4d2ba64bffc6fd201569299cad2891576e843d286bf5"
+      "bytes": 76860,
+      "sha256": "8ee515d72f31ded37eb576d415a6434bb7072b44019489228810bea9ab199a30"
     },
     {
       "path": "rvk/render_budget.h",
@@ -1350,8 +1365,8 @@
     },
     {
       "path": "rvk/rvk.h",
-      "bytes": 302734,
-      "sha256": "4046d3d82f0a9c93cdd10969672940e2ace73ae11acc239a2c5f2118936f0449"
+      "bytes": 303566,
+      "sha256": "e278f6361d3048f0669869e17e32c3b1d64a27c086ea37dfe3fc21f1c718d640"
     },
     {
       "path": "rvk/sand_map.cpp",
@@ -1380,8 +1395,8 @@
     },
     {
       "path": "rvk/shaders/ambient.vert",
-      "bytes": 12725,
-      "sha256": "5d1a68a506aa21d91b4d2912e13069bf89aeb501917cbd8fa0a8e6f572159c0b"
+      "bytes": 13031,
+      "sha256": "cf401468546e79192a63cd6480853a10d0135c5b4f7100678f767b79312106d2"
     },
     {
       "path": "rvk/shaders/ao.frag",
@@ -1495,8 +1510,8 @@
     },
     {
       "path": "rvk/shaders/constants.glsl",
-      "bytes": 11578,
-      "sha256": "01b77e203bcc352149fc472e6db943bfdf6b594d9c1f624667dc503a1709dd71"
+      "bytes": 11663,
+      "sha256": "7cccff5e8dfbeea01da73b9984fdfb7080a086d14a1c8c568be398414ecc8df9"
     },
     {
       "path": "rvk/shaders/contact.frag",
@@ -1605,8 +1620,8 @@
     },
     {
       "path": "rvk/shaders/ffp_main.glsl",
-      "bytes": 102461,
-      "sha256": "a05804b34b50a4dfb7e0b296a35a1d37b86be33b2c910a173328299742166298"
+      "bytes": 106850,
+      "sha256": "1a09fbc16ef5785833d1232c6acdc01b1cc49d2d10b269ced31a58f0795017b1"
     },
     {
       "path": "rvk/shaders/ffp_nocut.frag",
@@ -1620,8 +1635,8 @@
     },
     {
       "path": "rvk/shaders/frame_lights.glsl",
-      "bytes": 13521,
-      "sha256": "bf878759bc49dffe617e5c5c70d0711d0a7089b0c2e104639bfe431d82f1827e"
+      "bytes": 13541,
+      "sha256": "25b6be924c4fedaa799fe292d4d0a06f01717472654ba98c09fdd45045849915"
     },
     {
       "path": "rvk/shaders/fullscreen.vert",
@@ -1665,8 +1680,8 @@
     },
     {
       "path": "rvk/shaders/lighting.glsl",
-      "bytes": 13815,
-      "sha256": "1f661223d8e167216bb35bb1dae63d88b59c974b7de03cbf25a8f119a331edc3"
+      "bytes": 15397,
+      "sha256": "51ab953b870e4bd14c41d27fe5c1c440df9a823ac1a579661e4f210353e804a9"
     },
     {
       "path": "rvk/shaders/motion_blur.frag",
@@ -1700,8 +1715,8 @@
     },
     {
       "path": "rvk/shaders/occlusion.glsl",
-      "bytes": 10652,
-      "sha256": "a4ca131f041c89f7470bcda504db08ae7fd582676c3ab82d3161dad8509f5254"
+      "bytes": 11264,
+      "sha256": "891c1338474fc068f9235a3b34cf9554f02092bcd62697295281da71939d3fea"
     },
     {
       "path": "rvk/shaders/parallax.glsl",
@@ -1740,8 +1755,8 @@
     },
     {
       "path": "rvk/shaders/rock_objects.glsl",
-      "bytes": 4164,
-      "sha256": "1ef006191651256dbb9940881f3051977eeadb9ca57d5426719ed12f1d96a9ee"
+      "bytes": 6135,
+      "sha256": "21485abc2d207acbd469e321d9ff52dbb602778fa413f95828e08d28a7b123ec"
     },
     {
       "path": "rvk/shaders/rock_shape.glsl",
@@ -1800,8 +1815,8 @@
     },
     {
       "path": "rvk/shaders/sky_glow.frag",
-      "bytes": 16696,
-      "sha256": "dcf84882d1e0c943d11e002f4882272da68ffeced817547a14051668b5e1bac1"
+      "bytes": 16812,
+      "sha256": "d6842344b68c7c6a8ccd91a97d642228158b839d32515d5bd4a938abc899c215"
     },
     {
       "path": "rvk/shaders/smoke.frag",
@@ -1875,8 +1890,8 @@
     },
     {
       "path": "rvk/shaders/terrain.glsl",
-      "bytes": 74013,
-      "sha256": "386ad218b3091f9ae11d548d5831f4bba93240872ee76f7b4a8fadacc1279f72"
+      "bytes": 73984,
+      "sha256": "b028c2554be0acda539a1549d237c3b7e69cd4be933da2cfae927efd9aa1a97f"
     },
     {
       "path": "rvk/shaders/terrain_rock.glsl",
@@ -1890,8 +1905,8 @@
     },
     {
       "path": "rvk/shaders/tonemap.frag",
-      "bytes": 34346,
-      "sha256": "7dbd17b7bd06a9b98dd71f287b0ace4133da7b2b3f16c9f11a208b01863c2dd4"
+      "bytes": 41946,
+      "sha256": "c2697a985d0692ad0e4e86f165e5cff7a008c0a0fe1ed719423e6cc2c828c940"
     },
     {
       "path": "rvk/shaders/tree_fade.glsl",
@@ -1925,8 +1940,8 @@
     },
     {
       "path": "rvk/shaders/water.frag",
-      "bytes": 35952,
-      "sha256": "10f0080bc57e3fee6abd1ea3d6941aeee098c510cbd4ba46d468d7d6fdbae6b0"
+      "bytes": 36339,
+      "sha256": "8ee12013bfc8736047ed5dee079bbf6b82aac8839d955775432a9c4cbaaab25a"
     },
     {
       "path": "rvk/shaders/water.vert",
@@ -1965,13 +1980,13 @@
     },
     {
       "path": "rvk/shaders/window_geometry.glsl",
-      "bytes": 28863,
-      "sha256": "ce8730f2ed66b8b1a85110f41d66d6938ace765c54c2a9718129593cf5b66151"
+      "bytes": 29117,
+      "sha256": "c9ef9392ae6a896697595a7e2fc4633f413c3c3f2b391b0b3e7db331d07425ba"
     },
     {
       "path": "rvk/shaders/window_life.glsl",
-      "bytes": 2563,
-      "sha256": "500d9e7f2712ff48baf3314696617f8b15c7384dd0e27552a55ea4282a4bc7d4"
+      "bytes": 3020,
+      "sha256": "3344cc27760d16da0f41b276e542fbabf773429a9aa8bac7f5cad21a3e9ca92f"
     },
     {
       "path": "rvk/shaders/windows.glsl",
@@ -2020,8 +2035,8 @@
     },
     {
       "path": "rvk/sky.cpp",
-      "bytes": 43423,
-      "sha256": "4ac56357e2110278de6402236212852a307fd0b7d1a1d36f2b88b0f7f349d5bd"
+      "bytes": 43549,
+      "sha256": "839147acd553affc6e412fff31a664fb88014f4270df5218237cf8a9075a0d6b"
     },
     {
       "path": "rvk/sky_styles.h",
@@ -2125,8 +2140,8 @@
     },
     {
       "path": "rvk/water.cpp",
-      "bytes": 105580,
-      "sha256": "40f1d71d24eafb92341b8b6fbae04787ed1e89fc2e73775a18d93a8c7755a688"
+      "bytes": 106251,
+      "sha256": "7e18c3cdfc2c3bab43d7f2c2bbf36400d6d3188cbf2d2e503cdfb6045d779b07"
     },
     {
       "path": "rvk/weather_options.h",
@@ -2198,5 +2213,5 @@
     "SoundRework/",
     "build/"
   ],
-  "notes": "Frozen native renderer source. App and release metadata are committed separately to avoid circular integrity pins."
+  "notes": "Frozen renderer source. App/resource pins are committed separately to avoid circular integrity pins."
 }

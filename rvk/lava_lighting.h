@@ -6,6 +6,20 @@
 #include <vector>
 namespace rvk::lava {
 inline constexpr uint32_t MaxSurfaceLights=8,MaxShadowLights=4;
+// Filter the finished radiance, rather than thresholding an already minified
+// colour texture. The fourth component carries emissive luminance so every mip
+// can reconstruct its glow fraction without losing the small hot cracks.
+inline std::array<float,4> SurfaceEnergy(float r,float g,float b) {
+    float t=std::clamp((r-std::max(g*.55f,b)-.12f)/.43f,0.f,1.f);
+    const float hot=t*t*(3.f-2.f*t),emission=2.4f*.82f*hot;
+    const float total=.55f*(1.f-hot)+emission;
+    return {r*total/2.4f,g*total/2.4f,b*total/2.4f,(.3f*r+.59f*g+.11f*b)*emission/2.4f};
+}
+inline uint32_t SurfacePixel(const float* energy) {
+    const float luminance=.3f*energy[0]+.59f*energy[1]+.11f*energy[2];
+    auto byte=[](float v){return uint32_t(std::clamp(v,0.f,1.f)*255.f+.5f);};
+    return byte(energy[3]/std::max(luminance,1e-8f))<<24 | byte(energy[0])<<16 | byte(energy[1])<<8 | byte(energy[2]);
+}
 // At most 49 world-grid samples, clipped to submitted triangles. Sampling a
 // bounding box would put lamps on dry islands and outside the liquid itself.
 template<class Vertex> std::vector<std::array<float,3>> Samples(const Vertex* vertices,uint32_t count,

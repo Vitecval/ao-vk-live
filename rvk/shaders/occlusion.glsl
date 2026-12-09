@@ -47,6 +47,12 @@ layout(std140, set = 0, binding = 17) uniform Push {
                         // strong the gusts (RVK_SandGusts; 0 none); w: the wind's clock
     vec4 gust3;         // xy: the wind's direction (x z); zw: along and across the wind, what to add to a place's
                         // dot products (its frame, carried with the wind)
+    vec4 areaHazeTint;  // RGB scattering tint; w optical-depth multiplier (0 custom/disabled)
+    vec4 areaHazeLayer; // scale height, eye above measured ground, ground known, sky horizon known
+    vec4 areaFogTint;   // authored climate/time tint; w automatic fog (replaces legacy valley mist)
+    vec4 areaFogLayer;  // extinction per metre, scale height, clear foreground, bank extinction per metre
+    vec4 areaFogEye;    // world eye x/z minus accumulated wind drift, bank size, sky integration distance
+    vec4 areaFogLamp;   // light scattering, extinction, area-aware visual style, bounded lamp radius
 } P;
 
 // A reduced-resolution image at this pixel: of the 4 nearest texels, those at this pixel's depth (the same surface,

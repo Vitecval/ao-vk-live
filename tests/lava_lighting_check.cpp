@@ -5,11 +5,25 @@
 #include "rvk/area_profiles.h"
 #include "rvk/terrain_materials.h"
 #include "rvk/environment_materials.h"
+#include "rvk/material_profiles.h"
 #include <cassert>
 #include <cstdio>
 struct Vertex{float pos[3];};
 int main(){
     using namespace rvk;
+    const auto hot=lava::SurfaceEnergy(1.f,.4f,.04f),cold=lava::SurfaceEnergy(.08f,.08f,.08f);
+    assert(std::abs(hot[0]*2.4f-1.968f)<1e-5f);
+    assert(std::abs(cold[0]*2.4f-.044f)<1e-5f && cold[3]==0.f);
+    std::array<float,4> mixed{};for(int k=0;k<4;++k)mixed[k]=(hot[k]+cold[k])*.5f;
+    const uint32_t pixel=lava::SurfacePixel(mixed.data());
+    const float r=((pixel>>16)&255)/255.f,g=((pixel>>8)&255)/255.f,b=(pixel&255)/255.f,glow=(pixel>>24)/255.f;
+    assert(std::abs(r*2.4f-(1.968f+.044f)*.5f)<.01f);
+    assert(std::abs((.3f*r+.59f*g+.11f*b)*glow-mixed[3])<.004f);
+    assert(lava::SurfacePixel(cold.data())>>24==0);
+    assert(materials::SnowPaintedRock(1010004,206757));
+    assert(materials::SnowPaintedRock(1010016,206758));
+    assert(!materials::SnowPaintedRock(1010006,206758));
+    assert(!materials::SnowPaintedRock(1010004,205836));
     assert(environment::RetainLegacyFunctionalOriginal(1010004,292915));
     assert(!environment::RetainLegacyFunctionalOriginal(1010006,292915));
     assert(!environment::RetainLegacyFunctionalOriginal(1010004,292914));

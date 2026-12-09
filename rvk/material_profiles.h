@@ -23,6 +23,10 @@ inline bool NaturalRock(uint32_t type,uint32_t id) {
     const uint64_t key=uint64_t(type)<<32|id;
     return std::binary_search(std::begin(rockCatalog),std::end(rockCatalog),key);
 }
+inline bool SnowPaintedRock(uint32_t type,uint32_t id) {
+    return (type==1010004 || type==1010016 || type==1010017) &&
+        (id==206757 || id==206758 || id==225718);
+}
 
 inline uint32_t LookupWorld(uint32_t type, uint32_t id)
 {

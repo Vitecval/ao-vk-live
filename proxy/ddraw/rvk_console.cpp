@@ -386,7 +386,9 @@ std::string FormatValue(const RvkSettingInfo& s, float v)
         const char* names[]={"Off","Automatic (area and time)","Fireflies","Dust","Spores","Spirit motes","Snow crystals","Embers","Ash"};
         return names[std::clamp(int(std::lround(v)),0,8)];
     }
+    if(std::strcmp(s.name,"RVK_VisualStyle")==0)return v>.5f ? "Cyberpunk":"Horizon";
     if(std::strcmp(s.name,"RVK_SkyStyle")==0)return v>.5f ? "Soft skies and starry nights":"Current / custom sky";
+    if(std::strcmp(s.name,"RVK_HazeMode")==0)return v>.5f ? "Playfield aware":"Custom distances";
     if (std::strcmp(s.name,"RVK_DayCycle")==0) {
         const char* names[]={"Original", "Legacy custom day length", "Enhanced Daylight (happier)", "Legacy permanent day", "Legacy permanent night"};
         return names[std::clamp(int(std::lround(v)),0,4)];

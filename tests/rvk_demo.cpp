@@ -13,6 +13,7 @@
 #include "mesh_id.h"
 #include "sky_styles.h"
 #include "rock_clusters.h"
+#include "cyberpunk_style.h"
 #include <cstddef>
 
 #include <chrono>
@@ -1898,6 +1899,30 @@ int g_shinePass = -1;             // --shine-pass 0|1: the shadow test with a sm
                                   // armour's shine
 bool g_uiWindow = false;          // --ui-window: the shadow test with an interface window (the interface layer) and a
                                   // red "mouse pointer" drawn on the frame after it, over the window
+bool g_uiAtlas = false;           // --ui-atlas: AO-style 16-bit UI atlas, text/shadow order and depth testing
+bool g_uiAtlasCached = false;     // --ui-atlas-cached: also reuse the UI layer between redraws
+float g_cyberpunkStyle=0.f,g_stylePower=1.f;
+
+// Same profile table as the production settings overlay. Only render fixture
+// controls are supplied here; game quality/resource budgets are left alone.
+template<typename D>void ApplyDemoCyberpunk(D& dev){
+    if(cyberpunk::Strength(g_cyberpunkStyle,g_stylePower)<=0.f)return;
+    auto e=[](const char* key,float saved){return cyberpunk::Effective(key,saved,g_cyberpunkStyle,g_stylePower);};
+    dev.SetKnob(Knob::VisualStyle,g_cyberpunkStyle);dev.SetKnob(Knob::StylePower,g_stylePower);
+    for(const auto& row:cyberpunk::kOverrides)if(int knob=KnobByName(row.key);knob>=0)
+        dev.SetKnob(Knob(knob),e(row.key,row.target));
+    dev.SetHdr(true);dev.SetPixelLighting(true);dev.SetLightOverride(true);dev.SetNormalMaps(true,1);
+    Device::PbrSettings pbr;pbr.enabled=true;pbr.albedoMaps=true;dev.SetPbr(pbr);
+    dev.SetPointLightIntensity(e("RVK_PtLight",.25f),e("RVK_PtLight",.25f));
+    dev.SetTonemap(e("RVK_Knee",.85f),e("RVK_Exposure",1));
+    dev.SetBloom(e("RVK_Bloom",1),e("RVK_BloomThr",.5f));
+    dev.SetAo(e("RVK_Ao",1),1);dev.SetGi(e("RVK_Gi",1),4);
+    dev.SetVolume(e("RVK_Volume",.5f),e("RVK_VolHaze",.5f),1,1,.1f);
+    dev.SetSsr(e("RVK_Ssr",.8f),e("RVK_SsrWater",.25f),e("RVK_SsrGloss",.6f),e("RVK_SsrWet",0));
+    dev.SetGrading(e("RVK_Saturation",1),e("RVK_Contrast",1),e("RVK_Warmth",0),0,e("RVK_NightTint",.25f),0);
+    dev.SetDarkness(e("RVK_Darkness",0),1);
+    SkyColours colours;for(unsigned i=0;i<kSkyKeyCount;++i)colours.keys[i]=kSoftSky[i];dev.SetSkyColours(colours);
+}
 bool g_hideUi = false;            // --hide-ui: the interface hidden (SetHideInterface, Ctrl+Shift+H in game)        // --grass-shadow 0|1: RVK_GrassShadow
 float g_grassStyle[5] = {1, 1, 1, 1, 1};   // --grass-style V,F,G,U,T: variety, flowers, glow, gusts, trails (SetGrassStyle)
 float g_grassBenchYaw = 0.0f;  // --grass-bench-yaw R: the bench's camera turned R radians (pi: into the sun)
@@ -2243,6 +2268,8 @@ bool g_retailCliffFixture=false;
 int g_groundCliffProbe=0,g_groundDiagonal=-1;
 bool g_groundCoarseNormals=false,g_groundSnowIdentityControl=false,g_groundKnownNormal=false;
 bool g_snowGroundFixture=false;
+bool g_groundCitySeam=false;
+int g_groundAtlasProbe=0;
 bool g_snowAuthoredFixture=false;
 bool g_groundUntiled=false;
 std::string g_groundArtDir; // test-only: actual source-aligned terrain material fixture
@@ -2276,6 +2303,11 @@ void RunNativeGroundTest(D& dev, int frames, const std::string& shot)
             tiles.push_back(dev.CreateTexture(kTex, kTex, px.data()));
             if(g_snowGroundFixture)dev.SetTextureRdbId(tiles.back(),g_groundSnowIdentityControl ? 28u+t:t==0 ? 437u:751u+t,1010006u,0,false,g_snowAuthoredFixture);
             if(g_snowAuthoredFixture)dev.SetMaterialMaps(tiles.back(),nullptr,dev.CreateTexture(kTex,kTex,px.data()),false);
+            if(g_groundCitySeam){
+                const uint32_t ids[4]={18,19,20,180};
+                dev.SetTextureRdbId(tiles.back(),ids[t],1010006,0,false,t==1);
+                if(t==1){auto repaint=Checker(kTex,4,0xFF999999,0xFF202020);dev.SetMaterialMaps(tiles.back(),nullptr,dev.CreateTexture(kTex,kTex,repaint.data()),false);}
+            }
         } else {
             constexpr uint32_t ids[kTiles]={1u,5u,12u,17u};
             const std::string stem="1010006_"+std::to_string(ids[t]);
@@ -2333,6 +2365,7 @@ void RunNativeGroundTest(D& dev, int frames, const std::string& shot)
         dev.SetNormalMaps(false, 0.0f);
     }
     auto height = [](float x, float z) {
+        if(g_groundAtlasProbe)return 0.f;
         float t = std::clamp((z - 150.0f) / 12.0f, 0.0f, 1.0f);
         t = t * t * (3 - 2 * t);
         return 2.0f * std::sin(x * 0.05f) * std::cos(z * 0.04f) +
@@ -2359,7 +2392,7 @@ void RunNativeGroundTest(D& dev, int frames, const std::string& shot)
     Texture* transparentFirst = g_nativeCoverageTest ? dev.CreateTexture(16, 16, transparentPixels.data()) : nullptr;
     // The lightmap: a 4-bit value a cell (packed, the high nibble first), and the palette at a shade of 0.45.
     auto packed = std::make_shared<std::vector<uint8_t>>(size_t(kCells / 2) * kCells);
-    auto shadeAt = [&](uint32_t c, uint32_t r) { return uint8_t(6 + (hash(c / 3, r / 3) % 10)); };
+    auto shadeAt = [&](uint32_t c, uint32_t r) { return uint8_t(g_groundAtlasProbe ? 5+c*10/(kCells-1):6 + (hash(c / 3, r / 3) % 10)); };
     for (uint32_t r = 0; r < kCells; ++r)
         for (uint32_t c = 0; c < kCells; c += 2)
             (*packed)[size_t(r) * (kCells / 2) + c / 2] = uint8_t(shadeAt(c, r) << 4 | shadeAt(c + 1, r));
@@ -2384,10 +2417,11 @@ void RunNativeGroundTest(D& dev, int frames, const std::string& shot)
     for (uint32_t pz = 0; pz < kCells / kPatch; ++pz)
         for (uint32_t px = 0; px < kCells / kPatch; ++px) {
             GamePatch gp;
-            std::vector<uint32_t> lm(kPatch * kPatch);
-            for (uint32_t j = 0; j < kPatch; ++j)
-                for (uint32_t i = 0; i < kPatch; ++i) lm[j * kPatch + i] = grey(shadeAt(px * kPatch + i, pz * kPatch + j));
-            gp.lightmap = dev.CreateTexture(kPatch, kPatch, lm.data());
+            const uint32_t lmSize=g_groundAtlasProbe==2?kCells:kPatch;
+            std::vector<uint32_t> lm(lmSize * lmSize);
+            for (uint32_t j = 0; j < lmSize; ++j)
+                for (uint32_t i = 0; i < lmSize; ++i) lm[j * lmSize + i] = grey(shadeAt((g_groundAtlasProbe==2?0:px*kPatch)+i,(g_groundAtlasProbe==2?0:pz*kPatch)+j));
+            gp.lightmap = dev.CreateTexture(lmSize, lmSize, lm.data());
             for (uint32_t t = 0; t < kTiles; ++t) {
                 Chunk ch{t, {}, {}};
                 for (uint32_t j = 0; j < kPatch; ++j)
@@ -2405,6 +2439,7 @@ void RunNativeGroundTest(D& dev, int frames, const std::string& shot)
                             const float uv[4][2] = {{a, 1 - b}, {1 - b, 1 - a}, {1 - a, b}, {b, a}};
                             const float x = (c + a) * kCell, z = (r + b) * kCell;
                             VtxTerrain v{x, height(x, z), z, 0, 1, 0, uv[turn][0], uv[turn][1], (i + a) / kPatch, (j + b) / kPatch};
+                            if(g_groundAtlasProbe==2){v.u1=(c+a)/kCells;v.v1=(r+b)/kCells;}
                             if(g_retailCliffFixture && z>=152) v.z-=std::max(v.y-10.f,0.f)*.28f;
                             if(g_groundUntiled){v.u0*=1.0f+.04f*float((c+r)%3);v.v0*=.97f;}
                             normalAt(x, z, &v.nx);
@@ -2492,7 +2527,7 @@ void RunNativeGroundTest(D& dev, int frames, const std::string& shot)
                 for(int i=0;i<6;++i)dev.AddSandPrint(198.f+(i&1 ? .13f:-.13f),94.f+float(i)*.45f,0.f,1.f);
         }
         const float ex=200.0f+(g_grassLifetimeTest ? 14.0f*std::sin(float(frame)*.01f) : 0.0f);
-        const Vector eye=g_groundDecorationFixture ? Vector{g_eye[0],g_eye[1],g_eye[2]} : g_groundFarView ? Vector{200.0f,160.0f,-420.0f} : Vector{ex, height(ex, 90.0f) + (g_retailCliffFixture ? 38.0f : g_snowGroundFixture ? 2.f:14.0f), 90.0f};
+        const Vector eye=g_groundAtlasProbe ? Vector{400.f,12.f,350.f}:g_groundDecorationFixture ? Vector{g_eye[0],g_eye[1],g_eye[2]} : g_groundFarView ? Vector{200.0f,160.0f,-420.0f} : Vector{ex, height(ex, 90.0f) + (g_retailCliffFixture ? 38.0f : g_snowGroundFixture ? 2.f:14.0f), 90.0f};
         const float yaw = 1.5708f + g_terrainYaw + (g_grassLifetimeTest ? .2f*std::sin(float(frame)*.013f) : 0.0f);
         const Vector at=g_groundDecorationFixture ? Vector{eye.x+std::cos(g_viewYaw)*std::cos(g_viewPitch),eye.y-std::sin(g_viewPitch),eye.z+std::sin(g_viewYaw)*std::cos(g_viewPitch)} : Vector{eye.x + std::cos(yaw), eye.y - 0.25f, eye.z + std::sin(yaw)};
         dev.SetTransform(View, LookAtLH(eye, at, {0, 1, 0}));
@@ -2558,6 +2593,7 @@ void RunNativeGroundTest(D& dev, int frames, const std::string& shot)
         dev.SetTextureStageState(0, TSS_ALPHAARG1, TA_TEXTURE);
         dev.SetDrawVisual(uint32_t(VisualKind::Terrain), "AnarchyGround_t");
         if (g_grassCombined) {
+            if(g_groundAtlasProbe){dev.SetTextureStageState(0,TSS_ADDRESSU,TADDRESS_CLAMP);dev.SetTextureStageState(0,TSS_ADDRESSV,TADDRESS_CLAMP);}
             dev.SetRenderState(RS_LIGHTING,g_nativeUnlitCombined ? 0 : 1);
             dev.SetRenderState(RS_AMBIENT,0xFF515151);
             dev.SetRenderState(RS_ALPHABLENDENABLE,0);
@@ -2962,6 +2998,12 @@ float g_causticReceiverIntensity=1.f,g_causticReceiverIntensityNext=-1.f;
 bool g_causticReceiverWater=true;
 std::string g_causticReceiverSource;
 int g_gridSignTest=-1;
+bool g_cyberpunkCityTest=false;
+int g_cityFillScenario=-1;
+bool g_cityFillOrdinary=false;
+bool g_gridSignAdditive=false,g_gridSignStaleView=false;
+int g_cyberpunkSignCount=1;
+uint32_t g_cyberpunkWallId=5944;
 float g_gridSignGlow=0.f;
 std::string g_gridSignSource;
 
@@ -2976,18 +3018,41 @@ void RunGridSignTest(Device& dev,int frames,const std::string& shot)
     const uint32_t warm=0xFFFF8040;auto* lamp=dev.CreateTexture(1,1,&warm);
     struct V{float x,y,z,nx,ny,nz,u,v;};
     const V sign[]={{-4,1,0,0,0,-1,0,1},{-4,3,0,0,0,-1,0,0},{4,1,0,0,0,-1,1,1},{4,3,0,0,0,-1,1,0}};
+    struct EmissiveV{float x,y,z,nx,ny,nz;uint32_t colour;float u,v;};
+    EmissiveV additive[4];for(int i=0;i<4;++i){const auto& v=sign[i];additive[i]={v.x,v.y,v.z,v.nx,v.ny,v.nz,0xffffffffu,v.u,v.v};}
     const V control[]={{-4,4,0,0,0,-1,0,1},{-4,4.7f,0,0,0,-1,0,0},{-3.3f,4,0,0,0,-1,1,1},{-3.3f,4.7f,0,0,0,-1,1,0}};
+    const V floor[]={{-18,0,-18,0,1,0,0,0},{-18,0,20,0,1,0,0,16},{18,0,-18,0,1,0,16,0},{18,0,20,0,1,0,16,16}};
+    const V wall[]={{-15,0,2,0,0,-1,0,1},{-15,7,2,0,0,-1,0,0},{15,0,2,0,0,-1,5,1},{15,7,2,0,0,-1,5,0}};
+    auto grey=Checker(128,16,0xFF686B70,0xFF62656A);
+    auto* concrete=dev.CreateTexture(128,128,grey.data());auto* cladding=dev.CreateTexture(128,128,grey.data());
+    dev.SetTextureRdbId(concrete,5942,1010004,0);dev.SetTextureRdbId(cladding,g_cyberpunkWallId,1010004,0);
     const uint16_t ix[]={0,1,2,2,1,3};
     const Material material{{1,1,1,1},{1,1,1,1},{0,0,0,0},{1,1,1,1},0};
     dev.SetHdr(true);dev.SetTonemap(1,1);dev.SetBloom(1,.5f);dev.SetSkyPlayfield(152);dev.SetSkyTime(1000);
     dev.SetKnob(Knob::NightGlow,g_gridSignGlow);dev.SetKnob(Knob::LightGlow,g_gridSignGlow);
+    if(g_cyberpunkCityTest){
+        dev.SetSkyPlayfield(705);dev.SetPointShadows(4);dev.SetLightOverride(true);
+        dev.SetNormalMaps(true,1);Device::PbrSettings pbr;pbr.enabled=true;dev.SetPbr(pbr);
+        dev.SetSsr(.8f,.25f,.6f,0);ApplyDemoCyberpunk(dev);
+        if(g_pbrDebug){pbr.debug=g_pbrDebug;dev.SetPbr(pbr);}
+    }
     for(int frame=0;frame<frames;++frame){
+        if(g_profileWindow && frame==frames/2)dev.ProfileWindow(true,"");
+        if(g_profileWindow && frame==frames-1)dev.ProfileWindow(false,"city window: ");
         if(frame==frames-1){dev.RequestScreenshot(shot);dev.RequestFrameDump("grid-sign-frame.txt");}
         dev.BeginFrame();dev.SetViewport({0,0,g_width,g_height,0,1});dev.Clear(CLEAR_TARGET|CLEAR_ZBUFFER,0xFF101820,1);
+        if(g_cityFillScenario>=0){
+            const bool enabled=g_cityFillScenario==0 || ((g_cityFillScenario==1 || g_cityFillScenario==3) && frame<frames/2);
+            Light area{};area.type=LIGHT_POINT;area.position={-50,50,50};area.direction={0,0,1};area.range=250;
+            area.diffuse={.91f,.87f,.60f,1};area.attenuation0=1.33f;area.attenuation1=.0004f;area.attenuation2=g_cityFillOrdinary?.002f:.00158f;
+            if(enabled)dev.SetLight(1,area);dev.LightEnable(1,enabled);
+            if(g_cityFillScenario==3 && frame==frames/2)dev.SetSkyPlayfield(710);
+        }
         dev.SetTransform(World,Identity());dev.SetTransform(View,LookAtLH({0,2.5f,-8},{0,2.5f,0},{0,1,0}));
         dev.SetTransform(Projection,PerspectiveLH(kPi/3,float(g_width)/g_height,.1f,100));
         dev.SetDrawVisual(uint32_t(VisualKind::Static),"RTriMesh_t");dev.SetMaterial(material);dev.SetPixelLighting(true);
-        dev.SetRenderState(RS_LIGHTING,1);dev.SetRenderState(RS_AMBIENT,0xFF19324B);
+        const bool cityNight=g_cyberpunkCityTest && g_sunDirSet && g_sunDir[1]>0;
+        dev.SetRenderState(RS_LIGHTING,1);dev.SetRenderState(RS_AMBIENT,g_cyberpunkCityTest?(cityNight?0xFF101218:0xFF7E7E7E):0xFF19324B);
         dev.SetRenderState(RS_DIFFUSEMATERIALSOURCE,MCS_MATERIAL);dev.SetRenderState(RS_AMBIENTMATERIALSOURCE,MCS_MATERIAL);dev.SetRenderState(RS_EMISSIVEMATERIALSOURCE,MCS_MATERIAL);
         dev.SetRenderState(RS_ZENABLE,1);dev.SetRenderState(RS_ZWRITEENABLE,1);dev.SetRenderState(RS_ZFUNC,CMP_LESSEQUAL);dev.SetRenderState(RS_CULLMODE,CULL_NONE);
         dev.SetRenderState(RS_ALPHATESTENABLE,0);dev.SetRenderState(RS_ALPHABLENDENABLE,1);dev.SetRenderState(RS_SRCBLEND,BLEND_SRCALPHA);dev.SetRenderState(RS_DESTBLEND,BLEND_INVSRCALPHA);
@@ -2995,11 +3060,36 @@ void RunGridSignTest(Device& dev,int frames,const std::string& shot)
         dev.SetTextureStageState(0,TSS_ALPHAOP,TOP_SELECTARG1);dev.SetTextureStageState(0,TSS_ALPHAARG1,TA_TEXTURE);dev.SetTextureStageState(1,TSS_COLOROP,TOP_DISABLE);
         dev.SetTextureStageState(0,TSS_ADDRESSU,TADDRESS_CLAMP);dev.SetTextureStageState(0,TSS_ADDRESSV,TADDRESS_CLAMP);
         dev.SetTextureStageState(0,TSS_MINFILTER,TFN_LINEAR);dev.SetTextureStageState(0,TSS_MAGFILTER,TFG_LINEAR);dev.SetTexture(1,nullptr);
-        dev.SetTexture(0,face);dev.DrawIndexedPrimitive(TriangleList,FVF_XYZ|FVF_NORMAL|(1u<<8),sign,4,ix,6);
+        if(g_cyberpunkCityTest){
+            Material opaque=material;opaque.emissive={0,0,0,0};dev.SetMaterial(opaque);
+            dev.SetRenderState(RS_ALPHABLENDENABLE,0);dev.SetKnob(Knob::BuildingHD,1);
+            Light sun{};sun.type=LIGHT_DIRECTIONAL;sun.direction={.3f,g_sunDirSet?g_sunDir[1]:-.7f,1};sun.diffuse={.55f,.55f,.55f,1};
+            if(cityNight)sun.diffuse={.025f,.03f,.045f,1};
+            dev.SetLight(0,sun);dev.LightEnable(0,true);
+            dev.SetTexture(0,concrete);dev.DrawIndexedPrimitive(TriangleList,FVF_XYZ|FVF_NORMAL|(1u<<8),floor,4,ix,6);
+            dev.SetTexture(0,cladding);dev.DrawIndexedPrimitive(TriangleList,FVF_XYZ|FVF_NORMAL|(1u<<8),wall,4,ix,6);
+            dev.SetMaterial(material);
+        }
+        dev.SetTexture(0,face);
+        if(g_gridSignAdditive){
+            Material native=material;native.diffuse.a=.2f;dev.SetMaterial(native);
+            dev.SetRenderState(RS_EMISSIVEMATERIALSOURCE,MCS_COLOR1);
+            dev.SetRenderState(RS_ALPHABLENDENABLE,1);dev.SetRenderState(RS_DESTBLEND,BLEND_ONE);
+            dev.SetTextureStageState(0,TSS_ALPHAARG1,TA_DIFFUSE);
+        }
+        for(int j=0;j<(g_cyberpunkCityTest?g_cyberpunkSignCount:1);++j){
+            auto world=Identity();if(j){world.m[3][0]=float((j-1)%5-2)*5;world.m[3][1]=4.f+float((j-1)/5)*3;world.m[3][2]=1.f;}dev.SetTransform(World,world);
+            if(g_gridSignAdditive)dev.DrawIndexedPrimitive(TriangleList,FVF_XYZ|FVF_NORMAL|FVF_DIFFUSE|(1u<<8),additive,4,ix,6);
+            else dev.DrawIndexedPrimitive(TriangleList,FVF_XYZ|FVF_NORMAL|(1u<<8),sign,4,ix,6);
+        }
+        dev.SetTransform(World,Identity());
+        dev.SetMaterial(material);dev.SetRenderState(RS_EMISSIVEMATERIALSOURCE,MCS_MATERIAL);
+        dev.SetRenderState(RS_DESTBLEND,BLEND_INVSRCALPHA);dev.SetTextureStageState(0,TSS_ALPHAARG1,TA_TEXTURE);
         dev.SetTexture(0,lamp);dev.DrawIndexedPrimitive(TriangleList,FVF_XYZ|FVF_NORMAL|(1u<<8),control,4,ix,6);
+        if(g_gridSignStaleView)dev.SetTransform(View,LookAtLH({.66f,2.27f,-10.55f},{.66f,2.27f,0},{0,1,0}));
         dev.EndFrame();
     }
-    dev.DestroyTexture(face);dev.DestroyTexture(lamp);
+    dev.DestroyTexture(face);dev.DestroyTexture(lamp);dev.DestroyTexture(concrete);dev.DestroyTexture(cladding);
 }
 
 // Actual offscreen render/resize test. Pixel-sized UI quads are deliberately
@@ -4377,6 +4467,11 @@ std::string g_skyMoonArt;
 bool g_skyMoonAbove=false;
 bool g_skyGroundCombined=false;
 float g_skyCameraOffset=0.f;
+bool g_areaHazeTest=false,g_areaHazeFog=false;
+Vector g_areaHazeEye{0,20,0};
+float g_areaFogBanks=1;
+int g_areaFogLamps=0;
+float g_areaFogLampHeight=12.f,g_areaFogLampRange=14.f,g_areaFogLampGlow=1.f,g_areaFogLampVolume=0.f;
 float g_skyClouds=0.f,g_skyTraffic=0.f,g_worldLife=1.f;
 bool g_worldLifeLab=false;
 bool g_procSky = true;                        // --proc-sky 0|1: RVK_ProcSky
@@ -4522,6 +4617,59 @@ void DrawDemoPuffs(D& dev, Vector eye, float yaw, Texture* const* puffTex, const
     dev.SetRenderState(RS_ZWRITEENABLE, 1);
     dev.SetTextureStageState(0, TSS_ALPHAOP, TOP_SELECTARG1);
     dev.SetDrawVisual(0, nullptr);
+}
+
+template <typename D>
+void RunAreaHazeTest(D& dev,int frames,const std::string& shot,const std::string& dump)
+{
+    dev.SetVolume(0,0,0,0,0);dev.SetNativeGroundOn(false);dev.SetKnob(Knob::TerraBlend,0);
+    dev.SetSkyPlayfield(g_skyZone);dev.SetKnob(Knob::Mist,g_mist);
+    dev.SetFogBanks(g_areaFogBanks,g_fogBankForce);
+    if(g_areaFogLamps>0){dev.SetKnob(Knob::LightGlow,g_areaFogLampGlow);dev.SetVolume(g_areaFogLampVolume,0,0,0,0);}
+    std::vector<uint32_t> paint(32*32);
+    for(int y=0;y<32;++y)for(int x=0;x<32;++x)paint[y*32+x]=((x/4+y/4)&1)?0xff505860u:0xff303840u;
+    Texture* stone=dev.CreateTexture(32,32,paint.data());
+    const float distances[]={10,100,200,360},centres[]={-.72f,-.24f,.24f,.72f};
+    struct Ground {float x,y,z,nx,ny,nz,u,v,s,t;};
+    std::vector<Ground> ground;
+    for(int z=0;z<5;++z)for(int x=-5;x<5;++x){
+        Ground q[4]={{x*5.f,0,z*5.f,0,1,0,0,0,0,0},{(x+1)*5.f,0,z*5.f,0,1,0,1,0,1,0},
+            {(x+1)*5.f,0,(z+1)*5.f,0,1,0,1,1,1,1},{x*5.f,0,(z+1)*5.f,0,1,0,0,1,0,1}};
+        for(int k:{0,1,2,0,2,3})ground.push_back(q[k]);
+    }
+    for(int frame=0;frame<frames;++frame){
+        if(frame==frames-1){dev.RequestScreenshot(shot);if(!dump.empty())dev.RequestFrameDump(dump);}
+        if(g_profileWindow && frame==frames/2)dev.ProfileWindow(true,"");
+        if(g_profileWindow && frame==frames-1)dev.ProfileWindow(false,"haze window: ");
+        dev.BeginFrame();dev.SetViewport({0,0,g_width,g_height,0,1});dev.Clear(CLEAR_TARGET|CLEAR_ZBUFFER,0xff71879au,1);
+        dev.SetTransform(World,Identity());dev.SetTransform(View,LookAtLH(g_areaHazeEye,{g_areaHazeEye.x,g_areaHazeEye.y,g_areaHazeEye.z+1},{0,1,0}));
+        dev.SetTransform(Projection,PerspectiveLH(kPi/3,float(g_width)/g_height,.3f,1200));
+        dev.SetRenderState(RS_CULLMODE,CULL_NONE);dev.SetRenderState(RS_ZENABLE,1);dev.SetRenderState(RS_ZWRITEENABLE,1);
+        dev.SetRenderState(RS_ALPHABLENDENABLE,0);dev.SetRenderState(RS_FOGENABLE,g_areaHazeFog?1:0);dev.SetRenderState(RS_FOGCOLOR,0xff71879a);
+        dev.SetRenderState(RS_FOGVERTEXMODE,3);dev.SetRenderState(RS_FOGSTART,FloatBits(10000));dev.SetRenderState(RS_FOGEND,FloatBits(20000));
+        dev.SetTextureStageState(0,TSS_COLOROP,TOP_SELECTARG1);dev.SetTextureStageState(0,TSS_COLORARG1,TA_TEXTURE);
+        dev.SetTextureStageState(1,TSS_COLOROP,TOP_DISABLE);dev.SetTexture(0,stone);
+        Light sun{};sun.type=LIGHT_DIRECTIONAL;sun.direction={g_sunDir[0],g_sunDir[1],g_sunDir[2]};sun.diffuse={1,1,1,1};
+        dev.SetLight(0,sun);dev.LightEnable(0,true);dev.SetRenderState(RS_LIGHTING,1);
+        for(int i=0;i<g_areaFogLamps;++i){
+            Light lamp{};lamp.type=LIGHT_POINT;lamp.position={float(i%8)*7.f-24.5f,g_areaFogLampHeight,35.f+float(i/8)*12.f};
+            lamp.diffuse={2.f,1.6f,1.05f,1.f};lamp.range=g_areaFogLampRange;lamp.attenuation0=.3f;lamp.attenuation1=.08f;lamp.attenuation2=.02f;
+            dev.SetLight(uint32_t(i+1),lamp);dev.LightEnable(uint32_t(i+1),true);
+        }
+        dev.SetDrawVisual(uint32_t(VisualKind::Terrain),"haze ground sample");
+        dev.DrawPrimitive(TriangleList,FVF_XYZ|FVF_NORMAL|(2<<8),ground.data(),uint32_t(ground.size()));
+        dev.SetDrawVisual(uint32_t(VisualKind::Static),"haze distance panels");dev.SetRenderState(RS_LIGHTING,0);
+        for(int i=0;i<4;++i){
+            float d=distances[i],x=centres[i]*d*.577350269f*float(g_width)/g_height;
+            float w=d*.577350269f*.105f*float(g_width)/g_height,h=d*.577350269f*.5f;
+            x+=g_areaHazeEye.x;d+=g_areaHazeEye.z;const float y=g_areaHazeEye.y;
+            VtxMesh q[4]={{x-w,y-h,d,0,0,-1,0xffffffffu,0,0},{x+w,y-h,d,0,0,-1,0xffffffffu,4,0},
+                {x+w,y+h,d,0,0,-1,0xffffffffu,4,4},{x-w,y+h,d,0,0,-1,0xffffffffu,0,4}};
+            dev.DrawPrimitive(TriangleFan,kFvfMesh,q,4);
+        }
+        dev.SetDrawVisual(0,nullptr);dev.EndFrame();
+    }
+    dev.DestroyTexture(stone);
 }
 
 template <typename D>
@@ -5088,6 +5236,14 @@ void RunWaterScene(D& dev, int frames, const std::string& shot)
 template <typename D>
 void RunShadowTest(D& dev, int frames, const std::string& shot, int cacheTest, int frameMs, const std::string& dump)
 {
+    Texture* uiAtlas = nullptr;
+    if (g_uiAtlas) {
+        std::vector<uint16_t> pixels(256*256, 0);
+        for (int y=0;y<64;++y) for (int x=0;x<64;++x)
+            pixels[y*256+x] = x<32 ? 0xFFFF : ((x%8==0 || y%8==0) ? 0xFFFF : 0x0000);
+        uiAtlas=dev.CreateTexture(256,256,Format::A4R4G4B4,1);
+        dev.UpdateTexture(uiAtlas,0,0,0,256,256,pixels.data(),512);
+    }
     auto groundPixels = Checker(64, 8, 0xFFC8C0B0, 0xFFA09888);
     auto fencePixels = Checker(64, 8, 0xFF806040, 0x00000000);
     Texture* ground = dev.CreateTexture(64, 64, groundPixels.data());
@@ -5172,6 +5328,11 @@ void RunShadowTest(D& dev, int frames, const std::string& shot, int cacheTest, i
         sun.type = LIGHT_DIRECTIONAL;
         sun.diffuse = {0.9f, 0.85f, 0.75f, 1};
         sun.direction = {0.55f, -0.7f, 0.45f};
+        if(g_uiAtlas && g_sunDirSet) {
+            sun.direction={g_sunDir[0],g_sunDir[1],g_sunDir[2]};
+            dev.SetDrawVisual(uint32_t(VisualKind::Sky),"GenericMeshObject_t");
+            dev.SetDrawVisual(0,nullptr);
+        }
         dev.SetLight(0, sun);
         dev.LightEnable(0, true);
         if (g_clouds) {                          // (--clouds: the sky's puffs, the sky shrunk to the scene)
@@ -5528,10 +5689,32 @@ void RunShadowTest(D& dev, int frames, const std::string& shot, int cacheTest, i
             dev.SetTextureStageState(0, TSS_COLOROP, TOP_SELECTARG2);
             dev.SetTextureStageState(0, TSS_ALPHAOP, TOP_SELECTARG2);
             dev.SetTextureStageState(0, TSS_ALPHAARG2, TA_DIFFUSE);
-            dev.InterfaceBegin(true);
+            const bool redraw=!g_uiAtlasCached || frame%3==0;
+            dev.InterfaceBegin(redraw);
+            if(redraw) {
             VtxRhwDiffuse window[4] = {{300, 200, 0, 1, 0xE0304060}, {700, 200, 0, 1, 0xE0304060},
                                        {300, 450, 0, 1, 0xE0304060}, {700, 450, 0, 1, 0xE0304060}};
             dev.DrawPrimitive(TriangleStrip, kFvfRhwDiffuse, window, 4);
+            if(g_uiAtlas) {
+                dev.SetRenderState(RS_FOGENABLE,0);
+                dev.SetRenderState(RS_ZENABLE,1);dev.SetRenderState(RS_ZWRITEENABLE,1);dev.SetRenderState(RS_ZFUNC,CMP_LESS);
+                dev.SetRenderState(RS_ALPHATESTENABLE,1);dev.SetRenderState(RS_ALPHAFUNC,CMP_GREATER);dev.SetRenderState(RS_ALPHAREF,0);
+                dev.SetTexture(0,uiAtlas);dev.SetTexture(1,nullptr);
+                dev.SetTextureStageState(1,TSS_COLOROP,TOP_DISABLE);
+                dev.SetTextureStageState(0,TSS_COLOROP,TOP_MODULATE);dev.SetTextureStageState(0,TSS_COLORARG1,TA_TEXTURE);dev.SetTextureStageState(0,TSS_COLORARG2,TA_DIFFUSE);
+                dev.SetTextureStageState(0,TSS_ALPHAOP,TOP_MODULATE);dev.SetTextureStageState(0,TSS_ALPHAARG1,TA_TEXTURE);
+                dev.SetTextureStageState(0,TSS_TEXCOORDINDEX,0);
+                dev.SetTextureStageState(0,TSS_MINFILTER,TFN_LINEAR);dev.SetTextureStageState(0,TSS_MAGFILTER,TFG_LINEAR);dev.SetTextureStageState(0,TSS_MIPFILTER,TFP_NONE);
+                for(int pass=0;pass<2;++pass){
+                    const float o=float(pass);const uint32_t color=pass?0xFF000000:0xFF80E9F3;
+                    VtxRhwDiffuseTex icon[4]={{320+o,220+o,.01f,1,color,0,0},{384+o,220+o,.01f,1,color,.25f,0},
+                                            {320+o,284+o,.01f,1,color,0,.25f},{384+o,284+o,.01f,1,color,.25f,.25f}};
+                    dev.DrawPrimitive(TriangleStrip,kFvfRhwDiffuseTex,icon,4);
+                }
+                dev.SetRenderState(RS_ZENABLE,0);dev.SetRenderState(RS_ALPHATESTENABLE,0);
+                dev.SetTextureStageState(0,TSS_COLOROP,TOP_SELECTARG2);dev.SetTextureStageState(0,TSS_ALPHAOP,TOP_SELECTARG2);
+            }
+            }
             dev.InterfaceEnd();
             VtxRhwDiffuse pointer[4] = {{480, 300, 0, 1, 0xFFFF2020}, {520, 300, 0, 1, 0xFFFF2020},
                                         {480, 340, 0, 1, 0xFFFF2020}, {520, 340, 0, 1, 0xFFFF2020}};
@@ -5544,6 +5727,7 @@ void RunShadowTest(D& dev, int frames, const std::string& shot, int cacheTest, i
             Sleep(DWORD(frameMs));
     }
     dev.DestroyTexture(ground);
+    if(uiAtlas)dev.DestroyTexture(uiAtlas);
     dev.DestroyTexture(grassGround);
     for (Texture* t : puffTex) if (t) dev.DestroyTexture(t);
     dev.DestroyTexture(fence);
@@ -6365,7 +6549,7 @@ int main(int argc, char** argv)
     float headroom = 1.0f;
     double fadeIn = 0.0;
     bool hdr = false;
-    float farHaze=0.0f, hazeStart=400.0f, hazeEnd=1200.0f, terrainFar=1.0f;
+    float farHaze=0.0f, hazeMode=1.0f, hazeStart=400.0f, hazeEnd=1200.0f, terrainFar=1.0f;
     bool noWorldPlayfield=false;
     float bloom = 0.0f, effectGlow = 1.0f, ao = 0.0f, aoRadius = 1.5f, gi = 0.0f, giRadius = 4.0f, volume = 0.0f, volHaze = 1.0f, volShafts = 1.0f, ssr = 0.0f, ssrWet = 0.0f, bloomOcc = 0.15f, neonSat = 0.0f, bloomWide = 0.0f, sunSoft = 0.0f, leaf = 0.0f, nightGlow = 0.0f, contact = 0.0f, sway = 0.0f, bump = 0.0f, grassPush = 1.0f, plantDetail = 1.0f, foliageLod = 35.0f;
     int sunRes = 4096, ptRes = 1024;
@@ -6555,8 +6739,15 @@ int main(int argc, char** argv)
         else if (a == "--screen-card-distance" && i+1<argc)g_screenCardDistance=float(std::atof(argv[++i]));
         else if (a == "--screen-card-offset" && i+1<argc)g_screenCardOffset=float(std::atof(argv[++i]));
         else if (a == "--grid-sign-test" && i+1<argc)g_gridSignTest=std::atoi(argv[++i]);
+        else if (a == "--city-fill-scenario" && i+1<argc)g_cityFillScenario=std::atoi(argv[++i]);
+        else if (a == "--city-fill-ordinary")g_cityFillOrdinary=true;
+        else if (a == "--grid-sign-additive")g_gridSignAdditive=true;
+        else if (a == "--grid-sign-stale-view")g_gridSignStaleView=true;
         else if (a == "--grid-sign-glow" && i+1<argc)g_gridSignGlow=float(std::atof(argv[++i]));
         else if (a == "--grid-sign-source" && i+1<argc)g_gridSignSource=argv[++i];
+        else if (a == "--cyberpunk-city-test") {g_cyberpunkCityTest=true;g_gridSignTest=297746;}
+        else if (a == "--cyberpunk-sign-count" && i+1<argc)g_cyberpunkSignCount=std::clamp(std::atoi(argv[++i]),0,32);
+        else if (a == "--cyberpunk-wall-id" && i+1<argc)g_cyberpunkWallId=uint32_t(std::atoi(argv[++i]));
         else if (a == "--terrain-mixed-hd-fixture" && i+1<argc)g_terrainMixedHdFixture=std::atoi(argv[++i]);
         else if (a == "--terrain-native-fixture") g_terrainNativeFixture=true;
         else if (a == "--native-residency-check") g_nativeResidencyCheck=true;
@@ -6578,6 +6769,8 @@ int main(int argc, char** argv)
         else if (a == "--ground-mode-cycle") g_groundModeCycle=true;
         else if (a == "--native-ground-test") g_nativeGroundTest = true;
         else if (a == "--snow-ground-fixture") g_snowGroundFixture=g_nativeGroundTest=true;
+        else if (a == "--ground-city-seam-fixture") g_groundCitySeam=g_nativeGroundTest=g_groundDetailFixture=true;
+        else if (a == "--ground-atlas-probe" && i+1<argc)g_groundAtlasProbe=std::atoi(argv[++i]);
         else if (a == "--inferno-legacy-lighting") g_infernoLegacyLighting=true;
         else if (a == "--snow-authored-fixture") g_snowAuthoredFixture=g_snowGroundFixture=g_nativeGroundTest=true;
         else if (a == "--retail-cliff-fixture") g_retailCliffFixture = g_nativeGroundTest = g_groundDetailFixture = true;
@@ -6882,6 +7075,16 @@ int main(int argc, char** argv)
         else if (a == "--world-materials-test") { g_worldMaterialsTest = pbrTest = true; hdr = true; g_worldBuildingHD = 1; }
         else if (a == "--mineral-materials-test") { g_mineralMaterialsTest = g_worldMaterialsTest = pbrTest = true; hdr = true; g_worldBuildingHD = 1; }
         else if (a == "--far-haze" && i+1<argc) farHaze=float(std::atof(argv[++i]));
+        else if (a == "--haze-mode" && i+1<argc) hazeMode=float(std::atof(argv[++i]));
+        else if (a == "--area-haze-test") {g_areaHazeTest=true;hdr=true;}
+        else if (a == "--area-haze-fog") g_areaHazeFog=true;
+        else if (a == "--area-haze-eye" && i+3<argc) {g_areaHazeEye.x=float(std::atof(argv[++i]));g_areaHazeEye.y=float(std::atof(argv[++i]));g_areaHazeEye.z=float(std::atof(argv[++i]));}
+        else if (a == "--area-fog-banks" && i+1<argc) g_areaFogBanks=float(std::atof(argv[++i]));
+        else if (a == "--area-fog-lamps" && i+1<argc) g_areaFogLamps=std::clamp(std::atoi(argv[++i]),0,64);
+        else if (a == "--area-fog-lamp-height" && i+1<argc)g_areaFogLampHeight=float(std::atof(argv[++i]));
+        else if (a == "--area-fog-lamp-range" && i+1<argc)g_areaFogLampRange=float(std::atof(argv[++i]));
+        else if (a == "--area-fog-lamp-glow" && i+1<argc)g_areaFogLampGlow=float(std::atof(argv[++i]));
+        else if (a == "--area-fog-lamp-volume" && i+1<argc)g_areaFogLampVolume=float(std::atof(argv[++i]));
         else if (a == "--terrain-far" && i+1<argc) terrainFar=float(std::atof(argv[++i]));
         else if (a == "--haze-start" && i+1<argc) hazeStart=float(std::atof(argv[++i]));
         else if (a == "--haze-end" && i+1<argc) hazeEnd=float(std::atof(argv[++i]));
@@ -6932,6 +7135,10 @@ int main(int argc, char** argv)
         else if (a == "--upscaler" && i + 1 < argc) upscaler = std::atoi(argv[++i]);
         else if (a == "--frame-gen") frameGen = true;
         else if (a == "--ui-window") g_uiWindow = true;
+        else if (a == "--ui-atlas") { g_uiWindow = true;g_uiAtlas=true; }
+        else if (a == "--ui-atlas-cached") { g_uiWindow=true;g_uiAtlas=true;g_uiAtlasCached=true; }
+        else if (a == "--cyberpunk-style" && i+1<argc)g_cyberpunkStyle=float(std::atof(argv[++i]));
+        else if (a == "--style-power" && i+1<argc)g_stylePower=float(std::atof(argv[++i]));
         else if (a == "--shine-pass" && i + 1 < argc) g_shinePass = std::atoi(argv[++i]);
         else if (a == "--frame-gen-toggle" && i + 1 < argc) g_frameGenToggle = std::atoi(argv[++i]);
         else if (a == "--grade" && i + 5 < argc) {   // saturation contrast warmth night-tint vignette
@@ -7186,6 +7393,7 @@ int main(int argc, char** argv)
     dev.SetKnob(rvk::Knob::Headroom, headroom);
     dev.SetKnob(rvk::Knob::TerrainHD, g_worldTerrainHD);
     dev.SetKnob(rvk::Knob::FarHaze,farHaze);
+    dev.SetKnob(rvk::Knob::HazeMode,hazeMode);
     dev.SetKnob(rvk::Knob::TerrainFar,terrainFar);
     dev.SetKnob(rvk::Knob::HazeStart,hazeStart);
     dev.SetKnob(rvk::Knob::HazeEnd,hazeEnd);
@@ -7341,6 +7549,7 @@ int main(int argc, char** argv)
     dev.SetMotionBlurMode(motionMode);
     dev.SetDof(dof > 0.0f, dofBokeh, true, dof, 16.0f, dofFocus, 0.2f, dofFar, 3.0f);
     dev.SetPointShadowFadeIn(fadeIn);    // frames here are milliseconds apart: no fade-in unless asked
+    ApplyDemoCyberpunk(dev);
     if(g_wearFixture){
         if(threaded){ThreadedDevice queued;std::string error;
             if(!queued.Init(nullptr,g_width,g_height,&error)){std::printf("fixture init failed: %s\n",error.c_str());return 1;}
@@ -7484,6 +7693,7 @@ int main(int argc, char** argv)
         tdev.SetPixelLighting(pixelLighting);
         tdev.SetHideInterface(g_hideUi);
         tdev.SetShadows(shadows);
+        ApplyDemoCyberpunk(tdev);
         tdev.SetHdr(hdr);
         tdev.SetBloom(bloom, 1.0f);
         // (Only as asked: the bench's baselines were made without.)
@@ -7567,6 +7777,8 @@ int main(int argc, char** argv)
         RunNativeGroundTest(dev, frames, shot);
     } else if (!g_groundFile.empty()) {
         RunGroundFile(dev, frames, shot);
+    } else if (g_areaHazeTest) {
+        RunAreaHazeTest(dev,frames,shot,dump);
     } else if (g_waterScene) {
         RunWaterScene(dev, frames, shot);
     } else if (shadowTest) {

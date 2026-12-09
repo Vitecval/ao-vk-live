@@ -4,6 +4,7 @@
 // from it (shadow.cpp RenderShadowMap), added to the lit draws (draw.cpp) as the game's night light fades, and on
 // the ground and grass, which the game keeps directional light off, added (FrameLights moon).
 #include "internal.h"
+#include "area_fog.h"
 
 #include <algorithm>
 #include <cmath>
@@ -132,9 +133,14 @@ void Device::UpdateMoon()
         Log("moon: %s, towards (%.2f %.2f %.2f), night %.2f, light %.2f (sun up %.2f, sky %s)",
             !have ? "none" : m_moonSeenFrame != ~0ull && m_moonSeenFrame + 30 >= m_frameNumber ? "seen" : "opposite the sun",
             m_moonPos[0], m_moonPos[1], m_moonPos[2], night, m_moonFade, sunUp, sky ? "seen" : "not seen");
+    float phaseLight=1.f;
+    if(softNight){
+        float toSun[3]={-m_trueSunDir[0],-m_trueSunDir[1],-m_trueSunDir[2]};Normalize(toSun);
+        phaseLight=areas::MoonPhaseLight(Dot(toSun,m_moonPos));
+    }
     for (int j = 0; j < 3; ++j) {
         m_moonDir[j] = -m_moonPos[j];
-        m_moonColour[j] = kMoon[j] * m_moonLight * m_dark.moon * m_moonFade;   // (RVK_Darkness: darkness.cpp)
+        m_moonColour[j] = kMoon[j] * m_moonLight * m_dark.moon * m_moonFade * phaseLight;
     }
 }
 

@@ -38,6 +38,7 @@ target_link_options(randy31 PRIVATE "/MAP:${CMAKE_CURRENT_BINARY_DIR}/randy31.ma
 get_target_property(RANDY_SOURCES randy31 SOURCES)
 list(REMOVE_ITEM RANDY_SOURCES proxy/randy31.def)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/proxy/randy31.def" LIVE_DEF)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/proxy/randy31.def")
 string(REPLACE "LIBRARY randy31" "LIBRARY ao-vk" LIVE_DEF "${LIVE_DEF}")
 string(REPLACE "randy31_orig." "randy31." LIVE_DEF "${LIVE_DEF}")
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ao-vk.def" CONTENT "${LIVE_DEF}\n    RvkBootstrap\n")
@@ -443,6 +444,9 @@ add_executable(surface_lifetime_check tests/surface_lifetime_check.cpp)
 target_link_libraries(surface_lifetime_check PRIVATE user32 dxguid)
 
 add_executable(material_upload_failure_check tests/material_upload_failure_check.cpp)
+add_executable(area_haze_check tests/area_haze_check.cpp)
+target_link_libraries(area_haze_check PRIVATE rvk)
+add_executable(cyberpunk_style_check tests/cyberpunk_style_check.cpp)
 target_include_directories(material_upload_failure_check PRIVATE rvk third_party)
 target_link_libraries(material_upload_failure_check PRIVATE rvk)
 

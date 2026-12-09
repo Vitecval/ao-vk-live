@@ -123,6 +123,7 @@ layout(set = 0, binding = FL_BINDING, std140) uniform FrameLights {
     vec4 shipLightPos[8],shipLightColour[8],shipLightConfig;
     vec4 rockObjects;
     Light lights[64];
+    vec4 cyberpunk;
 } FL;
 
 // Regional art direction supplies diffuse sky/bounce energy, before material

@@ -286,21 +286,25 @@ void main()
     vec3 V = toEye / max(dist, 1e-4);
     if(W.mapInfo.w>.5){
         // Molten liquid emits light. It has neither water reflection nor foam.
-        vec2 q=vRest.xz*.28+vec2(t*.009,-t*.006);
-        vec2 flow=vec2(ValueNoise(q*.7),ValueNoise(q*.7+9.7))-.5;
-        float crust=ValueNoise(q+flow*.8)*.65+ValueNoise(q*2.7+flow)*.35;
-        float hot=1.-smoothstep(.39,.58,crust);
-        vec3 coal=vec3(.065,.034,.026)*(.65+.6*ValueNoise(q*8.));
-        vec3 emission=mix(vec3(2.2,.20,.012),vec3(3.4,1.05,.08),hot)*hot;
+        float hot;vec3 coal,emission;
         if(W.mapInfo.w>1.5){
             vec2 world=vRest.xz*.16+vec2(t*.003,-t*.002);
             vec2 uv=1.-abs(fract(world*.5)*2.-1.);
-            vec3 paint=texture(gameTexture,uv).rgb;
-            hot=smoothstep(.12,.55,paint.r-max(paint.g*.55,paint.b));
-            coal=paint*(1.-hot)*.55;
-            emission=paint*(2.4*hot);
+            // Derivatives before the mirrored repeat keep its folds from
+            // selecting a spuriously sharp mip. RGB already contains filtered
+            // radiance; alpha is its energy-weighted emissive fraction.
+            vec2 direction=1.-2.*step(vec2(.5),fract(world*.5));
+            vec4 paint=textureGrad(gameTexture,uv,dFdx(world)*direction,dFdy(world)*direction);
+            vec3 radiance=paint.rgb*2.4;hot=paint.a;
+            emission=radiance*hot;coal=radiance-emission;
+        }else{
+            vec2 q=vRest.xz*.28+vec2(t*.009,-t*.006);
+            vec2 flow=vec2(ValueNoise(q*.7),ValueNoise(q*.7+9.7))-.5;
+            float crust=ValueNoise(q+flow*.8)*.65+ValueNoise(q*2.7+flow)*.35;
+            hot=1.-smoothstep(.39,.58,crust);
+            coal=vec3(.065,.034,.026)*(.65+.6*ValueNoise(q*8.));
+            emission=mix(vec3(2.2,.20,.012),vec3(3.4,1.05,.08),hot)*hot*.82;
         }
-        emission*=.82;
         float fog=FogFactor(dist);
         float edge=mesh ? clamp(vAlpha/max(W.tint.a,.05),0.,1.):1.;
         vec3 behind=texture(sceneCopy,gl_FragCoord.xy*W.viewport.zw).rgb;
@@ -493,6 +497,7 @@ void main()
         reflected = mix(sky, ssr.rgb, ssr.w);
         ssrHit = ssr.w;
     }
+    if(!under)F*=mix(1.,.8,FL.cyberpunk.x);
     vec3 colour = mix(water, reflected, clamp(F, 0.0, 1.0));
 
     // The sun's glint: GGX with a roughness that grows with distance (a far ripple field is a blur of glints).

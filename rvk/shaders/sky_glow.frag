@@ -274,14 +274,16 @@ void main()
                 float edge=1.-smoothstep(.965,1.,radius);
                 vec3 planet;float alpha=edge;
                 vec3 normal=vec3(q,sqrt(max(1.-dot(q,q),0.)));
-                float phase=dot(normal,normalize(vec3(-.88,.18,-.22)));
+                vec3 toSun=normalize(P.sky2.xyz);
+                vec3 sunlight=vec3(dot(toSun,right),dot(toSun,up),-dot(toSun,forward));
+                float phase=dot(normal,sunlight);
                 float lit=smoothstep(-.035,.035,phase)*pow(max(phase,0.),.55);
                 if(P.moonLook.y>.5) {
                     vec4 original=textureLod(moonArtwork,q*vec2(.5,-.5)+.5,0.);
-                    planet=original.rgb*vec3(.85,.25,.19)*mix(.025,1.,lit);alpha*=original.a;
+                    planet=original.rgb*vec3(.85,.25,.19)*mix(.045,1.,lit);alpha*=original.a;
                 }else{
                     float craters=.55+.45*Fbm3(normal*19.+4.);
-                    planet=vec3(.48,.125,.09)*craters*mix(.025,1.,lit);
+                    planet=vec3(.48,.125,.09)*craters*mix(.045,1.,lit);
                 }
                 sky=mix(sky,planet,alpha*P.moonLook.x*smoothstep(0.,.10,dir.y));
             }

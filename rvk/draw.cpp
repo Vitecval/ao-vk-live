@@ -7,8 +7,11 @@
 #include "weather_options.h"
 #include "terrain_materials.h"
 #include "area_profiles.h"
+#include "area_haze.h"
+#include "cyberpunk_style.h"
 #include "interior_lighting.h"
 #include "environment_materials.h"
+#include "material_profiles.h"
 #include "foliage_alpha.h"
 #include "foliage_preview.h"
 #include "caustic_policy.h"
@@ -304,6 +307,7 @@ void Device::CaptureLight(LightSlot& slot)
         CaptureSun(l);
     if (l.type == d3d::LIGHT_DIRECTIONAL || l.range <= 0.0f)
         return;
+    RememberCityAreaLight(l);
     auto sameKind = [](const d3d::Light& a, const d3d::Light& b) {
         d3d::Light x = a, y = b;
         x.position = y.position = {};
@@ -320,6 +324,51 @@ void Device::CaptureLight(LightSlot& slot)
     }
     if (m_lightsCur.size() < 512)
         m_lightsCur.push_back({l, slot.cosHalfTheta, slot.cosHalfPhi});
+}
+
+void Device::RememberCityAreaLight(const d3d::Light& light)
+{
+    // Retail Omni city fill, verified in the paired 032613/032616 captures.
+    // Never retain arbitrary combat, carried, flickering or moving lights.
+    if(!m_hdr || !m_lightOverride || m_loginScene>.5f || !cyberpunk::Urban(m_skyPlayfield) ||
+       light.type!=d3d::LIGHT_POINT || std::fabs(light.range-250.f)>.5f ||
+       std::fabs(light.attenuation1-.0004f)>.00002f || std::fabs(light.attenuation2-.00158f)>.00002f ||
+       (std::fabs(light.attenuation0-1.33f)>.02f && std::fabs(light.attenuation0-2.f)>.02f) ||
+       !std::isfinite(light.position.x) || !std::isfinite(light.position.y) || !std::isfinite(light.position.z))return;
+    for(auto& stored:m_cityAreaLights) {
+        const auto p=stored.light.position,q=light.position;
+        if((p.x-q.x)*(p.x-q.x)+(p.y-q.y)*(p.y-q.y)+(p.z-q.z)*(p.z-q.z)<.01f){stored.light=light;return;}
+    }
+    if(m_cityAreaLights.size()<64)m_cityAreaLights.push_back({light,m_frameNumber});
+}
+
+void Device::RestoreCityAreaLights()
+{
+    if(!m_hdr || !m_lightOverride || m_loginScene>.5f || !cyberpunk::Urban(m_skyPlayfield) || !m_frameEyeValid)return;
+    unsigned restored=0;
+    for(auto it=m_cityAreaLights.begin();it!=m_cityAreaLights.end();) {
+        const auto p=it->light.position;
+        const float dx=p.x-m_frameEye[0],dy=p.y-m_frameEye[1],dz=p.z-m_frameEye[2],reach=it->light.range+64.f;
+        if(dx*dx+dy*dy+dz*dz>reach*reach){it=m_cityAreaLights.erase(it);continue;}
+        auto found=std::find_if(m_lightsCur.begin(),m_lightsCur.end(),[&](const auto& c){
+            const auto q=c.light.position;return c.cosmeticGroup==~0u && c.light.type==it->light.type &&
+                std::fabs(c.light.range-it->light.range)<.5f &&
+                (p.x-q.x)*(p.x-q.x)+(p.y-q.y)*(p.y-q.y)+(p.z-q.z)*(p.z-q.z)<.01f;
+        });
+        if(found==m_lightsCur.end() && m_lightsCur.size()<512){
+            m_lightsCur.push_back({it->light,std::cos(it->light.theta*.5f),std::cos(it->light.phi*.5f)});
+            found=m_lightsCur.end()-1;++restored;
+        }
+        if(found!=m_lightsCur.end()) {
+            const float fade=Smoothstep(0.f,30.f,float(m_frameNumber-it->firstFrame));
+            found->light=it->light;
+            found->light.diffuse.r*=fade;found->light.diffuse.g*=fade;found->light.diffuse.b*=fade;
+            found->light.specular.r*=fade;found->light.specular.g*=fade;found->light.specular.b*=fade;
+            found->light.ambient.r*=fade;found->light.ambient.g*=fade;found->light.ambient.b*=fade;
+        }
+        ++it;
+    }
+    if(m_dumpFile)std::fprintf(m_dumpFile,"# City area lights: %zu remembered (limit 64), %u restored; original frame/shadow budgets\n",m_cityAreaLights.size(),restored);
 }
 
 // The frame's camera (for choosing lights and placing the shadow map): the view at the frame's first lit draw
@@ -474,7 +523,7 @@ void Device::FillFrameLights(FrameLights* fl, bool dump)
     const float phase[4] = {m_cond.golden, m_cond.afterglow, m_cond.blueHour, m_cond.night};   // (the dusk's phases)
     std::memcpy(fl->phase, phase, sizeof(fl->phase));
     fl->cond[0] = m_cond.cloudNight;             // (cloud_light.glsl Night())
-    fl->cond[1] = !m_indoors && m_skyPlayfield && m_aoProjValid ? std::clamp(m_farHaze,0.0f,1.0f) : 0.0f;
+    fl->cond[1] = areas::HazeEnabled(m_skyPlayfield,m_indoors,m_loginScene>.5f,m_aoProjValid,m_farHaze) ? std::clamp(m_farHaze,0.0f,1.0f) : 0.0f;
     fl->cond[2] = m_hdr && m_skyPlayfield && m_aoProjValid ? std::clamp(m_softHi,0.0f,1.0f) : 0.0f;
     // The daylight lighting mode never drives the legacy whole-image grade.
     fl->cond[3] = m_hdr && m_skyPlayfield ? std::clamp(m_dayLook,0.0f,1.0f) : 0.0f;
@@ -483,6 +532,11 @@ void Device::FillFrameLights(FrameLights* fl, bool dump)
     fl->screen[1] = SceneScaleY();
     fl->screen[2] = std::max(m_hazeStart,1.0f);
     fl->screen[3] = std::max(m_hazeEnd,fl->screen[2]+1.0f);
+    if(m_hazeMode>.5f && m_skyPlayfield){
+        const auto haze=cyberpunk::Haze(m_skyPlayfield,m_rain,m_visualStyle,m_stylePower,m_indoors,NightAmount());
+        fl->screen[2]=haze.clear;fl->screen[3]=haze.reach;
+        if(m_dumpFile && fl->cond[1]>0.f)std::fprintf(m_dumpFile,"# Playfield haze: zone %u; strength %.2f; clear %.0f m; full %.0f m; height %.0f m; density %.2f; tint %.2f %.2f %.2f\n",m_skyPlayfield,fl->cond[1],haze.clear,haze.reach,haze.height,haze.density,haze.tint[0],haze.tint[1],haze.tint[2]);
+    }
     std::memcpy(fl->skyRing, m_skyRing, sizeof(fl->skyRing));
     std::memcpy(fl->skyUp, m_skyUp, sizeof(fl->skyUp));
     if (!OwnSkyFog()) {                          // (indoors too: the zone's fog colour, not our sky's horizon)
@@ -535,7 +589,8 @@ void Device::FillFrameLights(FrameLights* fl, bool dump)
     fl->userFog2[1] = std::clamp(userFog.shade * m_dark.storm, 0.0f, 0.9f);
     fl->userFog2[2] = userFog.drift;
     fl->userFog2[3] = m_userFogMode;
-    for (int i = 0; i < 3; ++i) fl->userFogEye[i] = m_frameEye[i];
+    for (int i = 0; i < 3; ++i) fl->userFogEye[i] = m_aoProjValid ?
+        -(m_aoView.m[3][0]*m_aoView.m[i][0]+m_aoView.m[3][1]*m_aoView.m[i][1]+m_aoView.m[3][2]*m_aoView.m[i][2]):m_frameEye[i];
     fl->userFogEye[3] = float(std::fmod(m_frameClock, 4096.0));
     fl->pick[0] = m_pickHighlight ? float(m_pickHighlightTile) : 0.0f;
     fl->pick[1] = fl->pick[2] = fl->pick[3] = 0.0f;
@@ -613,21 +668,33 @@ void Device::FillFrameLights(FrameLights* fl, bool dump)
     fl->cloudSky[3] = CloudSheetsOn() && m_sheetTint[3] > 0.0f ? std::min(m_cloudParams.sheet, 2.0f) * m_skySheets : 0.0f;
     fl->prevView = m_prevView;                   // the world camera last frame (motion vectors)
     fl->prevProj = m_prevProj;
+    fl->cyberpunk[0]=cyberpunk::GradeWeight(m_visualStyle,m_stylePower,m_skyPlayfield,m_indoors,m_loginScene>.5f);
+    fl->cyberpunk[1]=cyberpunk::WetWeight(m_skyPlayfield,m_indoors,m_wetness,m_rain);
+    fl->cyberpunk[2]=1.f-NightAmount();
+    fl->cyberpunk[3]=cyberpunk::Urban(m_skyPlayfield) && !m_indoors ? 1.f:.35f;
     m_frameLightIndices.clear();
     m_frameLightSpheres.clear();
     for (uint32_t k = 0; k < used; ++k) {
         const CapturedLight& c = m_lightsPrev[candidates[k].index];
         m_frameLightIndices.push_back(candidates[k].index);
         m_frameLightSpheres.push_back({c.light.position.x, c.light.position.y, c.light.position.z, c.light.range * c.light.range});
+        float interiorGain=1.f;
+        if(c.carried<=.5f && m_pointLightScale>0.f && (m_indoors || (c.cosmeticGroup==5 && c.light.range<=6.1f)))
+            interiorGain=1.f+cyberpunk::Strength(m_visualStyle,m_stylePower)*(m_stylePointBase/m_pointLightScale-1.f);
         FillGpuLight(c.light, c.cosHalfTheta, c.cosHalfPhi, fl->lights[k],
                      (m_pointLightScale + (m_charLightScale - m_pointLightScale) * c.carried) *
-                     lighting::InteriorScale(m_skyPlayfield,uint32_t(c.light.type),c.light.range,c.light.attenuation0,c.light.attenuation2));
+                     lighting::InteriorScale(m_skyPlayfield,uint32_t(c.light.type),c.light.range,c.light.attenuation0,c.light.attenuation2)*interiorGain);
+        float floor=0.f;
+        fl->lights[k].specular[3]=c.light.type==d3d::LIGHT_POINT &&
+            (c.light.range<=3.f || c.light.range>24.f ||
+             (LifeGroundAt(c.light.position.x,c.light.position.z,floor) && c.light.position.y<floor+.45f)) ? 1.f:0.f;
         fl->lights[k].ambient[3] = c.carried > 0.5f ? 1.0f : 0.0f;   // carried by a character (F_CHARACTER draws)
         uint32_t cube = PointShadowLayer(c.light);
         fl->lights[k].spot[2] = float(cube);                        // its cube shadow map + 1, 0 = none
         fl->lights[k].spot[3] = cube ? m_pointShadowLights[cube - 1].fade : 0.0f;   // how far its shadow faded in
     }
     if (dump) {
+        if(fl->cyberpunk[0]>0.f)std::fprintf(m_dumpFile,"# Cyberpunk lighting: strength %.2f, moisture %.2f; sign emitters %zu/12, no extra shadow cubes\n",fl->cyberpunk[0],fl->cyberpunk[1],size_t(std::count_if(m_lightsPrev.begin(),m_lightsPrev.end(),[](const auto& l){return l.cosmeticGroup==4;})));
         std::fprintf(m_dumpFile, "FL at draw %u: %u of %u lights captured last frame, eye (%.1f %.1f %.1f):", m_dumpDraw,
                      used, count, eye[0], eye[1], eye[2]);
         for (uint32_t k = 0; k < used; ++k) {
@@ -3011,6 +3078,7 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
     }
     DrawMeshInfo(fvf, layout.stride, vertices, vertexCount, indices, indexCount);
     CaptureStreetLamp(fvf,vertices,vertexCount);
+    CaptureCyberpunkSign(fvf,vertices,vertexCount);
     CaptureWorldLife();
     if(DrawTreePreview(primitive,fvf,vertices,vertexCount,indices,indexCount))return;
     if(DrawCliffPreview(primitive,fvf,vertices,vertexCount,indices,indexCount))return;
@@ -3593,6 +3661,11 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
         } else if ((fvf & d3d::FVF_POSITION_MASK) != d3d::FVF_XYZRHW) {
             if (m_rs[d3d::RS_SPECULARENABLE] && m_material.power > 0.0f) reflectivity = m_ssrGloss;
             wet = m_ssrWet;
+            const float style=cyberpunk::Strength(m_visualStyle,m_stylePower);
+            if(style>0.f && m_loginScene<.5f) {
+                const float weather=IsTerrain(fvf) ? cyberpunk::WetWeight(m_skyPlayfield,m_indoors,m_wetness,m_rain):0.f;
+                wet*=1.f+(weather-1.f)*style;
+            }
         }
     }
     // (+ 2: this draw may get wet in the rain - the world's own surfaces drawn into the scene; not the interface, water,
@@ -4313,8 +4386,8 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
     if (groundSurface && m_skyPlayfield) {
         const bool classic=SharedGroundPlus() && materials::IsGroundType(groundSurface->m_rdbType) &&
             !materials::SnowGround(groundSurface->m_rdbType,groundSurface->m_rdbId);
-        const bool authored=classic ? ((groundSurface->m_albedoMap && m_pbr.albedoMaps) ||
-            materials::DeckGround(groundSurface->m_rdbType,groundSurface->m_rdbId)):
+        const bool authored=classic ? (materials::ClassicAuthoredGround(groundSurface->m_rdbType,groundSurface->m_rdbId) ||
+            (groundSurface->m_albedoMap && m_pbr.albedoMaps && m_hdGroundMode<=.5f)):
             ((groundSurface->m_albedoMap && m_pbr.albedoMaps &&
             groundSurface->m_independentGroundPainting &&
             (!(SharedGroundPlus() && m_hdGroundMode>.5f) || materials::IceGround(groundSurface->m_rdbType,groundSurface->m_rdbId))) ||
@@ -4365,6 +4438,15 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
         (environment::ReadableGridSign(m_textures[0]->m_rdbType,m_textures[0]->m_rdbId) ||
          environment::BacklitPoster(m_textures[0]->m_rdbType,m_textures[0]->m_rdbId)))
         dt.mat[2] |= kMatReadableSign;
+    if(cyberpunk::Strength(m_visualStyle,m_stylePower)>0.f && m_hdr && m_target==m_scene && !terrain && !m_drawIsCharacter &&
+       (fvf & d3d::FVF_POSITION_MASK)!=d3d::FVF_XYZRHW && m_textures[0] &&
+       environment::HolographicSign(m_textures[0]->m_rdbType,m_textures[0]->m_rdbId)){
+        dt.mat[2]|=kMatReadableSign|kMatHolographicSign;
+        if(m_dumpFile)std::fprintf(m_dumpFile,"# Holographic sign: texture %u:%u; original text retained\n",m_textures[0]->m_rdbType,m_textures[0]->m_rdbId);
+    }
+    if(m_hdr && m_target==m_scene && !terrain && !m_drawIsCharacter && m_textures[0] &&
+       (fvf & d3d::FVF_POSITION_MASK)!=d3d::FVF_XYZRHW &&
+       environment::EmissiveSign(m_textures[0]->m_rdbType,m_textures[0]->m_rdbId))dt.mat[2]|=kMatLitSign;
     if (originalAlpha) {
         dt.texIdx[2] = BindlessImage(nativeScreen0);
         dt.sampIdx[2] = dt.sampIdx[0];
@@ -4385,7 +4467,27 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
         dt.mat[0]=0x00ff00ffu;
         dt.mat[2]|=kMatPbr|kMatAuto|kMatMineral;
     }
-    if(m_cliffPreviewDrawing && m_cliffPreviewFractured && m_treeDrawLod!=1){dt.mat[2]|=kMatFracturedRock|kMatEnhancedRock|kMatMineral;}
+    if(m_cliffPreviewDrawing && m_cliffPreviewFractured && m_treeDrawLod!=1){
+        dt.mat[2]|=kMatFracturedRock|kMatEnhancedRock|kMatMineral;
+    }
+    // Inferno's cliff caps use a separate gravel overlay rather than the wall's
+    // rock identity. Match the adjoining shared stone without rebuilding caps.
+    if(m_skyPlayfield==4005 && m_textures[0] && m_textures[0]->m_rdbId==206512 &&
+       (m_textures[0]->m_rdbType==1010004 || m_textures[0]->m_rdbType==1010016 || m_textures[0]->m_rdbType==1010017) &&
+       VisualKind(m_drawVisualKind)==VisualKind::Static && !m_native.drawing && !m_drawIsCharacter &&
+       m_hdr && m_pixelLighting && m_enhancedRocks>0 && m_rockGeometry>.5f && m_rs[d3d::RS_ZWRITEENABLE]){
+        dt.mat[2]|=kMatFracturedRock|kMatEnhancedRock|kMatMineral;
+        for(int c=0;c<3;++c)dt.terrainAt[c]=.12f;
+        dt.terrainAt[3]=0.f;
+        if(m_dumpFile)std::fprintf(m_dumpFile,"# Cliff cap surface: 1010004:206512; matching world-space stone; authored geometry retained\n");
+    }
+    // Negative values remain outside TerrainMapped's ground protocol. Keep the
+    // painted snow coverage with both original and refined rock geometry.
+    if((dt.mat[2]&kMatEnhancedRock) && m_textures[0] &&
+       materials::SnowPaintedRock(m_textures[0]->m_rdbType,m_textures[0]->m_rdbId)){
+        dt.terrainAt[3]=-1.f;
+        if(m_dumpFile)std::fprintf(m_dumpFile,"# Snow-painted rock: %u:%u; original snow coverage retained\n",m_textures[0]->m_rdbType,m_textures[0]->m_rdbId);
+    }
     const auto bakedKind=VisualKind(m_drawVisualKind);
     const auto* templeTexture=m_textures[0];
     const uint32_t templeMaterial=templeTexture ? templeTexture->m_worldMaterial>>24:0;
@@ -4435,11 +4537,11 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
         std::fprintf(m_dumpFile,"  temple baked light: vertex emissive shoulder 0.24-0.28; low floor values retained; material %u:%u\n",m_textures[0]?m_textures[0]->m_rdbType:0,m_textures[0]?m_textures[0]->m_rdbId:0);
     if(m_dumpFile && (dt.mat[2]&kMatMatteTemple))
         std::fprintf(m_dumpFile,"  temple matte stone: specular 0; environment 0; SSR 0; diffuse highlight shoulder 0.70-0.80\n");
-    if (m_dumpFile && terrain && m_native.drawing) {
+    if (m_dumpFile && terrain) {
         uint32_t codes = 0;
         std::memcpy(&codes, &dt.terrain[1], sizeof(codes));
-        std::fprintf(m_dumpFile, "  terrain-record: pass %.0f; codes %u; one-pass %u; combined %u; lighting %u\n",
-            dt.terrainAt[3], codes, unsigned(m_groundOne), unsigned(combinedTerrain), unsigned(m_rs[d3d::RS_LIGHTING]));
+        std::fprintf(m_dumpFile, "  terrain-record: pass %.0f; codes %u; one-pass %u; combined %u; lighting %u; source %.0f; generated %u; material-flags %u\n",
+            dt.terrainAt[3], codes, unsigned(m_groundOne), unsigned(combinedTerrain), unsigned(m_rs[d3d::RS_LIGHTING]),dt.terrainAt[1],unsigned(m_native.drawing),dt.mat[2]);
     }
     // Opaque authored emitters replace the glow at their covered pixels, just
     // like window interiors. This preserves both their halo and occlusion of

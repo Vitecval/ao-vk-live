@@ -1,6 +1,6 @@
-Rubi-Ka Horizon 0.8.7
+Rubi-Ka Horizon 0.8.8
 
-- Smoother performance around rocks, grass and busy areas.
-- Rocks stay visible when turning and after zoning.
-- Faster texture loading after zoning.
-- More reliable Horizon updates, including local previews.
+- New optional Cyberpunk look and richer world lighting.
+- Improved skies, haze, rocks and ground detail.
+- Fixed patchy ground lighting and sudden brightness changes.
+- Better signs and lamp effects, with less floating dust.

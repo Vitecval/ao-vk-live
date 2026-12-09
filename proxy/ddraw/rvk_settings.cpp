@@ -2,6 +2,7 @@
 #include "rvk_settings.h"
 #include "../../rvk/sky_styles.h"
 #include "../../rvk/settings_presentation.h"
+#include "../../rvk/cyberpunk_style.h"
 
 #include "rvk_backend.h"
 #include "native/mesh.h"
@@ -48,6 +49,9 @@ struct Setting {
 Setting g_settings[] = {
     // name               label                                                     section             type    min    max    step   default env                        value parent           choices
     {"RVK_Enhance",    "All enhancements (Ctrl+Shift+E)", "General", Bool, 0, 1, 1, 1, nullptr, 0},
+    {"RVK_VisualStyle", "Visual style", "General", Choice, 0, 1, 1, 0, nullptr, 0, nullptr, "0 1",
+        "Horizon or Cyberpunk-inspired lighting, reflections, neon and atmosphere. Cyberpunk keeps area colours, weather and quality settings. Switching back restores your individual effect preferences."},
+    {"RVK_StylePower", "Style strength", "General", Float, 0, 1, .05f, 1, nullptr, 0, "RVK_VisualStyle"},
     {"RVK_ReworkSound","Reworked Sound","Audio",Bool,0,1,1,0,nullptr,0,nullptr,nullptr,"Adds enhanced regional ambience. Original music, combat sounds and voices are unchanged."},
     {"RVK_SoundVol","Ambience volume","Audio",Float,0,1,.05f,.6f,nullptr,0,nullptr,nullptr,"Volume of the reworked ambience only. Original music, effects and system volume are unchanged."},
     {"RVK_Prepass",    "Depth pre-pass", "General", Bool, 0, 1, 1, 1, nullptr, 0},
@@ -404,17 +408,18 @@ Setting g_settings[] = {
     {"RVK_VolRays", "Light rays through gaps in the clouds", "Effects",  Float, 0, 3, 0.25f, 1, nullptr, 0, "RVK_VolOn"},
     {"RVK_DuskRays", "Sunset rays: beams fanning from a low sun through the clouds and over the hills (0: none)", "Effects", Float, 0, 2, 0.1f, 1, nullptr, 0, "RVK_VolOn"},
     {"RVK_VolLand", "Haze over distant land (cool, as the air makes it)", "Effects",  Float, 0, 1, 0.05f, 0.1f, nullptr, 0},
-    {"RVK_FarHaze", "Distant horizon haze", "Weather", Float, 0, 1, 0.05f, 0, nullptr, 0, "RVK_Hdr"},
-    {"RVK_HazeStart", "Horizon haze: clear distance", "Weather", Float, 100, 2000, 50, 400, nullptr, 0, "RVK_FarHaze"},
-    {"RVK_HazeEnd", "Horizon haze: full distance", "Weather", Float, 200, 4000, 50, 1200, nullptr, 0, "RVK_FarHaze"},
+    {"RVK_FarHaze", "Distance haze strength (0 off)", "Weather", Float, 0, 1, 0.05f, 0, nullptr, 0, "RVK_Hdr"},
+    {"RVK_HazeMode", "Atmosphere style: Playfield aware / Custom distances", "Weather", Choice, 0, 1, 1, 1, nullptr, 0, "RVK_Atmos", "1 0", "Automatic fog and haze follow the area, sun and weather. Custom distances retains the original fog and manual haze ranges."},
+    {"RVK_HazeStart", "Custom haze: clear distance", "Weather", Float, 100, 2000, 50, 400, nullptr, 0, "RVK_FarHaze"},
+    {"RVK_HazeEnd", "Custom haze: full distance", "Weather", Float, 200, 4000, 50, 1200, nullptr, 0, "RVK_FarHaze"},
     {"RVK_DesertAir", "Deserts: dusty air in fair weather - far dunes paler and warmer, a pale band along the horizon (0 = none)", "Effects", Float, 0, 1, 0.1f, 1, nullptr, 0},
     {"RVK_HeatShimmer", "Deserts: heat shimmer over distant land in the midday sun (0 = none)", "Effects", Float, 0, 1, 0.1f, 0.5f, nullptr, 0},
     {"RVK_Sun", "Sun brightness (0 = the game's own sun)", "Effects", Float, 0, 2, 0.1f, 1, nullptr, 0, "RVK_Hdr"},
     {"RVK_SunSize", "The suns' size (1: the game's own; less: tamer)", "Effects", Float, 0.3f, 1.5f, 0.05f, 0.75f, nullptr, 0, "RVK_Sun"},
     {"RVK_SunBleed", "How much of the suns' glow shows through thick cloud (0 none)", "Effects", Float, 0, 1, 0.05f, 0.3f, nullptr, 0, "RVK_Sun"},
-    {"RVK_Atmos", "Atmospheric haze", "Effects", Bool, 0, 1, 1, 1, nullptr, 0},
-    {"RVK_Mist", "Valley mist (night and dawn)", "Effects", Float, 0, 2, 0.1f, 1, nullptr, 0, "RVK_Atmos"},
-    {"RVK_FogBanks", "Fog banks: thick mist drifting through the low ground at dawn and after rain, most in wet country (x; 0: none)", "Effects", Float, 0, 2, 0.1f, 1, nullptr, 0, "RVK_Atmos"},
+    {"RVK_Atmos", "Atmospheric fog and haze", "Weather", Bool, 0, 1, 1, 1, nullptr, 0},
+    {"RVK_Mist", "Fog density (area, time and weather)", "Weather", Float, 0, 2, 0.1f, 1, nullptr, 0, "RVK_Atmos"},
+    {"RVK_FogBanks", "Drifting fog banks", "Weather", Float, 0, 2, 0.1f, 1, nullptr, 0, "RVK_Atmos"},
     {"RVK_DawnLight", "Low sun's light: golden on what faces it, the shade cooler, round sunrise and sunset (0: the game's colours)", "Effects", Float, 0, 2, 0.1f, 1, nullptr, 0, "RVK_Hdr"},
     {"RVK_MornHaze", "Morning haze: the air thicker round sunrise, half as much round sunset (0: none)", "Effects", Float, 0, 2, 0.1f, 1, nullptr, 0, "RVK_Atmos"},
     {"RVK_GameSun", "The game's own sun glow sprites (off: only the suns above)", "Effects", Bool, 0, 1, 1, 0, nullptr, 0},
@@ -665,16 +670,22 @@ bool SharedGroundPlus()
     return Stored("RVK_Enhance")!=0 && Stored("RVK_ModernTex")==2 && Stored("RVK_TerraBlend")>1 && Stored("RVK_GroundOn")==0;
 }
 
+float Styled(const char* name) {
+    return rvk::cyberpunk::Effective(name,Stored(name),Stored("RVK_Enhance")!=0 ? Stored("RVK_VisualStyle"):0.f,Stored("RVK_StylePower"));
+}
+
 float V(const char* name)
 {
     Setting* s = Find(name);
     if (!s) return 0.0f;
+    if(std::strcmp(name,"RVK_VisualStyle")==0)return Stored("RVK_Enhance")!=0 ? s->value:0.f;
+    const float styled=Styled(name);
     if(std::strcmp(name,"RVK_RockShape")==0)return 0.f; // discontinued geometry control; keep stored legacy preference
     if(std::strcmp(name,"RVK_InstantTime")==0 || std::strcmp(name,"RVK_AmbientMode")==0)return SettingValue(*s);
     if(std::strcmp(name,"RVK_ZoneClick")==0)return Stored("RVK_ZoneScreen")!=0 ? s->value:0.f;
     const Vanilla* vanilla = FindVanilla(name);
     const bool plus=SharedGroundPlus();
-    if(Stored("RVK_Enhance")!=0 && Stored("RVK_SkyStyle")>.5f) {
+    if(Stored("RVK_Enhance")!=0 && Styled("RVK_SkyStyle")>.5f) {
         if(std::strcmp(name,"RVK_ProcSky")==0 || std::strcmp(name,"RVK_Stars")==0)return 1.f;
         if(std::strcmp(name,"RVK_StarBright")==0)return 1.45f;
         if(std::strcmp(name,"RVK_Twinkle")==0)return .18f;
@@ -706,7 +717,7 @@ float V(const char* name)
     const bool worldMaterials = (Stored("RVK_TerrainHD") > 0.0f || Stored("RVK_BuildingHD") > 0.0f) && Stored("RVK_Enhance") != 0.0f;
     auto minimum = [&](const char* n) {
         float value = cyber ? CyberMinimum(n) : -1e30f;
-        if(Stored("RVK_Enhance")!=0 && Stored("RVK_VividTone")!=0 && std::strcmp(n,"RVK_Hdr")==0)value=std::max(value,1.f);
+        if(Stored("RVK_Enhance")!=0 && Styled("RVK_VividTone")!=0 && std::strcmp(n,"RVK_Hdr")==0)value=std::max(value,1.f);
         // Far props must not be clipped/fogged at the old shorter view range.
         // Keep the saved ordinary view preference so switching off restores it.
         if(Stored("RVK_Enhance")!=0 && Stored("RVK_FarScenery")!=0 &&
@@ -722,9 +733,9 @@ float V(const char* name)
         return value;
     };
     if (vanilla && (Stored("RVK_Enhance") == 0.0f ||
-        (s->parent && Stored(s->parent) == 0.0f && minimum(s->parent) <= 0.0f)))
+        (s->parent && Styled(s->parent) == 0.0f && minimum(s->parent) <= 0.0f)))
         return vanilla->value;
-    return std::max(s->value, minimum(name));
+    return std::max(styled, minimum(name));
 }
 
 float Clamp(const Setting& s, float v)
@@ -940,6 +951,13 @@ void ApplyOne(const Setting& s, rvk::ThreadedDevice* d)
     if (!d) return;
     const char* n = s.name;
     auto is = [n](const char* a) { return std::strcmp(n, a) == 0; };
+    if(is("RVK_VisualStyle") || is("RVK_StylePower")) {
+        d->SetKnob(rvk::Knob::VisualStyle,V("RVK_VisualStyle"));
+        d->SetKnob(rvk::Knob::StylePower,V("RVK_StylePower"));
+        for(const auto& entry:rvk::cyberpunk::kOverrides)
+            if(const Setting* other=Find(entry.key))ApplyOne(*other,d);
+        return;
+    }
     if(is("RVK_SkyStyle")) {
         d->SetKnob(rvk::Knob::SkyStyle,V(n));
         d->SetSkyColours(SkyColoursNow());
@@ -1030,7 +1048,10 @@ void ApplyOne(const Setting& s, rvk::ThreadedDevice* d)
     else if (is("RVK_Aniso")) d->SetAnisotropy(uint32_t(V(n)));
     else if (is("RVK_Tess") || is("RVK_TessLevel") || is("RVK_TessDist"))
         d->SetTessellation(V("RVK_Tess"), V("RVK_TessDist"), uint32_t(V("RVK_TessLevel")));
-    else if (is("RVK_PtLight") || is("RVK_CharLight")) d->SetPointLightIntensity(V("RVK_PtLight"), V("RVK_CharLight"));
+    else if (is("RVK_PtLight") || is("RVK_CharLight")) {
+        d->SetKnob(rvk::Knob::StylePointBase,Stored("RVK_PtLight"));
+        d->SetPointLightIntensity(V("RVK_PtLight"), V("RVK_CharLight"));
+    }
     else if (is("RVK_SunShadow")) d->SetShadows(V(n) != 0.0f);
     else if (is("RVK_StaticShad")) d->SetStatelMode(uint32_t(V(n)));
     else if (is("RVK_SunRes") || is("RVK_PtRes"))
@@ -1632,7 +1653,7 @@ const PresetValue kUltra[] = {   // (the user's own setup, 2026-10-16: Modern's 
     {"RVK_TreeFar",1}, {"RVK_TreeFade",1},
     {"RVK_TerraBlend", 2}, {"RVK_GroundOn", 0}, {"RVK_Pebbles", 1}, {"RVK_DayLook", 0},
     {"RVK_AutoMat", 1}, {"RVK_MatStrength", 1},
-    {"RVK_FarHaze", .6f}, {"RVK_HazeStart", 350}, {"RVK_HazeEnd", 1000},
+    {"RVK_FarHaze", .6f}, {"RVK_HazeMode", 1}, {"RVK_HazeStart", 350}, {"RVK_HazeEnd", 1000},
     {"RVK_GrassDist", 80}, {"RVK_GrassFar", 1}, {"RVK_GrassBlades", 12}, {"RVK_WaterQual", 3}, {"RVK_PtShadows", 16}, {"RVK_Ao", 2},
     {"RVK_CloudQual", 3}, {"RVK_CloudSteps", 64}, {"RVK_SmokeQual", 3}, {"RVK_SmokeRes", 20},
 };
@@ -1826,6 +1847,15 @@ bool Info(uint32_t index, RvkSettingInfo* out, bool* hidden)
 extern "C" {
 
 uint32_t RvkSettings_Version() { return 2; }
+
+// Read-only catalogue export for the companion app's All settings view. The
+// existing Renderer-tab API retains its curated visibility and version-2 ABI.
+uint32_t RvkCatalog_Count() { return rvk_settings::Count(); }
+int RvkCatalog_Hidden(uint32_t index) { return index>=kCount || Hidden(g_settings[index]) ? 1:0; }
+int RvkCatalog_Get(uint32_t index,RvkSettingInfo* out) {
+    if(!out || out->size<sizeof(RvkSettingInfo))return 0;
+    return rvk_settings::Info(index,out,nullptr) ? 1:0;
+}
 
 // The settings the Renderer tab shows: all but the hidden ones (the "Debug" section's and kHidden: randy-vk.ini only).
 static const std::vector<uint32_t>& Shown()

@@ -17,24 +17,24 @@ by hand; run the script after changing a setting (`--check` tells whether this f
 - A setting renamed or given a new default carries over once (`kMigrations`); its old names are listed.
 - *knob*: a plain value set through the generic path (`rvk.h` `RVK_FLOAT_KNOBS`, `RVK_BOOL_KNOBS`).
 
-409 settings, 237 of them in the settings window.
+414 settings, 242 of them in the settings window.
 
 ## Sections
 
-- [General](#general) (20)
+- [General](#general) (22)
 - [Audio](#audio) (2)
 - [Lighting](#lighting) (21)
 - [Sunlight](#sunlight) (2)
-- [Materials](#materials) (32)
+- [Materials](#materials) (33)
 - [Debug](#debug) (8)
 - [Terrain](#terrain) (27)
-- [Plants](#plants) (42)
+- [Plants](#plants) (43)
 - [Water](#water) (22)
-- [Weather](#weather) (49)
+- [Weather](#weather) (53)
 - [Smoke](#smoke) (12)
 - [Sky](#sky) (48)
 - [Shadows](#shadows) (17)
-- [Effects](#effects) (53)
+- [Effects](#effects) (50)
 - [Tone mapping](#tone-mapping) (2)
 - [Colour grading](#colour-grading) (11)
 - [Anti-aliasing](#anti-aliasing) (6)
@@ -47,6 +47,8 @@ by hand; run the script after changing a setting (`--check` tells whether this f
 | Setting | What it does | Values | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `RVK_Enhance` | All enhancements (Ctrl+Shift+E) | on / off | on | window |
+| `RVK_VisualStyle` | Visual style<br>Horizon or Cyberpunk-inspired lighting, reflections, neon and atmosphere. Cyberpunk keeps area colours, weather and quality settings. Switching back restores your individual effect preferences. | 0 / 1 | 0 | window; knob |
+| `RVK_StylePower` | Visual style: style strength | 0 .. 1 | 1 | window; switch `RVK_VisualStyle`; knob |
 | `RVK_Prepass` | Depth pre-pass | on / off | on | ini only; knob |
 | `RVK_PrepassEq` | Depth pre-pass: what it covers shaded only where it is seen | on / off | on | ini only; switch `RVK_Prepass`; knob |
 | `RVK_UiRate` | Interface refresh rate (0 = every frame) | 0 / 30 / 60 / 90 / 120 | 60 | window |
@@ -138,6 +140,7 @@ by hand; run the script after changing a setting (`--check` tells whether this f
 | `RVK_BuildWear` | Building Weathering: Off / Low / Medium / High | 0 / 1 / 2 / 3 | 0 | window; game value 0; knob |
 | `RVK_BuildingHD` | Global building materials | 0 .. 1 | 1 | window; game value 0; knob |
 | `RVK_EnhancedRocks` | Enhanced Rocks | 0 .. 1 | 1 | window; game value 0; knob |
+| `RVK_RockGeometry` | Enhanced Rocks: 3D cliffs and rocks<br>Solid rock surfaces with softer edges and continuous relief. Detailed stone materials are retained at distance. | on / off | on | window; switch `RVK_EnhancedRocks`; game value off; knob |
 | `RVK_RockShape` | Enhanced Rocks: legacy rock shape (disabled) | 0 .. 1 | 0 | ini only; switch `RVK_EnhancedRocks`; game value 0; knob |
 | `RVK_AutoMat` | Character & equipment materials | on / off | off | window; game value off; knob |
 | `RVK_CharacterStyle` | Artwork: Standard Enhanced / Reworked | 0 / 1 | 0 | window; switch `RVK_AutoMat` |
@@ -220,6 +223,7 @@ by hand; run the script after changing a setting (`--check` tells whether this f
 | `RVK_TrailShade` | Grass trails: lawn stripes | 0 .. 2 | 1 | ini only; switch `RVK_GrassOn` |
 | `RVK_GrassEven` | Ground grass: even grass colour | 0 .. 1 | 1 | ini only; switch `RVK_GrassOn` |
 | `RVK_LeafOn` | Leaves on trees and shrubs | on / off | on | window; game value off |
+| `RVK_BarkGeometry` | Leaves on trees and shrubs: enhanced hanging moss<br>Soft folds and layers on hanging moss, with simpler detail at distance. | on / off | on | window; switch `RVK_LeafOn`; game value off; knob |
 | `RVK_LeafDensity` | Leaves on trees and shrubs: leaf density | 0.25 .. 3 | 1 | window; switch `RVK_LeafOn` |
 | `RVK_LeafSize` | Sprig size (1 = an eighth of the leaf texture) | 0.5 .. 2.5 | 1 | ini only; switch `RVK_LeafOn` |
 | `RVK_LeafDist` | Leaves on trees and shrubs: distance | 15 .. 150 | 50 | window; switch `RVK_LeafOn` |
@@ -313,9 +317,13 @@ by hand; run the script after changing a setting (`--check` tells whether this f
 | `RVK_SandSun` | Sand and ash storms, with the sand fog: how clearly the sun shows through the storm, dim and red (0: hidden as the dust) | 0 .. 1 | 0.9 | ini only; switch `RVK_WeatherOn`; knob |
 | `RVK_SandTint` | Sand and ash storms, with the sand fog: the light under the storm the dust's colour - the sun behind it lights the land orange (0: the sun's own) | 0 .. 1 | 0.7 | ini only; switch `RVK_WeatherOn`; knob |
 | `RVK_SandBlow` | Sand and ash storms: sand blowing round you, simulated - streaks, eddies, kicked up by feet (x; 0: none) | 0 .. 3 | 2 | ini only; switch `RVK_WeatherOn`; knob |
-| `RVK_FarHaze` | Distant horizon haze | 0 .. 1 | 0 | window; game value 0; knob |
-| `RVK_HazeStart` | Horizon haze: clear distance | 100 .. 2000 | 400 | window; switch `RVK_FarHaze`; knob |
-| `RVK_HazeEnd` | Horizon haze: full distance | 200 .. 4000 | 1200 | window; switch `RVK_FarHaze`; knob |
+| `RVK_FarHaze` | Distance haze strength (0 off) | 0 .. 1 | 0 | window; game value 0; knob |
+| `RVK_HazeMode` | Atmosphere style: Playfield aware / Custom distances<br>Automatic fog and haze follow the area, sun and weather. Custom distances retains the original fog and manual haze ranges. | 1 / 0 | 1 | window; switch `RVK_Atmos`; knob |
+| `RVK_HazeStart` | Custom haze: clear distance | 100 .. 2000 | 400 | window; switch `RVK_FarHaze`; knob |
+| `RVK_HazeEnd` | Custom haze: full distance | 200 .. 4000 | 1200 | window; switch `RVK_FarHaze`; knob |
+| `RVK_Atmos` | Atmospheric fog and haze | on / off | on | window; knob |
+| `RVK_Mist` | Fog density (area, time and weather) | 0 .. 2 | 1 | window; switch `RVK_Atmos`; game value 0; knob |
+| `RVK_FogBanks` | Atmospheric fog and haze: drifting fog banks | 0 .. 2 | 1 | window; switch `RVK_Atmos`; game value 0 |
 
 ## Smoke
 
@@ -451,9 +459,6 @@ by hand; run the script after changing a setting (`--check` tells whether this f
 | `RVK_Sun` | Sun brightness (0 = the game's own sun) | 0 .. 2 | 1 | window; game value 0 |
 | `RVK_SunSize` | The suns' size (1: the game's own; less: tamer) | 0.3 .. 1.5 | 0.75 | ini only; switch `RVK_Sun`; knob |
 | `RVK_SunBleed` | How much of the suns' glow shows through thick cloud (0 none) | 0 .. 1 | 0.3 | ini only; switch `RVK_Sun`; knob |
-| `RVK_Atmos` | Atmospheric haze | on / off | on | window; knob |
-| `RVK_Mist` | Valley mist (night and dawn) | 0 .. 2 | 1 | window; switch `RVK_Atmos`; game value 0; knob |
-| `RVK_FogBanks` | Fog banks: thick mist drifting through the low ground at dawn and after rain, most in wet country (x; 0: none) | 0 .. 2 | 1 | window; switch `RVK_Atmos`; game value 0 |
 | `RVK_DawnLight` | Low sun's light: golden on what faces it, the shade cooler, round sunrise and sunset (0: the game's colours) | 0 .. 2 | 1 | window; game value 0; knob |
 | `RVK_MornHaze` | Morning haze: the air thicker round sunrise, half as much round sunset (0: none) | 0 .. 2 | 1 | window; switch `RVK_Atmos`; game value 0; knob |
 | `RVK_GameSun` | The game's own sun glow sprites (off: only the suns above) | on / off | off | ini only; game value on |

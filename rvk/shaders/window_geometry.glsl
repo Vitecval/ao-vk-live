@@ -317,7 +317,8 @@ vec3 WindowGeometry(vec3 surface,uint image,vec2 footprint,vec3 pu,vec3 pv,vec4 
         // it in WORLD up, even on native mirrored/upside-down UV layouts.
         // All adjoining panes share the room's deterministic opening height.
         float apertureHeight=max(top-bottom,.001);
-        float lift=strong?mix(.30,.56,variety):mix(.18,.34,variety);
+        float lift=strong?mix(.22,.65,variety):mix(.15,.44,variety);
+        if(FL.windowLife.y>.5)lift+=.035*sin(FL.windowLife.x*.00306796+float(hash&255u));
         float height=(toRoom*(vPosW-D.world[3].xyz)).y;
         float edge=max(.012,apertureHeight*.015);
         float opening=1.0-smoothstep(bottom+apertureHeight*lift-edge,
@@ -410,6 +411,7 @@ vec3 WindowGeometry(vec3 surface,uint image,vec2 footprint,vec3 pu,vec3 pv,vec4 
     float metresPerPixel=max(length(pu)*footprint.x*(rect.z-rect.x),length(pv)*footprint.y*(rect.w-rect.y));
     float lod=clamp(log2(max(metresPerPixel*96.0,1.0)),0.0,4.0);
     vec3 albedo=RoomMaterial(image,material,at,n,objectLo,objectHi,lod);
+    albedo*=RoomDecoration(content,category,material);
     if(corporate){
         // Reuse the small material atlas, with a separate graphite/steel
         // palette. Office presets contain desks, cabinets and terminals.
@@ -426,6 +428,7 @@ vec3 WindowGeometry(vec3 surface,uint image,vec2 footprint,vec3 pu,vec3 pv,vec4 
         if(abs(n.z)>.6)albedo*=1.0-.45*drawer;
     }
     float warmth=float((content>>8u)&255u)/255.0;
+    if(FL.windowLife.y>.5)warmth=clamp(warmth+.08*sin(FL.windowLife.x*.00153398+float(content&255u)),0.,1.);
     vec3 lamp=corporate?vec3(.92,.96,1.0):category==1u?mix(vec3(.82,.90,1),vec3(.71,.84,1),warmth):mix(vec3(1,.61,.29),vec3(1,.78,.49),warmth);
     float night=clamp(FL.phase.w,0.0,1.0);
     float illumination=(strong?.8:.6)+clear*(strong?1.4:1.1)+hero*(strong?1.2:.8);

@@ -10,6 +10,8 @@
 #include "mesh_id.h"
 #include "world_life.h"
 #include "material_profiles.h"
+#include "environment_materials.h"
+#include "cyberpunk_style.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -48,6 +50,9 @@ bool Device::EmitFixedFixture(const FixedFixture& fixture)
     if(!m_hdr || !m_pixelLighting || !m_lightOverride || m_loginScene>.5f ||
        (fixture.worldOnly && m_worldLife<=.5f) || (fixture.nightOnly && m_indoors))return false;
     CapturedLight lamp=fixture.base;
+    const bool sign=lamp.cosmeticGroup==4;
+    const float style=cyberpunk::GradeWeight(m_visualStyle,m_stylePower,m_skyPlayfield,m_indoors,m_loginScene>.5f);
+    if(sign && style<=0.f)return false;
     const auto p=lamp.light.position;
     for(const auto& c:m_lightsCur) {
         const float x=p.x-c.light.position.x,y=p.y-c.light.position.y,z=p.z-c.light.position.z;
@@ -55,10 +60,19 @@ bool Device::EmitFixedFixture(const FixedFixture& fixture)
     }
     if(m_lightsCur.size()>=512)return false;
     float gain=fixture.nightOnly?Smoothstep(.08f,.7f,NightAmount()):1.f;
+    if(sign)gain*=style*(.40f+.60f*NightAmount());
     if(fixture.variation && m_worldLife>.5f)gain*=life::LampGain(life::Site(p.x,p.y,p.z),SkyClock());
     if(gain<=0)return false;
     lamp.light.diffuse.r*=gain;lamp.light.diffuse.g*=gain;lamp.light.diffuse.b*=gain;
     lamp.light.specular=lamp.light.diffuse;
+    if(sign) {
+        // At most twelve sign emitters in the existing 64-light/grid budget.
+        // Prefer nearby signs without allocating any additional shadow cubes.
+        auto distance=[&](const auto& c){const auto q=c.light.position;return (q.x-m_frameEye[0])*(q.x-m_frameEye[0])+(q.y-m_frameEye[1])*(q.y-m_frameEye[1])+(q.z-m_frameEye[2])*(q.z-m_frameEye[2]);};
+        size_t count=0,farthest=0;float farDistance=-1.f;
+        for(size_t i=0;i<m_lightsCur.size();++i)if(m_lightsCur[i].cosmeticGroup==4){++count;float d=distance(m_lightsCur[i]);if(d>farDistance){farDistance=d;farthest=i;}}
+        if(count>=12){if(distance(lamp)>=farDistance)return false;m_lightsCur[farthest]=std::move(lamp);return true;}
+    }
     m_lightsCur.push_back(std::move(lamp));return true;
 }
 
@@ -69,6 +83,12 @@ void Device::CaptureFixedFixture(const CapturedLight& base,bool nightOnly,bool w
     auto same=[&](const auto& f){const auto q=f.base.light.position;const float x=p.x-q.x,y=p.y-q.y,z=p.z-q.z;return x*x+y*y+z*z<.01f;};
     auto found=std::find_if(m_fixedFixtures.begin(),m_fixedFixtures.end(),same);
     if(found!=m_fixedFixtures.end())*found=fixture;
+    else if(base.cosmeticGroup==4 && std::count_if(m_fixedFixtures.begin(),m_fixedFixtures.end(),[](const auto& f){return f.base.cosmeticGroup==4;})>=48) {
+        auto distance=[&](const auto& f){const auto q=f.base.light.position;return (q.x-m_frameEye[0])*(q.x-m_frameEye[0])+(q.y-m_frameEye[1])*(q.y-m_frameEye[1])+(q.z-m_frameEye[2])*(q.z-m_frameEye[2]);};
+        auto farthest=m_fixedFixtures.end();float farDistance=-1.f;
+        for(auto it=m_fixedFixtures.begin();it!=m_fixedFixtures.end();++it)if(it->base.cosmeticGroup==4 && distance(*it)>farDistance){farDistance=distance(*it);farthest=it;}
+        if(farthest!=m_fixedFixtures.end() && distance(fixture)<farDistance)*farthest=fixture;
+    }
     else if(m_fixedFixtures.size()<256)m_fixedFixtures.push_back(fixture);
     else {
         auto distance=[&](const auto& f){const auto q=f.base.light.position;return (q.x-m_frameEye[0])*(q.x-m_frameEye[0])+(q.y-m_frameEye[1])*(q.y-m_frameEye[1])+(q.z-m_frameEye[2])*(q.z-m_frameEye[2]);};
@@ -216,6 +236,41 @@ bool Device::LoadMeshIds(const char* path)
 
 // Exact emitter geometry: ICC street posts and the Tir apartment floor lamps.
 // Shared metal textures alone must never turn other objects into light sources.
+void Device::CaptureCyberpunkSign(uint32_t fvf,const void* vertices,uint32_t count)
+{
+    if(cyberpunk::Strength(m_visualStyle,m_stylePower)<=0.f || !m_hdr || !m_pixelLighting || !m_lightOverride ||
+       m_external || m_drawSkin || m_drawGpu || !m_scenePhase || m_loginScene>.5f || !m_skyPlayfield ||
+       !m_drawMesh || !m_drawMeshStatic || !m_textures[0] || !vertices || !count || count>20000)return;
+    if(!environment::HolographicSign(m_textures[0]->m_rdbType,m_textures[0]->m_rdbId) &&
+       !environment::EmissiveSign(m_textures[0]->m_rdbType,m_textures[0]->m_rdbId))return;
+    const auto layout=DecodeFvf(fvf);if(layout.offset[1]<0)return;
+    UpdateFrameEye();if(!m_frameEyeValid)return;
+    float centre[3],extent[3];DrawWorldBox(centre,extent);
+    float normal[3]={};unsigned samples=0;
+    for(uint32_t i=0;i<count;i+=std::max(1u,count/64u)){
+        float n[3];std::memcpy(n,static_cast<const uint8_t*>(vertices)+i*layout.stride+layout.offset[1],12);
+        const float length=std::sqrt(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]);if(!std::isfinite(length)||length<.01f)return;
+        for(int k=0;k<3;++k)normal[k]+=n[k]/length;++samples;
+    }
+    const float coherence=std::sqrt(normal[0]*normal[0]+normal[1]*normal[1]+normal[2]*normal[2])/float(samples);
+    if(coherence<.85f)return; // never put flat boards across curved/mixed mesh pieces
+    float direction[3];for(int k=0;k<3;++k)direction[k]=normal[0]*m_world.m[0][k]+normal[1]*m_world.m[1][k]+normal[2]*m_world.m[2][k];
+    const float length=std::sqrt(direction[0]*direction[0]+direction[1]*direction[1]+direction[2]*direction[2]);
+    if(!std::isfinite(length) || length<.001f)return;
+    float d2=0;for(int k=0;k<3;++k){direction[k]/=length;centre[k]+=.30f*direction[k];d2+=(centre[k]-m_frameEye[k])*(centre[k]-m_frameEye[k]);}
+    if(!std::isfinite(d2) || d2>200.f*200.f || std::fabs(direction[1])>.20f)return;
+    if(d2>60.f*60.f)return;
+    const float* mean=m_textures[0]->m_mean;const float peak=std::max({mean[0],mean[1],mean[2]});
+    if(!std::isfinite(peak) || peak<=.02f || mean[0]<0 || mean[1]<0 || mean[2]<0)return;
+    CapturedLight lamp{};lamp.cosmeticGroup=4;lamp.light.type=d3d::LIGHT_SPOT;
+    lamp.light.position={centre[0],centre[1],centre[2]};lamp.light.direction={direction[0],direction[1],direction[2]};
+    lamp.light.diffuse={2.8f*mean[0]/peak,2.8f*mean[1]/peak,2.8f*mean[2]/peak,1};lamp.light.specular=lamp.light.diffuse;lamp.light.range=9.f;
+    lamp.light.attenuation0=1.f;lamp.light.attenuation1=.12f;lamp.light.attenuation2=.10f;
+    lamp.light.theta=1.4f;lamp.light.phi=2.8f;lamp.light.falloff=1.f;lamp.cosHalfTheta=std::cos(.7f);lamp.cosHalfPhi=std::cos(1.4f);
+    CaptureFixedFixture(lamp,false,false,false);
+    if(m_dumpFile)std::fprintf(m_dumpFile,"# Cyberpunk sign: %u:%u at %.2f %.2f %.2f; bounded front spill, no shadow cube\n",m_textures[0]->m_rdbType,m_textures[0]->m_rdbId,centre[0],centre[1],centre[2]);
+}
+
 void Device::CaptureStreetLamp(uint32_t fvf,const void* vertices,uint32_t count)
 {
     if(!m_hdr || !m_pixelLighting || !m_lightOverride || m_external || m_drawSkin || m_drawGpu || !m_scenePhase || m_loginScene>.5f || !m_skyPlayfield ||

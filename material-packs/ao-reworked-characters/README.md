@@ -1,9 +1,27 @@
-# 0.7.8 ao-reworked-characters
+# Reworked character and equipment artwork
 
-485 individually reviewed character and equipment surfaces: 422 equipment surfaces and 63 creature surfaces across 235 named families.
+This pack is private staging. Do not publish, upload, or include it in a public
+source snapshot until the user explicitly approves the finished package.
 
-Enable Character & equipment materials, then select Artwork: Reworked. Standard Enhanced remains available; surfaces without a rework use the existing library. Enhanced textures must be enabled to show replacement colour. Existing saved preferences are preserved.
+The Standard Enhanced library remains the default. Reworked surfaces are selected
+with Character & equipment materials enabled and Artwork set to Reworked.
+Surfaces not yet reworked fall back to Standard Enhanced.
 
-Artwork was individually reviewed against its source layout. Fit on every live game mesh has not been verified. This release includes the accepted surfaces; it does not claim complete armor, creature or world coverage. Held and pending drafts are excluded.
+`manifest.json` records generated surfaces and SHA-256 hashes of the runtime maps.
+`source-art` keeps the new full-resolution paintings; `maps` contains the runtime
+albedo, detail normal, occlusion/roughness/metalness and emission maps.
+`prompts.json` stores the exact prompts used with the built-in image generation
+tool. `worklist.json` records discovery scope, progress, deadline and stop rules.
+Original game image references are private working inputs under build/ and are
+not part of this pack.
 
-Source paintings and original game reference images are not bundled in player downloads. SOURCE-ART-INVENTORY.json records the accepted painting hashes. See CREDITS.txt and LICENSE-TEXTURES.md for provenance and distribution terms.
+Each completed atlas has been visually reviewed. That review does not establish
+fit on every live game mesh: the worklist explicitly records live fit as pending.
+Original alpha is retained by the renderer. Existing reviewed material zoning is
+retained so fabrics, metal and organic skin keep appropriate material response.
+No new emission is inferred from the generated painting.
+
+Authoring references can export the native RGB color channels independently of
+AO's alpha channel. This avoids hiding albedo regions when source alpha contains
+material data. The original game alpha remains a separate runtime input; no new
+opacity mask is inferred from the painting. Reference exports stay under build/.

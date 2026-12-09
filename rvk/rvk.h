@@ -284,10 +284,14 @@ struct DeviceInfo {
     X(BarkGeometry, m_barkGeometry, C|L)          /* close tree bark relief; authored roots retained */ \
     X(RockShape, m_rockShape, C|L)                /* bounded nearby stone geometry */ \
     X(FarHaze, m_farHaze, C|L)                   /* distant outdoor horizon veil, 0..1 */ \
+    X(HazeMode, m_hazeMode, C|L)                 /* 1 playfield-aware, 0 custom ranges */ \
     X(HazeStart, m_hazeStart, C|L)               /* nearby scenery stays clear */ \
     X(HazeEnd, m_hazeEnd, C|L)                   /* veil reaches its selected strength */ \
     X(MatStrength, m_materialStrength, 0)          /* character/equipment material response, 0..1 */ \
     X(LoginScene, m_loginScene, C|L)             /* transient native login/character-selection presentation */ \
+    X(VisualStyle, m_visualStyle, C|L)           /* optional coordinated Cyberpunk lighting/effects */ \
+    X(StylePower, m_stylePower, C|L) \
+    X(StylePointBase, m_stylePointBase, C|L) \
     X(VividTone, m_vividTone, 0) \
     X(VividAmt, m_vividAmount, 0) \
     X(VividHDR, m_vividHdr, 0) \
@@ -1245,7 +1249,7 @@ private:
     float m_rockGeometry = 1.0f;
     float m_barkGeometry = 1.0f;
     float m_rockShape = 0.0f;
-    float m_farHaze=0.0f, m_hazeStart=400.0f, m_hazeEnd=1200.0f;
+    float m_farHaze=0.0f, m_hazeMode=1.0f, m_hazeStart=400.0f, m_hazeEnd=1200.0f;
     float m_terrainFar=1.0f;
     float m_lightHeadroom = 1.0f;
     float m_bump = 0.0f;
@@ -1520,8 +1524,13 @@ private:
     struct ShadowItem;
     static bool IsCarrierItem(const CapturedLight& c, const ShadowItem& item);
     std::vector<CapturedLight> m_lightsCur, m_lightsPrev;   // point / spot lights used this / last frame
+    struct CityAreaLight { d3d::Light light; uint64_t firstFrame; };
+    std::vector<CityAreaLight> m_cityAreaLights; // reviewed native city fill; visibility is not deletion
+    void RememberCityAreaLight(const d3d::Light& light);
+    void RestoreCityAreaLights();
     void CaptureLight(LightSlot& slot);
     void CaptureStreetLamp(uint32_t fvf,const void* vertices,uint32_t vertexCount);
+    void CaptureCyberpunkSign(uint32_t fvf,const void* vertices,uint32_t vertexCount);
     struct FixedFixture { CapturedLight base; bool nightOnly, worldOnly, variation; uint64_t seen; };
     std::vector<FixedFixture> m_fixedFixtures; // authored stationary emitters only; no game light/carrier pointers
     void CaptureFixedFixture(const CapturedLight& base,bool nightOnly,bool worldOnly,bool variation);
@@ -2155,6 +2164,8 @@ private:
     VkDescriptorSetLayout m_tonemapSetLayout = VK_NULL_HANDLE;
     VkPipelineLayout m_tonemapLayout = VK_NULL_HANDLE;
     VkPipeline m_tonemapPipeline = VK_NULL_HANDLE;
+    float m_visualStyle=0.f, m_stylePower=1.f;
+    float m_stylePointBase=.25f; // saved Horizon intensity, not an exposed/persisted preference
     float m_loginScene=0.f, m_vividTone=0.f, m_vividAmount=.5f, m_vividHdr=.15f, m_vividExposure=.1f;
     float m_vividShadows=.2f, m_vividContrast=.6f, m_vividStatic=0.f, m_vividRate=.25f;
     Texture* m_vividLuma[2]={};
@@ -3055,7 +3066,7 @@ private:
     double m_ambientDrawClock = 0.0;
     double m_ambientClockEpoch = -1.;           // remove uptime's high bits once, never wrap live animation
     void RenderAmbientMotes(VkCommandBuffer cmd);
-    void RenderAmbientBatch(VkCommandBuffer cmd,const void* frame,const float (*points)[4],const char* profile);
+    void RenderAmbientBatch(VkCommandBuffer cmd,const void* frame,const float (*points)[4],const char* profile,VkPipeline pipeline=VK_NULL_HANDLE);
     struct ShipBeaconSet {
         uint64_t key=0,seen=~0ull;
         float local[3][3]={},points[3][4]={},previous[3][4]={};

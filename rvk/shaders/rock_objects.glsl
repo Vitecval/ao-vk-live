@@ -5,6 +5,40 @@ bool gObjectRockReady=false;
 float gObjectRockAmount=0.0;
 float gObjectRockNormalAmount=0.0;
 vec3 gObjectRockColour=vec3(1.0),gObjectRockSlope=vec3(0.0),gObjectRockOrm=vec3(1.0);
+uint ObjectRockHash(uint v){v^=v>>16;v*=0x7feb352du;v^=v>>15;v*=0x846ca68bu;return v^(v>>16);}
+vec2 ObjectRockTurn(vec2 p,uint turn){return mix(p,vec2(-p.y,p.x),float(turn&1u))*(1.-2.*float((turn>>1)&1u));}
+void ObjectRockSample(vec2 uv,vec2 ux,vec2 uy,int key,out vec3 colour,out vec2 tilt)
+{
+    uint seed=ObjectRockHash(uint(key)),turn=seed&3u;
+    float scale=mix(.82,1.18,float((seed>>2)&255u)/255.);
+    vec2 offset=vec2(float((seed>>10)&1023u),float((seed>>20)&1023u))*.037;
+    vec2 at=ObjectRockTurn(uv*scale,turn)+offset;
+    vec2 dx=ObjectRockTurn(ux*scale,turn),dy=ObjectRockTurn(uy*scale,turn);
+    colour=textureGrad(sampler2D(texImages[TerrainRockImage(0)],bindlessSamplers[D.sampIdx.w]),at,dx,dy).rgb;
+    tilt=vec2(0.0);
+    if(gObjectRockNormalAmount>.002){
+        vec3 n=textureGrad(sampler2D(texImages[TerrainRockImage(1)],bindlessSamplers[D.sampIdx.w]),at,dx,dy).xyz*2.-1.;
+        tilt=ObjectRockTurn(n.xy/max(n.z,.35),(4u-turn)&3u)*scale;
+    }
+}
+void ObjectRockFace(vec2 uv,vec2 ux,vec2 uy,bool varied,out vec3 colour,out vec3 orm,out vec2 tilt)
+{
+    if(!varied){
+        colour=textureGrad(sampler2D(texImages[TerrainRockImage(0)],bindlessSamplers[D.sampIdx.w]),uv,ux,uy).rgb;
+        orm=textureGrad(sampler2D(texImages[TerrainRockImage(2)],bindlessSamplers[D.sampIdx.w]),uv,ux,uy).rgb;
+        vec3 n=textureGrad(sampler2D(texImages[TerrainRockImage(1)],bindlessSamplers[D.sampIdx.w]),uv,ux,uy).xyz*2.-1.;
+        tilt=n.xy/max(n.z,.35);return;
+    }
+    orm=vec3(1.0,.94,0.0);
+    // Adjacent, curved regions share one of two projections at their boundary.
+    // Their offsets, turns and scale vary, while all maps use the same transform.
+    // No cell edges, object seeds or camera motion can expose a texture seam.
+    float region=uv.x*.67+uv.y*.71+.8*sin(uv.x*.59-uv.y*.43);
+    int key=int(floor(region));float blend=smoothstep(.18,.82,fract(region));
+    vec3 a,b;vec2 na,nb;
+    ObjectRockSample(uv,ux,uy,key,a,na);ObjectRockSample(uv,ux,uy,key+1,b,nb);
+    colour=mix(a,b,blend);tilt=mix(na,nb,blend);
+}
 void InitObjectRock()
 {
     if(gObjectRockReady)return;
@@ -33,6 +67,10 @@ void InitObjectRock()
     float farTexture=fractured*smoothstep(100.,160.,range);
     gObjectRockAmount=clamp(FL.rockObjects.x,0.0,1.0)*mix(distanceFade*filterFade,1.0,farTexture)*(1.0-.9*moss);
     gObjectRockNormalAmount=gObjectRockAmount*mix(1.0,filterFade,farTexture);
+    if(D.terrainAt.w<-.5){
+        float snow=smoothstep(.32,.68,min(base.r,min(base.g,base.b)));
+        gObjectRockAmount*=1.-snow;gObjectRockNormalAmount*=1.-snow;
+    }
     if(gObjectRockAmount<=.001)return;
     vec3 colour=vec3(0.0),orm=vec3(0.0),slope=vec3(0.0);float total=0.0;
     for(int face=0;face<3;++face){
@@ -40,10 +78,9 @@ void InitObjectRock()
         vec2 uv=face==0 ? vec2(p.z,-p.y):face==1 ? p.xz:vec2(p.x,-p.y);
         vec2 ux=face==0 ? vec2(dx.z,-dx.y):face==1 ? dx.xz:vec2(dx.x,-dx.y);
         vec2 uy=face==0 ? vec2(dy.z,-dy.y):face==1 ? dy.xz:vec2(dy.x,-dy.y);
-        colour+=weight*textureGrad(sampler2D(texImages[TerrainRockImage(0)],bindlessSamplers[D.sampIdx.w]),uv,ux,uy).rgb;
-        orm+=weight*textureGrad(sampler2D(texImages[TerrainRockImage(2)],bindlessSamplers[D.sampIdx.w]),uv,ux,uy).rgb;
-        vec3 normal=textureGrad(sampler2D(texImages[TerrainRockImage(1)],bindlessSamplers[D.sampIdx.w]),uv,ux,uy).xyz*2.0-1.0;
-        vec2 tilt=normal.xy/max(normal.z,.35);
+        vec3 faceColour,faceOrm;vec2 tilt;
+        ObjectRockFace(uv,ux,uy,fractured>.5,faceColour,faceOrm,tilt);
+        colour+=weight*faceColour;orm+=weight*faceOrm;
         slope+=weight*(face==0 ? vec3(0.0,-tilt.y,tilt.x):face==1 ? vec3(tilt.x,0.0,tilt.y):vec3(tilt.x,-tilt.y,0.0));
         total+=weight;
     }

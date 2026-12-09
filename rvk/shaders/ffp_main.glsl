@@ -1108,6 +1108,20 @@ void main()
                 gPbrMetal *= 1.0 - WeatherMask() * .65;
             }
             gPbrRough=max(gPbrRough,mix(.92,.04,FL.windowLife.w));
+            float cyber=CyberpunkLighting();
+            uint worldKind=WorldMaterialKind();
+            bool natural=(D.mat.z & (MAT_MINERAL|MAT_HONED_STONE|MAT_MATTE_TEMPLE|MAT_ICE_SURFACE))!=0u ||
+                         (C.flags.x & (F_FOLIAGE|F_CHARACTER))!=0u || gObjectRockAmount>.001;
+            bool paving=gIccMattePaving || (iccTarget && terrainMapped) || (D.mat.z & MAT_ASPHALT)!=0u;
+            bool manufactured=worldKind==2u || worldKind==3u || worldKind==4u || gPbrMetal>.45;
+            if(cyber>0. && !natural && (paving || manufactured)) {
+                // Polished concrete stays dielectric. Metal/glass keep their
+                // authored F0; texture variation and specular AA remain active.
+                float wet=FL.cyberpunk.y;
+                float target=paving ? mix(.48,.27,wet):max(.12,gPbrRough*.68);
+                gPbrRough=mix(gPbrRough,min(gPbrRough,target),cyber*FL.cyberpunk.w);
+                if(paving)gIccReflection=mix(gIccReflection,mix(.55,.82,wet),cyber);
+            }
             float a2 = gPbrRough * gPbrRough * gPbrRough * gPbrRough;
             a2 = clamp(a2 + min(0.5 * (dot(dnx, dnx) + dot(dny, dny)), 0.18), 1e-6, 1.0);
             gPbrAlpha = sqrt(a2);
@@ -1125,7 +1139,8 @@ void main()
         float kd = gPbrOn ? 1.0 - gPbrMetal : 1.0, kAmb = gPbrOn ? kd * gPbrAo : 1.0;
         // The ground's lighting pass (F_SHADOWTEX): the shadow takes the global ambient and emissive part along
         // with the lightmap, leaving only the lights' own contribution: (lightmap + ambient) * shadow + lights.
-        vec3 base = (TempleBakedLight(vMatEmissive) + vMatAmbient * C.ambient.rgb * kAmb) * mix(texShade,1.0,RegionalLighting());
+        vec3 sceneAmbient=CyberpunkAmbient(C.ambient.rgb,n);
+        vec3 base = (TempleBakedLight(vMatEmissive) + vMatAmbient * sceneAmbient * kAmb) * mix(texShade,1.0,RegionalLighting());
         vec3 lit = base + vMatAmbient * ambient * kAmb + vDiffuse.rgb * diff * kd, litSpec = vSpecular.rgb * spec;
         vec3 local = vDiffuse.rgb * diffL * kd, localSpec = vSpecular.rgb * specL;
         terrainAmbient = base + vMatAmbient * ambient * kAmb;
@@ -1146,7 +1161,11 @@ void main()
             }
             float mineralSheen = (D.mat.z & MAT_MINERAL) != 0u ? .35 :
                                  (D.mat.z & MAT_HONED_STONE) != 0u ? .55 : 1.0;
-            gPbrSpec += PbrAmbientSpecular(gPbrNormal, V, vMatAmbient * (C.ambient.rgb + ambient)) * FL.pbr.y * mineralSheen;
+            gPbrSpec += PbrAmbientSpecular(gPbrNormal, V, vMatAmbient * (sceneAmbient + ambient)) * FL.pbr.y * mineralSheen;
+            // Requested attenuation is absolute relative to preview 2:
+            // floors 60%, other reflective surfaces 80% (not .8*.6).
+            float cyberFloor=terrainMapped || ((C.flags.x & (F_CHARACTER|F_FOLIAGE))==0u && gPbrNormal.y>.7) ? 1.:0.;
+            gPbrSpec*=mix(1.,mix(.8,.6,cyberFloor),CyberpunkLighting());
             litSpec = localSpec = vec3(0.0);     // the game's own specular is replaced
             // The ground's lightmap (its baked sun and ambient): less of it on metal, less in occluded creases.
             if (gPbrBase) gLightmapRelief *= kd * mix(1.0, gPbrAo, 0.6);
@@ -1189,7 +1208,12 @@ void main()
     // On a cliff, blurred over the cells round it (by its steepness): one texel a cell stretched up a face of 40 units
     // turned the cells' light into hard triangles where the face crosses from a dark cell to a lit one.
     vec3 sandGlint = vec3(0.0);
-    if (terrainMapped && D.terrainAt.w > 1.5 && TerrainNative()) {
+    // SharedGround+ retains AO's actual terrain submissions, including local
+    // 32x32 lightmap atlases and their UV offsets. Only renderer-owned meshes
+    // use the playfield-wide lightmap. Reprojecting a local atlas from world
+    // X/Z wrapped/clamped unrelated texels into hard triangular ground patches.
+    const bool submittedTerrain = D.terrainAt.y > .5 && D.terrainAt.y < 1.5;
+    if (terrainMapped && D.terrainAt.w > 1.5 && TerrainNative() && !submittedTerrain) {
         const vec2 lmSize = vec2(textureSize(TEX0, 0)), at = vPosW.xz * D.terrain.x / lmSize;
         t0 = NativeLightmapAt(at);
         if (terrain.side > 0.01 && !terrain.clutter) {   // (not the rocks on it: they stand on its flat)
@@ -1280,6 +1304,7 @@ void main()
         float missingSun = max(.70*facing-bakedEnergy,0.0);
         t0.rgb += mix(vec3(1.025,1.0,.96),FL.areaSun.rgb,FL.areaSky.w)*(missingSun*baked*sunny);
     }
+    vec3 cyberBake=t0.rgb;
     if(terrainMapped && D.terrainAt.w>1.5 && !terrain.clutter && RegionalLighting()>0.) {
         // The lightmap combines baked sun and ambient. Separate the two before
         // shadowing: open-sky diffuse light and snow bounce survive a sun shadow.
@@ -1287,6 +1312,12 @@ void main()
         vec3 direct=max(t0.rgb-sky,vec3(0.));
         t0.rgb=mix(t0.rgb*texShade,sky+direct*texShade,RegionalLighting())*gLightmapRelief;
     } else t0.rgb *= texShade * gLightmapRelief;
+    if(terrainMapped && D.terrainAt.w>1.5 && !terrain.clutter && CyberpunkLighting()>0.) {
+        float day=clamp(FL.cyberpunk.z,0.,1.);
+        vec3 sky=CyberpunkAmbient(cyberBake*.65,lightingNormal.xyz);
+        vec3 key=cyberBake*mix(.45,.70,day)*mix(vec3(.78,.90,1.12),vec3(1.20,1.075,.88),day);
+        t0.rgb=mix(t0.rgb,(sky+key*texShade)*gLightmapRelief,CyberpunkLighting());
+    }
     if (terrainMapped && D.terrainAt.w > 1.5) t0.rgb *= NativeSky(vPosW);   // (the native ground's lightmap: less sky, darker)
     vec4 current = Cascade(t0, t1, 1.0);
     // A low sun's light (rvk sky.cpp, RVK_DawnLight): the ground's lightmap holds the sun's and the sky's light
@@ -1334,7 +1365,12 @@ void main()
         current.rgb += sandGlint * glintSun / max(NativeMean(terrain.uv[0]), vec3(0.08));
         if ((C.flags.x & F_HDR) == 0u) current.rgb = min(current.rgb, vec3(1.0));
     }
-    if (!shadeSun && !((C.flags.x & F_SHADOWTEX)!=0u && RegionalLighting()>0.))
+    // Moon/storm attenuation belongs to the world. AO's screen-space windows,
+    // atlas text and pointer are drawn after tone mapping and must retain their
+    // authored colours, including when a cached interface is redrawn after focus
+    // returns. ProcessVertices water still belongs to the HDR world scene.
+    bool worldWeather = (C.vtx.x & 0xEu) != 4u || (C.flags.x & F_HDR) != 0u;
+    if (worldWeather && !shadeSun && !((C.flags.x & F_SHADOWTEX)!=0u && RegionalLighting()>0.))
         // (By night the moon's: unlit, half of it - and a storm's dimming kept, as FlatShade has it by day: without,
         // the stormy land brightened the moment the moon took over at dusk.)
         current.rgb *= FL.moon.w > 0.5 ? mix(1.0, shade, 0.5) * (1.0 - kCloudSunShare * FL.rainNear.y) * (1.0 - 0.5 * FL.rainNear.y)
@@ -1372,9 +1408,31 @@ void main()
     // A bounded self-lit face keeps the original dark glyphs on their light
     // panel below the default bloom threshold, without dimming nearby lamps.
     if (readableSign) current.rgb = t0.rgb * 0.45;
+    if((D.mat.z & MAT_HOLOGRAPHIC_SIGN)!=0u && CyberpunkLighting()>0.) {
+        float peak=max(t0.r,max(t0.g,t0.b));
+        float colour=peak-min(t0.r,min(t0.g,t0.b));
+        // Coloured neon, not white-backed posters: preserve dark lettering.
+        float neon=smoothstep(.08,.35,colour)*smoothstep(.12,.55,peak);
+        current.rgb+=t0.rgb*(neon*CyberpunkLighting()*mix(.45,1.15,1.-FL.cyberpunk.z));
+    }
     const bool selfLit = !readableSign && (C.flags.x & F_EMISSIVE) != 0u && (D.mat.z & MAT_MATTE_TEMPLE)==0u,
                hasMap = !readableSign && (D.mat.z & MAT_EMISSIVE) != 0u && (D.mat.z & MAT_MATTE_TEMPLE)==0u;
     vec3 emitted = vec3(0.0), map = vec3(0.0);
+    if((D.mat.z & MAT_LIT_SIGN)!=0u) {
+        // Restore authored additive signage independently of NightGlow and
+        // enhanced-original ORM restrictions. Preserve texture/alpha/glyphs.
+        vec3 neon=t0.rgb*smoothstep(.06,.35,max(t0.r,max(t0.g,t0.b)));
+        current.rgb=max(current.rgb,neon*(1.25+.35*CyberpunkLighting()));
+        emitted=neon;
+    }
+    if((D.mat.z & MAT_HOLOGRAPHIC_SIGN)!=0u){
+        float detail=1.-smoothstep(.3,.75,fwidth(vTex0.y)*80.);
+        float scan=.5+.5*sin(vTex0.y*502.6548);
+        float sweep=pow(.5+.5*sin(6.2831853*(vTex0.y-FL.wind.z/32.)),24.);
+        current.rgb*=1.-.035*scan*detail;
+        vec3 optical=t0.rgb*vec3(.72,.98,1.05)*(.035+.085*sweep);
+        current.rgb+=optical;emitted+=optical;
+    }
     if((D.mat.z & MAT_IMMERSIVE_SHIP)!=0u) {
         // Emissive treatment of existing coloured navigation/engine markings;
         // no spawned ships, added geometry or dynamic-light/shadow allocation.
@@ -1466,7 +1524,10 @@ void main()
     if (gPbrOn)
         reflectivity = max(reflectivity, FL.pbr.z * (1.0 - smoothstep(0.1, 0.55, gPbrRough)) * mix(0.12, 0.9, gPbrMetal));
     reflectivity *= gIccReflection * FL.windowLife.w;
-    if(gIccMattePaving || (D.mat.z & (MAT_MATTE_TEMPLE|MAT_READABLE_SIGN))!=0u)reflectivity=0.0;
+    bool cyberFloor=terrainMapped || ((C.flags.x & (F_CHARACTER|F_FOLIAGE))==0u && vNormalW.y>.7);
+    reflectivity*=mix(1.,cyberFloor ? .6:.8,CyberpunkLighting());
+    if(gIccMattePaving)reflectivity*=CyberpunkLighting();
+    if((D.mat.z & (MAT_MATTE_TEMPLE|MAT_READABLE_SIGN))!=0u)reflectivity=0.0;
     // ... and their albedo for indirect light is the diffuse part: none on metal, less in occluded creases.
     if (gPbrOn && !gPbrBase)
         albedo *= (1.0 - gPbrMetal) * gPbrAo;
@@ -1611,6 +1672,12 @@ void main()
         vec3 source = (D.mat.z&MAT_IMMERSIVE_SHIP)!=0u ? emitted : hasMap ? (selfLit ? t0.rgb*max(map.r,max(map.g,map.b)) : emitted) :
             (selfLit ? t0.rgb*vMatEmissive : vec3(0.0));
         source=max(source,vec3(0.0))*FL.terrainFar.z*fogF;
+        outGlow=vec4(source,dot(source,vec3(.3,.59,.11))*gl_FragCoord.w);
+    }
+    // Reviewed sign sources also work with the game's additive/vertex-emissive
+    // path; generic surface coverage must not erase their source halo.
+    if((D.mat.z & (MAT_LIT_SIGN|MAT_HOLOGRAPHIC_SIGN))!=0u) {
+        vec3 source=emitted*max(FL.terrainFar.z,.65)*fogF;
         outGlow=vec4(source,dot(source,vec3(.3,.59,.11))*gl_FragCoord.w);
     }
     // Blended with this fragment's alpha like the colour (attachment 2's blend state follows the colour's).

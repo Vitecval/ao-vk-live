@@ -356,10 +356,10 @@ void Device::MakeNativeCodes()
         // the biome palette and edge placement from cell to cell. Shared HD
         // uses the original layout only at coarse resolution; all visible
         // fine material comes from the continuous HD masters in world space.
-        const bool continuousHD=!classic && SharedGroundPlus() && m_hdGroundMode>.5f &&
+        const bool continuousHD=SharedGroundPlus() && m_hdGroundMode>.5f &&
             !materials::AuthoredGround(tex->m_rdbType,tex->m_rdbId) &&
             !(painted && materials::IceGround(tex->m_rdbType,tex->m_rdbId));
-        authored[t] = classic ? ((tex->m_albedoMap && m_pbr.albedoMaps) || materials::DeckGround(tex->m_rdbType,tex->m_rdbId)):
+        authored[t] = classic ? (materials::ClassicAuthoredGround(tex->m_rdbType,tex->m_rdbId) || (painted && !continuousHD)):
             (painted && !continuousHD) || materials::AuthoredGround(tex->m_rdbType,tex->m_rdbId);
         image[t] = BindlessImage(continuousHD ? tex : drawn);
         if (m_pixelLighting && ((tex->m_normalMap && m_normalMaps) || materials::DeckGround(tex->m_rdbType,tex->m_rdbId))) {

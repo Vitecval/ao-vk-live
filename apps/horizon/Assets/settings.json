@@ -1,5 +1,5 @@
 {
-  "rendererRevision": 80,
+  "rendererRevision": 81,
   "settings": [
     {
       "key": "RVK_Enhance",
@@ -12,33 +12,36 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
-      "key": "RVK_UiRate",
-      "label": "Interface refresh rate (0 = every frame)",
+      "key": "RVK_VisualStyle",
+      "label": "Visual style",
       "section": "General",
       "type": 3,
-      "min": 0,
-      "max": 120,
-      "step": 1,
-      "defaultValue": 60,
-      "parent": "",
-      "choices": "0 30 60 90 120",
-      "help": ""
-    },
-    {
-      "key": "RVK_InstantTips",
-      "label": "Instant tooltips",
-      "section": "General",
-      "type": 0,
       "min": 0,
       "max": 1,
       "step": 1,
       "defaultValue": 0,
       "parent": "",
+      "choices": "0 1",
+      "help": "Horizon or Cyberpunk-inspired lighting, reflections, neon and atmosphere. Cyberpunk keeps area colours, weather and quality settings. Switching back restores your individual effect preferences.",
+      "hidden": false
+    },
+    {
+      "key": "RVK_StylePower",
+      "label": "Style strength",
+      "section": "General",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 1,
+      "parent": "RVK_VisualStyle",
       "choices": "",
-      "help": "Show item and interface tooltips without the usual hover delay."
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_ReworkSound",
@@ -51,7 +54,8 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": "Adds enhanced regional ambience. Original music, combat sounds and voices are unchanged."
+      "help": "Adds enhanced regional ambience. Original music, combat sounds and voices are unchanged.",
+      "hidden": false
     },
     {
       "key": "RVK_SoundVol",
@@ -60,11 +64,68 @@
       "type": 2,
       "min": 0,
       "max": 1,
-      "step": 0.05,
-      "defaultValue": 0.6,
+      "step": 0.0500000007,
+      "defaultValue": 0.600000024,
       "parent": "",
       "choices": "",
-      "help": "Volume of the reworked ambience only. Original music, effects and system volume are unchanged."
+      "help": "Volume of the reworked ambience only. Original music, effects and system volume are unchanged.",
+      "hidden": false
+    },
+    {
+      "key": "RVK_Prepass",
+      "label": "Depth pre-pass",
+      "section": "General",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_PrepassEq",
+      "label": "Depth pre-pass: what it covers shaded only where it is seen",
+      "section": "General",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_Prepass",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_UiRate",
+      "label": "Interface refresh rate (0 = every frame)",
+      "section": "General",
+      "type": 3,
+      "min": 0,
+      "max": 120,
+      "step": 1,
+      "defaultValue": 60,
+      "parent": "",
+      "choices": "0 30 60 90 120",
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_InstantTips",
+      "label": "Instant tooltips",
+      "section": "General",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 0,
+      "parent": "",
+      "choices": "",
+      "help": "Show item and interface tooltips without the usual hover delay.",
+      "hidden": false
     },
     {
       "key": "RVK_RenderBg",
@@ -77,7 +138,8 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_ZoneScreen",
@@ -90,7 +152,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_ZoneClick",
@@ -103,7 +166,8 @@
       "defaultValue": 0,
       "parent": "RVK_ZoneScreen",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_PerfHud",
@@ -116,7 +180,8 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_AlienMap",
@@ -129,7 +194,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_DetailRange",
@@ -142,7 +208,8 @@
       "defaultValue": 2,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_ViewRange",
@@ -155,7 +222,8 @@
       "defaultValue": 1.5,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_FarScenery",
@@ -168,7 +236,8 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_SceneryDist",
@@ -181,7 +250,8 @@
       "defaultValue": 2.5,
       "parent": "RVK_FarScenery",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_FullScenery",
@@ -194,7 +264,8 @@
       "defaultValue": 0,
       "parent": "RVK_FarScenery",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_SceneryFill",
@@ -207,7 +278,8 @@
       "defaultValue": 0.600000024,
       "parent": "RVK_FullScenery",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_FarDetail",
@@ -220,7 +292,8 @@
       "defaultValue": 1,
       "parent": "RVK_FullScenery",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_ImmersiveShips",
@@ -233,7 +306,8 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_ShipLights",
@@ -246,7 +320,8 @@
       "defaultValue": 1,
       "parent": "RVK_ImmersiveShips",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_ShipLightPower",
@@ -259,7 +334,8 @@
       "defaultValue": 0.600000024,
       "parent": "RVK_ShipLights",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Darkness",
@@ -272,25 +348,27 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_DayCycle",
-      "label": "Day/Night Cycle: Server / Longer Day, Shorter Night / Enhanced Daylights (happier) / PermaDay / PermaNight",
-      "section": "Day/Night Cycle",
+      "label": "Sunlight",
+      "section": "Sunlight",
       "type": 3,
       "min": 0,
       "max": 4,
       "step": 1,
       "defaultValue": 0,
       "parent": "",
-      "choices": "0 1 2 3 4",
-      "help": ""
+      "choices": "0 2",
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_InstantTime",
       "label": "Instant Day/Night: Server / Day (13.5) / Night (0)",
-      "section": "Day/Night Cycle",
+      "section": "Sunlight",
       "type": 3,
       "min": 0,
       "max": 2,
@@ -298,7 +376,22 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "0 1 2",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_DarkFloor",
+      "label": "Darkness: the floor under the land's brightness, x (the exposure raised in the darkest places, as eyes adapt; 0 none)",
+      "section": "Lighting",
+      "type": 2,
+      "min": 0,
+      "max": 2,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_PixelLight",
@@ -311,7 +404,92 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_LightOver",
+      "label": "All nearby lights (light override)",
+      "section": "Lighting",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_Headroom",
+      "label": "Light headroom without effects",
+      "section": "Lighting",
+      "type": 2,
+      "min": 1,
+      "max": 2,
+      "step": 0.0500000007,
+      "defaultValue": 1.14999998,
+      "parent": "RVK_LightOver",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_OwnLight",
+      "label": "A character's own light lights the character",
+      "section": "Lighting",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_LightOver",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_LeafLightOn",
+      "label": "Sunlight through leaves",
+      "section": "Lighting",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_LeafLight",
+      "label": "Strength",
+      "section": "Lighting",
+      "type": 2,
+      "min": 0.25,
+      "max": 2,
+      "step": 0.25,
+      "defaultValue": 1,
+      "parent": "RVK_LeafLightOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_CrownShade",
+      "label": "Tree crowns lit as one rounded mass (darker inside, each tree's colour its own)",
+      "section": "Lighting",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_PtLight",
@@ -324,7 +502,8 @@
       "defaultValue": 0.25,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_CharLight",
@@ -337,7 +516,8 @@
       "defaultValue": 0.25,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_TessOn",
@@ -350,7 +530,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Tess",
@@ -363,7 +544,36 @@
       "defaultValue": 0.600000024,
       "parent": "RVK_TessOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_TessLevel",
+      "label": "Detail up close (pieces per triangle edge)",
+      "section": "Lighting",
+      "type": 1,
+      "min": 2,
+      "max": 8,
+      "step": 1,
+      "defaultValue": 3,
+      "parent": "RVK_TessOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_TessDist",
+      "label": "Up to this distance (world units)",
+      "section": "Lighting",
+      "type": 1,
+      "min": 5,
+      "max": 60,
+      "step": 1,
+      "defaultValue": 16,
+      "parent": "RVK_TessOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_Aniso",
@@ -376,7 +586,22 @@
       "defaultValue": 16,
       "parent": "",
       "choices": "1 2 4 8 16",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_HillShade",
+      "label": "The terrain's shade from a low sun (valleys under mountains)",
+      "section": "Lighting",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_BumpOn",
@@ -389,7 +614,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Bump",
@@ -402,7 +628,8 @@
       "defaultValue": 0.25,
       "parent": "RVK_BumpOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_NormalMaps",
@@ -415,7 +642,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_NormalStr",
@@ -428,7 +656,8 @@
       "defaultValue": 1,
       "parent": "RVK_NormalMaps",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Parallax",
@@ -441,7 +670,8 @@
       "defaultValue": 0.300000012,
       "parent": "RVK_NormalMaps",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_DepthSteps",
@@ -454,7 +684,8 @@
       "defaultValue": 1,
       "parent": "RVK_NormalMaps",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Pbr",
@@ -467,7 +698,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_PbrSpec",
@@ -480,7 +712,8 @@
       "defaultValue": 0.5,
       "parent": "RVK_Pbr",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_PbrEnv",
@@ -493,7 +726,78 @@
       "defaultValue": 1,
       "parent": "RVK_Pbr",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_PbrSsr",
+      "label": "Screen-space reflections",
+      "section": "Materials",
+      "type": 2,
+      "min": 0,
+      "max": 2,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_Pbr",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_PbrAo",
+      "label": "Occlusion map strength",
+      "section": "Materials",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.100000001,
+      "defaultValue": 0.100000001,
+      "parent": "RVK_Pbr",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_PbrProbe",
+      "label": "Environment probe",
+      "section": "Materials",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_Pbr",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_PbrGlow",
+      "label": "Emissive map brightness",
+      "section": "Materials",
+      "type": 2,
+      "min": 0,
+      "max": 8,
+      "step": 0.25,
+      "defaultValue": 1,
+      "parent": "RVK_Pbr",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_PbrDebug",
+      "label": "Debug view (Ctrl+Shift+K)",
+      "section": "Debug",
+      "type": 3,
+      "min": 0,
+      "max": 11,
+      "step": 1,
+      "defaultValue": 0,
+      "parent": "RVK_Pbr",
+      "choices": "0 1 2 3 4 5 6 7 8 9 10 11",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_ModernTex",
@@ -506,7 +810,8 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "0 2",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_ICCArtwork",
@@ -519,7 +824,8 @@
       "defaultValue": 0,
       "parent": "RVK_ModernTex",
       "choices": "0 1",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_ICCGlossiness",
@@ -532,7 +838,8 @@
       "defaultValue": 0.5,
       "parent": "RVK_ModernTex",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_GlobalShiny",
@@ -545,7 +852,8 @@
       "defaultValue": 0.5,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_TerrainHD",
@@ -558,20 +866,22 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_TerrainFar",
-      "label": "Distant terrain: broad rock/soil variation and slope definition",
+      "label": "SharedGround+ Distant terrain detail",
       "section": "Terrain",
       "type": 2,
       "min": 0,
       "max": 1,
       "step": 0.100000001,
       "defaultValue": 1,
-      "parent": "",
+      "parent": "RVK_TerraBlend",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_TerraBlend",
@@ -584,38 +894,41 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_TerraRough",
-      "label": "Surface roughness: bumps and grit in Shared Ground+ (0 smooth, 1 previous detail)",
-      "section": "Materials",
+      "label": "SharedGround+ Surface roughness",
+      "section": "Terrain",
       "type": 2,
       "min": 0,
       "max": 1,
       "step": 0.0500000007,
       "defaultValue": 0.600000024,
-      "parent": "",
+      "parent": "RVK_TerraBlend",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_HDGround",
-      "label": "HD Ground Textures",
-      "section": "Materials",
+      "label": "SharedGround+ HD ground textures",
+      "section": "Terrain",
       "type": 0,
       "min": 0,
       "max": 1,
       "step": 1,
       "defaultValue": 0,
-      "parent": "",
+      "parent": "RVK_TerraBlend",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_CliffJoin",
-      "label": "Cliff edge softness",
-      "section": "Materials",
+      "label": "SharedGround+ Cliff edge softness",
+      "section": "Terrain",
       "type": 2,
       "min": 0,
       "max": 1,
@@ -623,11 +936,12 @@
       "defaultValue": 1,
       "parent": "RVK_TerraBlend",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_SnowPowder",
-      "label": "Snow powder: soft white cover that preserves paths",
+      "label": "SharedGround+ Snow powder",
       "section": "Terrain",
       "type": 2,
       "min": 0,
@@ -636,11 +950,12 @@
       "defaultValue": 0.649999976,
       "parent": "RVK_TerraBlend",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_SnowPrints",
-      "label": "Snow footprints: fade after a few seconds",
+      "label": "SharedGround+ Snow footprints",
       "section": "Terrain",
       "type": 0,
       "min": 0,
@@ -649,7 +964,22 @@
       "defaultValue": 1,
       "parent": "RVK_TerraBlend",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_WearDebug",
+      "label": "Building weathering diagnostics: Off / Counters / Pixel coverage",
+      "section": "Debug",
+      "type": 3,
+      "min": 0,
+      "max": 2,
+      "step": 1,
+      "defaultValue": 0,
+      "parent": "",
+      "choices": "0 1 2",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_WindowDepth",
@@ -662,7 +992,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "0 1 2",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_WindowActivity",
@@ -675,7 +1006,8 @@
       "defaultValue": 1,
       "parent": "RVK_WindowDepth",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_BuildWear",
@@ -688,7 +1020,8 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "0 1 2 3",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_BuildingHD",
@@ -701,7 +1034,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_EnhancedRocks",
@@ -714,7 +1048,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_RockGeometry",
@@ -727,7 +1062,22 @@
       "defaultValue": 1,
       "parent": "RVK_EnhancedRocks",
       "choices": "",
-      "help": "Solid rock surfaces with softer edges and continuous relief. Detailed stone materials are retained at distance."
+      "help": "Solid rock surfaces with softer edges and continuous relief. Detailed stone materials are retained at distance.",
+      "hidden": false
+    },
+    {
+      "key": "RVK_RockShape",
+      "label": "Legacy rock shape (disabled)",
+      "section": "Materials",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.100000001,
+      "defaultValue": 0,
+      "parent": "RVK_EnhancedRocks",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_AutoMat",
@@ -740,7 +1090,8 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_CharacterStyle",
@@ -753,7 +1104,8 @@
       "defaultValue": 0,
       "parent": "RVK_AutoMat",
       "choices": "0 1",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_MatStrength",
@@ -766,7 +1118,8 @@
       "defaultValue": 1,
       "parent": "RVK_AutoMat",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Albedo",
@@ -779,7 +1132,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_GroundOn",
@@ -792,7 +1146,8 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_ImprovedTiles",
@@ -805,7 +1160,22 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_GroundOne",
+      "label": "Ground drawn by ao-vk: in one pass - its texture and its light together (off: the game's two passes, the same look, slower)",
+      "section": "Terrain",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_GroundOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_GroundAo",
@@ -818,7 +1188,8 @@
       "defaultValue": 0.600000024,
       "parent": "RVK_GroundOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_GroundSun",
@@ -831,33 +1202,36 @@
       "defaultValue": 1,
       "parent": "RVK_GroundOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_GroundRocks",
-      "label": "Ground drawn by ao-vk: rocks and scree at the feet of cliffs and on rough slopes (0 = none, 2 = twice as many)",
+      "label": "SharedGround+ Rocks and scree",
       "section": "Terrain",
       "type": 2,
       "min": 0,
       "max": 2,
       "step": 0.25,
       "defaultValue": 0.5,
-      "parent": "RVK_GroundOn",
+      "parent": "RVK_TerraBlend",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Pebbles",
-      "label": "Ground drawn by ao-vk: small loose stones on flat dirt, gravel and sand near you (0 = none, 2 = twice as many)",
+      "label": "SharedGround+ Pebbles",
       "section": "Terrain",
       "type": 2,
       "min": 0,
       "max": 2,
       "step": 0.25,
       "defaultValue": 2,
-      "parent": "RVK_GroundOn",
+      "parent": "RVK_TerraBlend",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_SandRipple",
@@ -870,7 +1244,8 @@
       "defaultValue": 1,
       "parent": "RVK_GroundOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_SandPrints",
@@ -883,7 +1258,8 @@
       "defaultValue": 1,
       "parent": "RVK_GroundOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_RippleDepth",
@@ -896,7 +1272,8 @@
       "defaultValue": 2,
       "parent": "RVK_GroundOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_RippleSoft",
@@ -909,7 +1286,8 @@
       "defaultValue": 0.300000012,
       "parent": "RVK_GroundOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_DuneLight",
@@ -922,7 +1300,8 @@
       "defaultValue": 1,
       "parent": "RVK_GroundOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_SandGlint",
@@ -935,20 +1314,22 @@
       "defaultValue": 0.5,
       "parent": "RVK_GroundOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_GroundGrain",
-      "label": "Ground drawn by ao-vk: fine grit in the ground at your feet, where its texture is a soft smear (0 = none)",
+      "label": "SharedGround+ Surface grain",
       "section": "Terrain",
       "type": 2,
       "min": 0,
       "max": 1,
       "step": 0.100000001,
       "defaultValue": 1,
-      "parent": "RVK_GroundOn",
+      "parent": "RVK_TerraBlend",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_GroundBlend",
@@ -961,33 +1342,36 @@
       "defaultValue": 1,
       "parent": "RVK_GroundOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_GroundTess",
-      "label": "Ground drawn by ao-vk: hills and cliff edges rounded, finer triangles up close (0 = the game's shapes)",
+      "label": "SharedGround+ Snow terrain smoothing",
       "section": "Terrain",
       "type": 2,
       "min": 0,
       "max": 1,
       "step": 0.100000001,
       "defaultValue": 1,
-      "parent": "RVK_GroundOn",
+      "parent": "RVK_TerraBlend",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_CliffDepth",
-      "label": "Ground drawn by ao-vk: cliffs' rock stands out of their faces up close (units; 0 = flat)",
+      "label": "SharedGround+ Snow cliff relief",
       "section": "Terrain",
       "type": 2,
       "min": 0,
       "max": 1,
       "step": 0.0500000007,
       "defaultValue": 0.400000006,
-      "parent": "RVK_GroundOn",
+      "parent": "RVK_TerraBlend",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_GroundFar",
@@ -1000,7 +1384,8 @@
       "defaultValue": 16,
       "parent": "",
       "choices": "8 16 32",
-      "help": ""
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_GroundRange",
@@ -1013,24 +1398,26 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_CliffTex",
-      "label": "Cliffs: the ground's texture laid on their faces, not stretched down them",
+      "label": "SharedGround+ Cliff texture projection",
       "section": "Terrain",
       "type": 2,
       "min": 0,
       "max": 1,
       "step": 0.100000001,
       "defaultValue": 1,
-      "parent": "",
+      "parent": "RVK_TerraBlend",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_CliffRock",
-      "label": "Cliffs: rock laid on their faces, in the colour of the ground",
+      "label": "SharedGround+ Cliff rock detail",
       "section": "Terrain",
       "type": 0,
       "min": 0,
@@ -1039,33 +1426,36 @@
       "defaultValue": 1,
       "parent": "RVK_CliffTex",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_TileHide",
-      "label": "Cliffs: the same tile not repeated in rows down their faces",
+      "label": "SharedGround+ Reduce tile repetition",
       "section": "Terrain",
       "type": 2,
       "min": 0,
       "max": 1,
       "step": 0.100000001,
       "defaultValue": 1,
-      "parent": "",
+      "parent": "RVK_TerraBlend",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_GroundVary",
-      "label": "Large patches of lighter and darker ground over the land",
+      "label": "SharedGround+ Terrain colour variation",
       "section": "Terrain",
       "type": 2,
       "min": 0,
       "max": 2,
       "step": 0.100000001,
       "defaultValue": 1,
-      "parent": "",
+      "parent": "RVK_TerraBlend",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_SwayOn",
@@ -1078,7 +1468,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Sway",
@@ -1091,7 +1482,8 @@
       "defaultValue": 1,
       "parent": "RVK_SwayOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_PushOn",
@@ -1104,7 +1496,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_GrassPush",
@@ -1117,7 +1510,36 @@
       "defaultValue": 1,
       "parent": "RVK_PushOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_PlantDetOn",
+      "label": "Split big plant quads so they bend smoothly",
+      "section": "Plants",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_PlantDetail",
+      "label": "Detail (pieces per 0.3 units)",
+      "section": "Plants",
+      "type": 2,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.5,
+      "defaultValue": 1,
+      "parent": "RVK_PlantDetOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_FolEdges",
@@ -1130,7 +1552,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_FolDither",
@@ -1143,7 +1566,36 @@
       "defaultValue": 20,
       "parent": "RVK_FolEdges",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_FolLodOn",
+      "label": "Cheaper shading of distant foliage",
+      "section": "Plants",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_FoliageLod",
+      "label": "From this distance (world units)",
+      "section": "Plants",
+      "type": 1,
+      "min": 10,
+      "max": 150,
+      "step": 1,
+      "defaultValue": 35,
+      "parent": "RVK_FolLodOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_GrassOn",
@@ -1156,7 +1608,22 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_GrassTex",
+      "label": "Only on grassy ground",
+      "section": "Plants",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_GrassOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_GrassDist",
@@ -1169,7 +1636,8 @@
       "defaultValue": 40,
       "parent": "RVK_GrassOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_GrassFar",
@@ -1182,7 +1650,8 @@
       "defaultValue": 0,
       "parent": "RVK_GrassOn",
       "choices": "",
-      "help": "Extends grass with a simpler distant layer that blends into detailed nearby grass. On in Ultra; adds up to 80 m, with a maximum range of 160 m."
+      "help": "Extends grass with a simpler distant layer that blends into detailed nearby grass. On in Ultra; adds up to 80 m, with a maximum range of 160 m.",
+      "hidden": false
     },
     {
       "key": "RVK_GrassBlades",
@@ -1195,7 +1664,8 @@
       "defaultValue": 8,
       "parent": "RVK_GrassOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_GrassHeight",
@@ -1208,7 +1678,22 @@
       "defaultValue": 0.300000012,
       "parent": "RVK_GrassOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_GrassWidth",
+      "label": "Blade width (1 = default)",
+      "section": "Plants",
+      "type": 2,
+      "min": 0.25,
+      "max": 3,
+      "step": 0.25,
+      "defaultValue": 0.75,
+      "parent": "RVK_GrassOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_GrassBright",
@@ -1221,7 +1706,22 @@
       "defaultValue": 1,
       "parent": "RVK_GrassOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_GrassVary",
+      "label": "Grass variety (0 = even)",
+      "section": "Plants",
+      "type": 2,
+      "min": 0,
+      "max": 2,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_GrassOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_GrassFlower",
@@ -1234,7 +1734,36 @@
       "defaultValue": 1,
       "parent": "RVK_GrassOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_GrassGlow",
+      "label": "Sunlight on the blades",
+      "section": "Plants",
+      "type": 2,
+      "min": 0,
+      "max": 2,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_GrassOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_GrassGusts",
+      "label": "Gusts of wind sweeping over the grass (0 = none)",
+      "section": "Plants",
+      "type": 2,
+      "min": 0,
+      "max": 2,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_GrassOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_GrassTrail",
@@ -1247,7 +1776,50 @@
       "defaultValue": 1,
       "parent": "RVK_GrassOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_TrailTime",
+      "label": "Grass trails: how long (seconds)",
+      "section": "Plants",
+      "type": 2,
+      "min": 2,
+      "max": 30,
+      "step": 1,
+      "defaultValue": 12,
+      "parent": "RVK_GrassOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_TrailShade",
+      "label": "Grass trails: lawn stripes",
+      "section": "Plants",
+      "type": 2,
+      "min": 0,
+      "max": 2,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_GrassOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_GrassEven",
+      "label": "Even grass colour",
+      "section": "Plants",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_GrassOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_LeafOn",
@@ -1260,7 +1832,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_BarkGeometry",
@@ -1273,7 +1846,8 @@
       "defaultValue": 1,
       "parent": "RVK_LeafOn",
       "choices": "",
-      "help": "Soft folds and layers on hanging moss, with simpler detail at distance."
+      "help": "Soft folds and layers on hanging moss, with simpler detail at distance.",
+      "hidden": false
     },
     {
       "key": "RVK_LeafDensity",
@@ -1286,7 +1860,22 @@
       "defaultValue": 1,
       "parent": "RVK_LeafOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_LeafSize",
+      "label": "Sprig size (1 = an eighth of the leaf texture)",
+      "section": "Plants",
+      "type": 2,
+      "min": 0.5,
+      "max": 2.5,
+      "step": 0.25,
+      "defaultValue": 1,
+      "parent": "RVK_LeafOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_LeafDist",
@@ -1299,7 +1888,78 @@
       "defaultValue": 50,
       "parent": "RVK_LeafOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_LeafCore",
+      "label": "Canopy cut to an inner core",
+      "section": "Plants",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.100000001,
+      "defaultValue": 0.300000012,
+      "parent": "RVK_LeafOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_LeafWind",
+      "label": "Branches swaying in the wind",
+      "section": "Plants",
+      "type": 2,
+      "min": 0,
+      "max": 3,
+      "step": 0.25,
+      "defaultValue": 0.25,
+      "parent": "RVK_LeafOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_LeafFlutter",
+      "label": "Leaves fluttering",
+      "section": "Plants",
+      "type": 2,
+      "min": 0,
+      "max": 3,
+      "step": 0.25,
+      "defaultValue": 1,
+      "parent": "RVK_LeafOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_LeafOwn",
+      "label": "Trees: our own canopies where there is leaf art (randy-vk\\materials\\*_leaves.png), not the game's cards",
+      "section": "Plants",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_LeafOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_LeafTrees",
+      "label": "Leaves on trees",
+      "section": "Plants",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_LeafOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_TreeVolume",
@@ -1312,7 +1972,8 @@
       "defaultValue": 1,
       "parent": "RVK_LeafOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_TreeFar",
@@ -1325,7 +1986,8 @@
       "defaultValue": 1,
       "parent": "RVK_LeafOn",
       "choices": "",
-      "help": "Keep cheaper enhanced tree crowns visible throughout the loaded world. Nearby foliage retains its full detail."
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_TreeFade",
@@ -1338,7 +2000,50 @@
       "defaultValue": 1,
       "parent": "RVK_LeafOn",
       "choices": "",
-      "help": "Gradually blend between tree detail levels as you move."
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_LeafShrubs",
+      "label": "Leaves on shrubs and bushes",
+      "section": "Plants",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_LeafOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_LeafPalms",
+      "label": "Palm fronds bending in the wind",
+      "section": "Plants",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_LeafOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_LeafShadow",
+      "label": "Leaves cast sun shadows",
+      "section": "Plants",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_LeafOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_LeafFall",
@@ -1351,7 +2056,8 @@
       "defaultValue": 1,
       "parent": "RVK_LeafOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_WaterOn",
@@ -1364,7 +2070,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_WaterStyle",
@@ -1377,7 +2084,8 @@
       "defaultValue": 0.5,
       "parent": "RVK_WaterOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_WaterQual",
@@ -1390,7 +2098,8 @@
       "defaultValue": 2,
       "parent": "RVK_WaterOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_WaterWaves",
@@ -1403,7 +2112,260 @@
       "defaultValue": 0.300000012,
       "parent": "RVK_WaterOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_WaterRipple",
+      "label": "Ripples",
+      "section": "Water",
+      "type": 2,
+      "min": 0,
+      "max": 2,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_WaterOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_WaterSwim",
+      "label": "Wake strength (characters in the water)",
+      "section": "Water",
+      "type": 2,
+      "min": 0,
+      "max": 3,
+      "step": 0.100000001,
+      "defaultValue": 2,
+      "parent": "RVK_WaterOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_WakeGain",
+      "label": "Wake visibility",
+      "section": "Water",
+      "type": 2,
+      "min": 0,
+      "max": 4,
+      "step": 0.100000001,
+      "defaultValue": 2,
+      "parent": "RVK_WaterOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_WakeLife",
+      "label": "Wake duration",
+      "section": "Water",
+      "type": 2,
+      "min": 0.200000003,
+      "max": 4,
+      "step": 0.100000001,
+      "defaultValue": 0.300000012,
+      "parent": "RVK_WaterOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_WakeSpeed",
+      "label": "Wake speed (how fast the waves travel, m/s)",
+      "section": "Water",
+      "type": 2,
+      "min": 0.5,
+      "max": 4,
+      "step": 0.100000001,
+      "defaultValue": 3.5999999,
+      "parent": "RVK_WaterOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_WakeStir",
+      "label": "Treading water (a character standing still)",
+      "section": "Water",
+      "type": 2,
+      "min": 0,
+      "max": 4,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_WaterOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_WakeSplash",
+      "label": "Splash (jumping into the water)",
+      "section": "Water",
+      "type": 2,
+      "min": 0,
+      "max": 4,
+      "step": 0.100000001,
+      "defaultValue": 0,
+      "parent": "RVK_WaterOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_WaterRefl",
+      "label": "Reflections",
+      "section": "Water",
+      "type": 2,
+      "min": 0,
+      "max": 1.5,
+      "step": 0.0500000007,
+      "defaultValue": 1,
+      "parent": "RVK_WaterOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_WaterRefr",
+      "label": "Refraction (bending what is seen through it)",
+      "section": "Water",
+      "type": 2,
+      "min": 0,
+      "max": 2,
+      "step": 0.100000001,
+      "defaultValue": 0.300000012,
+      "parent": "RVK_WaterOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_WaterClear",
+      "label": "Clarity (how far one sees into it)",
+      "section": "Water",
+      "type": 2,
+      "min": 0.200000003,
+      "max": 4,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_WaterOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_WaterFoam",
+      "label": "Foam (shores, crests)",
+      "section": "Water",
+      "type": 2,
+      "min": 0,
+      "max": 2,
+      "step": 0.100000001,
+      "defaultValue": 0,
+      "parent": "RVK_WaterOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_WaterCaust",
+      "label": "Caustics (sunlight patterns under water)",
+      "section": "Water",
+      "type": 2,
+      "min": 0,
+      "max": 2,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_WaterOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_WaterTex",
+      "label": "The game's water texture on the surface",
+      "section": "Water",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 0.5,
+      "parent": "RVK_WaterOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_WaterSheen",
+      "label": "Waterfalls: sheen (how much the clear water reflects)",
+      "section": "Water",
+      "type": 2,
+      "min": 0,
+      "max": 2,
+      "step": 0.100000001,
+      "defaultValue": 0.200000003,
+      "parent": "RVK_WaterOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_WaterSpark",
+      "label": "Waterfalls: sparkles (sunlight and lamplight)",
+      "section": "Water",
+      "type": 2,
+      "min": 0,
+      "max": 3,
+      "step": 0.100000001,
+      "defaultValue": 0.100000001,
+      "parent": "RVK_WaterOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_WaterSpray",
+      "label": "Waterfalls: spray and mist at the foot",
+      "section": "Water",
+      "type": 2,
+      "min": 0,
+      "max": 3,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_WaterOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_WaterChurn",
+      "label": "Waterfalls: churn and foam where they land",
+      "section": "Water",
+      "type": 2,
+      "min": 0,
+      "max": 3,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_WaterOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_WaterSpeed",
+      "label": "Waterfalls: how fast the water falls",
+      "section": "Water",
+      "type": 2,
+      "min": 0.25,
+      "max": 4,
+      "step": 0.0500000007,
+      "defaultValue": 2,
+      "parent": "RVK_WaterOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_WeatherOn",
@@ -1416,7 +2378,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_WeatherMode",
@@ -1429,7 +2392,8 @@
       "defaultValue": 0,
       "parent": "RVK_WeatherOn",
       "choices": "0 1 2 3 4",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_WeatherAmt",
@@ -1442,7 +2406,8 @@
       "defaultValue": 0.649999976,
       "parent": "RVK_WeatherOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_FogMode",
@@ -1455,7 +2420,8 @@
       "defaultValue": 0,
       "parent": "RVK_WeatherOn",
       "choices": "0 1 2 3",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_FogRange",
@@ -1468,7 +2434,8 @@
       "defaultValue": 30,
       "parent": "RVK_WeatherOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_FogClear",
@@ -1481,7 +2448,8 @@
       "defaultValue": 3,
       "parent": "RVK_WeatherOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_FogDark",
@@ -1494,7 +2462,8 @@
       "defaultValue": 0.349999994,
       "parent": "RVK_WeatherOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_FogDrift",
@@ -1507,7 +2476,8 @@
       "defaultValue": 0.400000006,
       "parent": "RVK_WeatherOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_FogRed",
@@ -1520,7 +2490,8 @@
       "defaultValue": 0.00600000005,
       "parent": "RVK_WeatherOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_FogGreen",
@@ -1533,7 +2504,8 @@
       "defaultValue": 0.00400000019,
       "parent": "RVK_WeatherOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_FogBlue",
@@ -1546,7 +2518,8 @@
       "defaultValue": 0.00999999978,
       "parent": "RVK_WeatherOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_FogInside",
@@ -1559,7 +2532,64 @@
       "defaultValue": 0,
       "parent": "RVK_WeatherOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_RainForce",
+      "label": "Force rain (0 = the game's weather)",
+      "section": "Weather",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 0,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_RainSpeed",
+      "label": "Rain: how fast the drops fall (units a second)",
+      "section": "Weather",
+      "type": 2,
+      "min": 3,
+      "max": 40,
+      "step": 0.5,
+      "defaultValue": 30,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_RainLength",
+      "label": "Rain: how long each falling drop's streak is (units)",
+      "section": "Weather",
+      "type": 2,
+      "min": 0.0500000007,
+      "max": 2,
+      "step": 0.0500000007,
+      "defaultValue": 0.200000003,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_RainLean",
+      "label": "Rain: how far the wind slants it at most, sideways per unit of fall (0.3 ~17 degrees; 0 straight down)",
+      "section": "Weather",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 0.300000012,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_RainAmount",
@@ -1572,7 +2602,162 @@
       "defaultValue": 3,
       "parent": "RVK_WeatherOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_RainSplash",
+      "label": "Rain: splashes where it lands (0 = none)",
+      "section": "Weather",
+      "type": 2,
+      "min": 0,
+      "max": 3,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_RainBright",
+      "label": "Rain: brightness",
+      "section": "Weather",
+      "type": 2,
+      "min": 0,
+      "max": 3,
+      "step": 0.0500000007,
+      "defaultValue": 1,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_WindStorm",
+      "label": "Storm wind: how hard storms blow - grass, plants, trees and leaves (0: as on a calm day)",
+      "section": "Weather",
+      "type": 2,
+      "min": 0,
+      "max": 3,
+      "step": 0.100000001,
+      "defaultValue": 2,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_StormTint",
+      "label": "The game's storm tint: its flat sheet over the screen in sand and ash storms (off: left out)",
+      "section": "Weather",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_StormForce",
+      "label": "Force a thunderstorm (0 = the game's weather)",
+      "section": "Weather",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 0,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_StrikeRate",
+      "label": "Thunderstorm, forced: lightning strikes a minute at full strength",
+      "section": "Weather",
+      "type": 2,
+      "min": 0,
+      "max": 60,
+      "step": 1,
+      "defaultValue": 20,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_StormDebris",
+      "label": "Storms: blown debris - leaves, straw and twigs skimming over the ground, leaves torn off the trees (x; 0: none)",
+      "section": "Weather",
+      "type": 2,
+      "min": 0,
+      "max": 3,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_StormBolt",
+      "label": "Lightning: our own bolts - branching, flickering with each stroke, glowing - in place of the game's (x; 0: the game's)",
+      "section": "Weather",
+      "type": 2,
+      "min": 0,
+      "max": 3,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_RainWet",
+      "label": "Rain: the ground soaked - darker and reflecting - and puddles gathering in hollows; dry under roofs and trees (x; 0: none)",
+      "section": "Weather",
+      "type": 2,
+      "min": 0,
+      "max": 1.5,
+      "step": 0.0500000007,
+      "defaultValue": 1,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_StormDark",
+      "label": "Thunderstorms: the land darker as the storm hides the sun - its shadows gone (x; 0: lit as the game lights it)",
+      "section": "Weather",
+      "type": 2,
+      "min": 0,
+      "max": 1.5,
+      "step": 0.0500000007,
+      "defaultValue": 1,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_StormGreen",
+      "label": "Thunderstorms: their clouds and mist cast green, as the game's storm air (0: grey)",
+      "section": "Weather",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 1,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_StormThick",
@@ -1585,7 +2770,50 @@
       "defaultValue": 1,
       "parent": "RVK_WeatherOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_RainVeils",
+      "label": "Thunderstorms: grey rain veils under the far clouds, x (0: none)",
+      "section": "Weather",
+      "type": 2,
+      "min": 0,
+      "max": 3,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_RainFog",
+      "label": "Thunderstorms: the rain's mist - the distance grey, rain shafts hanging under the storm, lit by lightning (x; 0: none; with RVK_SandFog)",
+      "section": "Weather",
+      "type": 2,
+      "min": 0,
+      "max": 3,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_Lightning",
+      "label": "Lightning: each of the game's strikes lights the land and the clouds round it with a flash (x; 0: none)",
+      "section": "Weather",
+      "type": 2,
+      "min": 0,
+      "max": 3,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_HeatFlash",
@@ -1598,7 +2826,36 @@
       "defaultValue": 1,
       "parent": "RVK_WeatherOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_StormFlash",
+      "label": "Original lightning glow (used when replacement lightning is disabled)",
+      "section": "Weather",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SandHaze",
+      "label": "Sand and ash storms: how thick the storm's air - the fog (or the flat haze), in place of the game's tint, x (0: none)",
+      "section": "Weather",
+      "type": 2,
+      "min": 0,
+      "max": 3,
+      "step": 0.0500000007,
+      "defaultValue": 0.400000006,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_SandForce",
@@ -1611,7 +2868,148 @@
       "defaultValue": 0,
       "parent": "RVK_WeatherOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_SandAsh",
+      "label": "Sand and ash storms: the forced one is an ash storm (grey) instead of sand",
+      "section": "Weather",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 0,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SandRes",
+      "label": "Sand and ash storms: the blowing sand's cells a side (its 32-unit box; finer costs more; 0: by RVK_SmokeQual - 48, 64, 80)",
+      "section": "Weather",
+      "type": 3,
+      "min": 0,
+      "max": 128,
+      "step": 1,
+      "defaultValue": 0,
+      "parent": "RVK_WeatherOn",
+      "choices": "0 48 64 80 96 112 128",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SandProc",
+      "label": "Sand and ash storms: the blowing sand made procedurally (cheaper; off: simulated - the default)",
+      "section": "Weather",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 0,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SandContrast",
+      "label": "Sand and ash storms: the blowing sand's contrast (crisper streaks, deeper shade; 1 = soft)",
+      "section": "Weather",
+      "type": 2,
+      "min": 0.5,
+      "max": 3,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SandClear",
+      "label": "Sand and ash storms: the air clear round the camera, units (so you always see out; 0 = none)",
+      "section": "Weather",
+      "type": 2,
+      "min": 0,
+      "max": 20,
+      "step": 1,
+      "defaultValue": 6,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SandGusts",
+      "label": "Sand and ash storms: distant gusts - billows of dust drifting through the fog beyond the near sand (0 = none)",
+      "section": "Weather",
+      "type": 2,
+      "min": 0,
+      "max": 2,
+      "step": 0.100000001,
+      "defaultValue": 2,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SandFog",
+      "label": "Sand and ash storms: the storm's air as a lit fog - shaded by dunes and walls, glowing towards the sun (off: a flat haze, cheaper)",
+      "section": "Weather",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SandSun",
+      "label": "Sand and ash storms, with the sand fog: how clearly the sun shows through the storm, dim and red (0: hidden as the dust)",
+      "section": "Weather",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 0.899999976,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SandTint",
+      "label": "Sand and ash storms, with the sand fog: the light under the storm the dust's colour - the sun behind it lights the land orange (0: the sun's own)",
+      "section": "Weather",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 0.699999988,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SandBlow",
+      "label": "Sand and ash storms: sand blowing round you, simulated - streaks, eddies, kicked up by feet (x; 0: none)",
+      "section": "Weather",
+      "type": 2,
+      "min": 0,
+      "max": 3,
+      "step": 0.100000001,
+      "defaultValue": 2,
+      "parent": "RVK_WeatherOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_SmokeOn",
@@ -1624,7 +3022,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_SmokeQual",
@@ -1637,7 +3036,22 @@
       "defaultValue": 2,
       "parent": "RVK_SmokeOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_SmokeRes",
+      "label": "Smoke: cells per world unit (detail)",
+      "section": "Smoke",
+      "type": 2,
+      "min": 4,
+      "max": 24,
+      "step": 1,
+      "defaultValue": 12,
+      "parent": "RVK_SmokeOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_SmokeThick",
@@ -1650,7 +3064,106 @@
       "defaultValue": 1,
       "parent": "RVK_SmokeOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_SmokeLife",
+      "label": "Smoke: how long it lasts (x the game's)",
+      "section": "Smoke",
+      "type": 2,
+      "min": 0.25,
+      "max": 4,
+      "step": 0.25,
+      "defaultValue": 2,
+      "parent": "RVK_SmokeOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SmokeStir",
+      "label": "Smoke: how much characters stir it",
+      "section": "Smoke",
+      "type": 2,
+      "min": 0,
+      "max": 2,
+      "step": 0.25,
+      "defaultValue": 1,
+      "parent": "RVK_SmokeOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SmokeWisps",
+      "label": "Smoke: fine wisps carried by the flow",
+      "section": "Smoke",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.25,
+      "defaultValue": 1,
+      "parent": "RVK_SmokeOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SmokeBright",
+      "label": "Smoke: how light it is",
+      "section": "Smoke",
+      "type": 2,
+      "min": 0.25,
+      "max": 3,
+      "step": 0.25,
+      "defaultValue": 0.25,
+      "parent": "RVK_SmokeOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SmokeOpaque",
+      "label": "Smoke: how opaque it is drawn",
+      "section": "Smoke",
+      "type": 2,
+      "min": 0.0500000007,
+      "max": 8,
+      "step": 0.0500000007,
+      "defaultValue": 3,
+      "parent": "RVK_SmokeOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SmokeBudget",
+      "label": "Smoke: the simulation's GPU time a frame, about (ms; over it the smoke steps less often; 0: no cap)",
+      "section": "Smoke",
+      "type": 2,
+      "min": 0,
+      "max": 8,
+      "step": 0.25,
+      "defaultValue": 1.5,
+      "parent": "RVK_SmokeOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SmokeHalf",
+      "label": "Smoke: drawn at half resolution (much cheaper)",
+      "section": "Smoke",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_SmokeOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_CloudsOn",
@@ -1663,7 +3176,50 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_CloudThick",
+      "label": "Clouds: how thick",
+      "section": "Sky",
+      "type": 2,
+      "min": 0.100000001,
+      "max": 4,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_CloudsOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_CloudBright",
+      "label": "Clouds: how light",
+      "section": "Sky",
+      "type": 2,
+      "min": 0.25,
+      "max": 3,
+      "step": 0.0500000007,
+      "defaultValue": 0.5,
+      "parent": "RVK_CloudsOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_CloudNight",
+      "label": "Clouds: how light at night (x the above)",
+      "section": "Sky",
+      "type": 2,
+      "min": 0.25,
+      "max": 2,
+      "step": 0.0500000007,
+      "defaultValue": 0.400000006,
+      "parent": "RVK_CloudsOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_SkipHugeShadows",
@@ -1676,7 +3232,134 @@
       "defaultValue": 0,
       "parent": "RVK_SunShadow",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_ShadowMem",
+      "label": "Shadows of things out of view: what stood in view and stands still keeps casting",
+      "section": "Shadows",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_SunShadow",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_StaticShad",
+      "label": "Shadows of the playfield's placed objects from its own list - rocks, walls, trees, seen or not (ao-assets statels): 0 off, 1 once their placement is confirmed, 2 always",
+      "section": "Shadows",
+      "type": 1,
+      "min": 0,
+      "max": 2,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_SunShadow",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_ShadowView",
+      "label": "Debug: show the sun shadow map's light (white lit, dark shadowed; tint = cascade)",
+      "section": "Debug",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 0,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SceneProf",
+      "label": "Debug: the scene's GPU time and overdraw by kind of draw in the gpu ms log (costs a little; console sceneprof 1)",
+      "section": "Debug",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 0,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_Occlusion",
+      "label": "The game's culling of what hills hide (off: all in view drawn - whole shadows, more draws)",
+      "section": "Debug",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_TimeOfDay",
+      "label": "Manual time override (-1: server/cycle clock; a day is 27 h)",
+      "section": "Debug",
+      "type": 2,
+      "min": -1,
+      "max": 27,
+      "step": 0.25,
+      "defaultValue": -1,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_TimeSpeed",
+      "label": "Testing: how fast the time of day runs, x the game's (0 still; 1 and the hour -1: the game's own)",
+      "section": "Debug",
+      "type": 2,
+      "min": 0,
+      "max": 500,
+      "step": 0.5,
+      "defaultValue": 1,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_HeapCheck",
+      "label": "Testing: the heap checked for corruption at points, the first broken one logged (0 off, 1 round the grass and each frame, 2 also round every object's grass cover - slow)",
+      "section": "Debug",
+      "type": 2,
+      "min": 0,
+      "max": 2,
+      "step": 1,
+      "defaultValue": 0,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SkyVary",
+      "label": "Clouds: the sky changes, clear to overcast (0: always some cloud)",
+      "section": "Sky",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_CloudsOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_ProcSky",
@@ -1689,7 +3372,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_SkyZone",
@@ -1702,7 +3386,8 @@
       "defaultValue": 0.25,
       "parent": "RVK_ProcSky",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_SkyBright",
@@ -1715,7 +3400,134 @@
       "defaultValue": 1,
       "parent": "RVK_ProcSky",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_SkyDayTop",
+      "label": "Sky colour: by day, overhead",
+      "section": "Sky",
+      "type": 4,
+      "min": 0,
+      "max": 16777215,
+      "step": 1,
+      "defaultValue": 4214641,
+      "parent": "RVK_ProcSky",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SkyDayLow",
+      "label": "Sky colour: by day, low",
+      "section": "Sky",
+      "type": 4,
+      "min": 0,
+      "max": 16777215,
+      "step": 1,
+      "defaultValue": 9348278,
+      "parent": "RVK_ProcSky",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SkyDuskSun",
+      "label": "Sky colour: dawn and dusk, low towards the sun",
+      "section": "Sky",
+      "type": 4,
+      "min": 0,
+      "max": 16777215,
+      "step": 1,
+      "defaultValue": 14387298,
+      "parent": "RVK_ProcSky",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SkyDuskAway",
+      "label": "Sky colour: dawn and dusk, low away from the sun",
+      "section": "Sky",
+      "type": 4,
+      "min": 0,
+      "max": 16777215,
+      "step": 1,
+      "defaultValue": 7948125,
+      "parent": "RVK_ProcSky",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SkyDuskTop",
+      "label": "Sky colour: dawn and dusk, overhead",
+      "section": "Sky",
+      "type": 4,
+      "min": 0,
+      "max": 16777215,
+      "step": 1,
+      "defaultValue": 4342625,
+      "parent": "RVK_ProcSky",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SkyBlueTop",
+      "label": "Sky colour: the blue hour, overhead",
+      "section": "Sky",
+      "type": 4,
+      "min": 0,
+      "max": 16777215,
+      "step": 1,
+      "defaultValue": 2239036,
+      "parent": "RVK_ProcSky",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SkyBlueLow",
+      "label": "Sky colour: the blue hour, low",
+      "section": "Sky",
+      "type": 4,
+      "min": 0,
+      "max": 16777215,
+      "step": 1,
+      "defaultValue": 5461077,
+      "parent": "RVK_ProcSky",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SkyNightTop",
+      "label": "Sky colour: at night, overhead",
+      "section": "Sky",
+      "type": 4,
+      "min": 0,
+      "max": 16777215,
+      "step": 1,
+      "defaultValue": 1514277,
+      "parent": "RVK_ProcSky",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SkyNightLow",
+      "label": "Sky colour: at night, low",
+      "section": "Sky",
+      "type": 4,
+      "min": 0,
+      "max": 16777215,
+      "step": 1,
+      "defaultValue": 2435374,
+      "parent": "RVK_ProcSky",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_Twilight",
@@ -1728,7 +3540,8 @@
       "defaultValue": 0.5,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_BlueHour",
@@ -1741,7 +3554,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_SkyGlow",
@@ -1754,7 +3568,22 @@
       "defaultValue": 0.25,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_SkyZones",
+      "label": "Clouds: each zone its own skies - deserts clearer, coasts and forests cloudier (0: the same everywhere)",
+      "section": "Sky",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_CloudsOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_Afterglow",
@@ -1767,7 +3596,8 @@
       "defaultValue": 1,
       "parent": "RVK_CloudsOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_StarFade",
@@ -1780,7 +3610,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Stars",
@@ -1793,7 +3624,8 @@
       "defaultValue": 1,
       "parent": "RVK_ProcSky",
       "choices": "0 1",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_StarBright",
@@ -1806,7 +3638,22 @@
       "defaultValue": 3,
       "parent": "RVK_ProcSky",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_Twinkle",
+      "label": "Sky: how much the stars twinkle (most low in the sky; 0 steady)",
+      "section": "Sky",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 0.200000003,
+      "parent": "RVK_ProcSky",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_Galaxy",
@@ -1819,7 +3666,8 @@
       "defaultValue": 1,
       "parent": "RVK_ProcSky",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Meteors",
@@ -1832,7 +3680,8 @@
       "defaultValue": 1,
       "parent": "RVK_ProcSky",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Aurora",
@@ -1845,7 +3694,8 @@
       "defaultValue": 1,
       "parent": "RVK_ProcSky",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_AuroraForce",
@@ -1858,7 +3708,22 @@
       "defaultValue": 0,
       "parent": "RVK_ProcSky",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_AuroraCol",
+      "label": "Sky colour: the aurora's glow",
+      "section": "Sky",
+      "type": 4,
+      "min": 0,
+      "max": 16777215,
+      "step": 1,
+      "defaultValue": 4259728,
+      "parent": "RVK_ProcSky",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_Rainbow",
@@ -1871,7 +3736,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Cirrus",
@@ -1884,7 +3750,36 @@
       "defaultValue": 0,
       "parent": "RVK_CloudsOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_CloudDetail",
+      "label": "Clouds: billows and wisps (0 smooth)",
+      "section": "Sky",
+      "type": 2,
+      "min": 0,
+      "max": 2,
+      "step": 0.100000001,
+      "defaultValue": 2,
+      "parent": "RVK_CloudsOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_CloudHalf",
+      "label": "Clouds: drawn at half resolution (much cheaper)",
+      "section": "Sky",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_CloudsOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_CloudShadow",
@@ -1897,7 +3792,8 @@
       "defaultValue": 0,
       "parent": "RVK_CloudsOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_CloudSteps",
@@ -1910,7 +3806,22 @@
       "defaultValue": 32,
       "parent": "RVK_CloudsOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_CloudLayer",
+      "label": "Clouds: a cloud layer over the sky (off: each game cloud a volume)",
+      "section": "Sky",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_CloudsOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_CloudCover",
@@ -1923,7 +3834,50 @@
       "defaultValue": 0,
       "parent": "RVK_CloudsOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_CloudHeight",
+      "label": "Clouds: the layer's height",
+      "section": "Sky",
+      "type": 2,
+      "min": 200,
+      "max": 3000,
+      "step": 50,
+      "defaultValue": 900,
+      "parent": "RVK_CloudsOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_CloudShade",
+      "label": "Clouds: contrast (light and shade; 1 as lit)",
+      "section": "Sky",
+      "type": 2,
+      "min": 0.5,
+      "max": 3,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_CloudsOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_CloudLow",
+      "label": "Clouds: low grey deck on overcast days, x (0 none)",
+      "section": "Sky",
+      "type": 2,
+      "min": 0,
+      "max": 2,
+      "step": 0.100000001,
+      "defaultValue": 0,
+      "parent": "RVK_CloudsOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_CloudQual",
@@ -1936,7 +3890,8 @@
       "defaultValue": 3,
       "parent": "RVK_CloudsOn",
       "choices": "0 1 2 3",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_CloudMorph",
@@ -1949,7 +3904,36 @@
       "defaultValue": 1,
       "parent": "RVK_CloudsOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_CloudSheet",
+      "label": "Clouds: the game's flat sheets behind them, x (0 none)",
+      "section": "Sky",
+      "type": 2,
+      "min": 0,
+      "max": 2,
+      "step": 0.100000001,
+      "defaultValue": 1,
+      "parent": "RVK_CloudsOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SmokeGame",
+      "label": "Smoke: the game's smoke sprites too",
+      "section": "Smoke",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 0,
+      "parent": "RVK_SmokeOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_SunShadow",
@@ -1962,7 +3946,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_SunRes",
@@ -1975,7 +3960,8 @@
       "defaultValue": 2048,
       "parent": "RVK_SunShadow",
       "choices": "1024 2048 4096 8192",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_SunStrength",
@@ -1988,7 +3974,8 @@
       "defaultValue": 0.75,
       "parent": "RVK_SunShadow",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_SunDist",
@@ -2001,7 +3988,22 @@
       "defaultValue": 200,
       "parent": "RVK_SunShadow",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_SunCascade",
+      "label": "Cascades (more = sharper near, same reach)",
+      "section": "Shadows",
+      "type": 1,
+      "min": 1,
+      "max": 4,
+      "step": 1,
+      "defaultValue": 4,
+      "parent": "RVK_SunShadow",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_SunSoft",
@@ -2014,7 +4016,8 @@
       "defaultValue": 1,
       "parent": "RVK_SunShadow",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_GrassShadow",
@@ -2027,7 +4030,8 @@
       "defaultValue": 1,
       "parent": "RVK_SunShadow",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_ContactOn",
@@ -2040,7 +4044,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Contact",
@@ -2053,7 +4058,8 @@
       "defaultValue": 0.649999976,
       "parent": "RVK_ContactOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_PtOn",
@@ -2066,7 +4072,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_PtShadows",
@@ -2079,7 +4086,8 @@
       "defaultValue": 8,
       "parent": "RVK_PtOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_PtRes",
@@ -2092,7 +4100,8 @@
       "defaultValue": 512,
       "parent": "RVK_PtOn",
       "choices": "256 512 1024 2048",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_PtStrength",
@@ -2105,7 +4114,64 @@
       "defaultValue": 1,
       "parent": "RVK_PtOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_PtDay",
+      "label": "Strength in daylight (fraction)",
+      "section": "Shadows",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 1,
+      "parent": "RVK_PtOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_Hdr",
+      "label": "Off-screen scene for every effect (0: none - the game's own drawing)",
+      "section": "Effects",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_Knee",
+      "label": "Tone mapping knee (1 = only clip)",
+      "section": "Tone mapping",
+      "type": 2,
+      "min": 0.5,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 0.850000024,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_HdrRoom",
+      "label": "Local light headroom",
+      "section": "Tone mapping",
+      "type": 2,
+      "min": 1,
+      "max": 4,
+      "step": 0.25,
+      "defaultValue": 1.5,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_LightGlowOn",
@@ -2118,7 +4184,8 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_AreaLightOn",
@@ -2131,7 +4198,8 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_AreaLight",
@@ -2144,7 +4212,8 @@
       "defaultValue": 0.600000024,
       "parent": "RVK_AreaLightOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_SkyStyle",
@@ -2157,7 +4226,8 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "0 1",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_SkyClouds",
@@ -2170,7 +4240,8 @@
       "defaultValue": 0,
       "parent": "RVK_ProcSky",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_SkyTraffic",
@@ -2183,7 +4254,8 @@
       "defaultValue": 0,
       "parent": "RVK_ProcSky",
       "choices": "0 1 2",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_LightGlow",
@@ -2196,7 +4268,8 @@
       "defaultValue": 0.600000024,
       "parent": "RVK_LightGlowOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_WorldLife",
@@ -2209,7 +4282,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": "Working city lamps, gentle lamp variation, moths, wildlife, banners, equipment sparks, roof drips and occasional distant launches."
+      "help": "Working city lamps, subtle lamp variation, moths, wildlife, banners, equipment sparks, roof drips and occasional distant launches.",
+      "hidden": false
     },
     {
       "key": "RVK_AmbientMode",
@@ -2222,7 +4296,22 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "0 1 2 3 4 5 6 7 8",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_AmbientOn",
+      "label": "Ambient life enabled (compatibility)",
+      "section": "Effects",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 0,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_AmbientMotes",
@@ -2235,7 +4324,8 @@
       "defaultValue": 1.5,
       "parent": "RVK_AmbientMode",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_AmbientBright",
@@ -2248,7 +4338,22 @@
       "defaultValue": 1.5,
       "parent": "RVK_AmbientMode",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_AmbientStyle",
+      "label": "Ambient style (compatibility)",
+      "section": "Effects",
+      "type": 3,
+      "min": 0,
+      "max": 7,
+      "step": 1,
+      "defaultValue": 0,
+      "parent": "RVK_AmbientOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_BloomOn",
@@ -2261,7 +4366,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Bloom",
@@ -2274,7 +4380,36 @@
       "defaultValue": 1,
       "parent": "RVK_BloomOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_BloomThr",
+      "label": "Threshold (1 = above white)",
+      "section": "Effects",
+      "type": 2,
+      "min": 0.5,
+      "max": 2,
+      "step": 0.0500000007,
+      "defaultValue": 0.5,
+      "parent": "RVK_BloomOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_BloomOcc",
+      "label": "Over objects in front of its light (1 = unchanged)",
+      "section": "Effects",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 0.150000006,
+      "parent": "RVK_BloomOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_BloomWide",
@@ -2287,7 +4422,8 @@
       "defaultValue": 0.400000006,
       "parent": "RVK_BloomOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_NeonSat",
@@ -2300,7 +4436,8 @@
       "defaultValue": 0.600000024,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_SoftHi",
@@ -2313,7 +4450,8 @@
       "defaultValue": 0.75,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_DayLook",
@@ -2326,7 +4464,92 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_FxGlowOn",
+      "label": "Glow of effects (spells, fire, light halos)",
+      "section": "Effects",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_BloomFx",
+      "label": "Strength",
+      "section": "Effects",
+      "type": 2,
+      "min": 0.25,
+      "max": 4,
+      "step": 0.25,
+      "defaultValue": 1,
+      "parent": "RVK_FxGlowOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_NightOn",
+      "label": "Night glow of windows, signs and screens",
+      "section": "Effects",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_NightGlow",
+      "label": "Strength",
+      "section": "Effects",
+      "type": 2,
+      "min": 0.25,
+      "max": 4,
+      "step": 0.25,
+      "defaultValue": 1,
+      "parent": "RVK_NightOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_MoonOn",
+      "label": "Moonlight at night (light and shadows from the moon)",
+      "section": "Effects",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_MoonLight",
+      "label": "Strength",
+      "section": "Effects",
+      "type": 2,
+      "min": 0.25,
+      "max": 3,
+      "step": 0.25,
+      "defaultValue": 1,
+      "parent": "RVK_MoonOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_AoOn",
@@ -2339,7 +4562,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Ao",
@@ -2352,7 +4576,22 @@
       "defaultValue": 1,
       "parent": "RVK_AoOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_AoRadius",
+      "label": "Radius (world units)",
+      "section": "Effects",
+      "type": 2,
+      "min": 0.25,
+      "max": 4,
+      "step": 0.25,
+      "defaultValue": 1,
+      "parent": "RVK_AoOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_GiOn",
@@ -2365,7 +4604,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Gi",
@@ -2378,7 +4618,22 @@
       "defaultValue": 1,
       "parent": "RVK_GiOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_GiRadius",
+      "label": "Reach (world units)",
+      "section": "Effects",
+      "type": 2,
+      "min": 1,
+      "max": 12,
+      "step": 0.5,
+      "defaultValue": 4,
+      "parent": "RVK_GiOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_VolOn",
@@ -2391,7 +4646,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Volume",
@@ -2404,7 +4660,8 @@
       "defaultValue": 0.5,
       "parent": "RVK_VolOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_VolHaze",
@@ -2417,7 +4674,36 @@
       "defaultValue": 0.5,
       "parent": "RVK_VolOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_VolShafts",
+      "label": "Shaft contrast (0 = physical)",
+      "section": "Effects",
+      "type": 2,
+      "min": 0,
+      "max": 3,
+      "step": 0.25,
+      "defaultValue": 1,
+      "parent": "RVK_VolOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_VolRays",
+      "label": "Light rays through gaps in the clouds",
+      "section": "Effects",
+      "type": 2,
+      "min": 0,
+      "max": 3,
+      "step": 0.25,
+      "defaultValue": 1,
+      "parent": "RVK_VolOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_DuskRays",
@@ -2430,11 +4716,26 @@
       "defaultValue": 1,
       "parent": "RVK_VolOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_VolLand",
+      "label": "Haze over distant land (cool, as the air makes it)",
+      "section": "Effects",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 0.100000001,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_FarHaze",
-      "label": "Distant horizon haze",
+      "label": "Distance haze strength (0 off)",
       "section": "Weather",
       "type": 2,
       "min": 0,
@@ -2443,11 +4744,26 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_HazeMode",
+      "label": "Atmosphere style: Playfield aware / Custom distances",
+      "section": "Weather",
+      "type": 3,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 1,
+      "parent": "RVK_Atmos",
+      "choices": "1 0",
+      "help": "Automatic fog and haze follow the area, sun and weather. Custom distances retains the original fog and manual haze ranges.",
+      "hidden": false
     },
     {
       "key": "RVK_HazeStart",
-      "label": "Horizon haze: clear distance",
+      "label": "Custom haze: clear distance",
       "section": "Weather",
       "type": 2,
       "min": 100,
@@ -2456,11 +4772,12 @@
       "defaultValue": 400,
       "parent": "RVK_FarHaze",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_HazeEnd",
-      "label": "Horizon haze: full distance",
+      "label": "Custom haze: full distance",
       "section": "Weather",
       "type": 2,
       "min": 200,
@@ -2469,7 +4786,8 @@
       "defaultValue": 1200,
       "parent": "RVK_FarHaze",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_DesertAir",
@@ -2482,7 +4800,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_HeatShimmer",
@@ -2495,7 +4814,8 @@
       "defaultValue": 0.5,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Sun",
@@ -2508,12 +4828,41 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_SunSize",
+      "label": "The suns' size (1: the game's own; less: tamer)",
+      "section": "Effects",
+      "type": 2,
+      "min": 0.300000012,
+      "max": 1.5,
+      "step": 0.0500000007,
+      "defaultValue": 0.75,
+      "parent": "RVK_Sun",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SunBleed",
+      "label": "How much of the suns' glow shows through thick cloud (0 none)",
+      "section": "Effects",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 0.300000012,
+      "parent": "RVK_Sun",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_Atmos",
-      "label": "Atmospheric haze",
-      "section": "Effects",
+      "label": "Atmospheric fog and haze",
+      "section": "Weather",
       "type": 0,
       "min": 0,
       "max": 1,
@@ -2521,12 +4870,13 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Mist",
-      "label": "Valley mist (night and dawn)",
-      "section": "Effects",
+      "label": "Fog density (area, time and weather)",
+      "section": "Weather",
       "type": 2,
       "min": 0,
       "max": 2,
@@ -2534,12 +4884,13 @@
       "defaultValue": 1,
       "parent": "RVK_Atmos",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_FogBanks",
-      "label": "Fog banks: thick mist drifting through the low ground at dawn and after rain, most in wet country (x; 0: none)",
-      "section": "Effects",
+      "label": "Drifting fog banks",
+      "section": "Weather",
       "type": 2,
       "min": 0,
       "max": 2,
@@ -2547,7 +4898,8 @@
       "defaultValue": 1,
       "parent": "RVK_Atmos",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_DawnLight",
@@ -2560,7 +4912,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_MornHaze",
@@ -2573,7 +4926,22 @@
       "defaultValue": 1,
       "parent": "RVK_Atmos",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_GameSun",
+      "label": "The game's own sun glow sprites (off: only the suns above)",
+      "section": "Effects",
+      "type": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "defaultValue": 0,
+      "parent": "",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_SsrOn",
@@ -2586,7 +4954,8 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Ssr",
@@ -2599,7 +4968,50 @@
       "defaultValue": 0.25,
       "parent": "RVK_SsrOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_SsrWater",
+      "label": "Water",
+      "section": "Effects",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 0.25,
+      "parent": "RVK_SsrOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SsrGloss",
+      "label": "Glossy surfaces",
+      "section": "Effects",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 0.300000012,
+      "parent": "RVK_SsrOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_SsrWet",
+      "label": "Wet look of floors and ground (0 = dry)",
+      "section": "Effects",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 0,
+      "parent": "RVK_SsrOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_MBlurOn",
@@ -2612,7 +5024,8 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_MBlurObj",
@@ -2625,7 +5038,8 @@
       "defaultValue": 1,
       "parent": "RVK_MBlurOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_MBlur",
@@ -2638,7 +5052,22 @@
       "defaultValue": 0.150000006,
       "parent": "RVK_MBlurOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_MBlurNear",
+      "label": "Camera blur: sharp nearer than (world units)",
+      "section": "Effects",
+      "type": 2,
+      "min": 2,
+      "max": 20,
+      "step": 0.5,
+      "defaultValue": 8,
+      "parent": "RVK_MBlurOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_Taa",
@@ -2651,7 +5080,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Sharpen",
@@ -2664,7 +5094,8 @@
       "defaultValue": 0.400000006,
       "parent": "RVK_Taa",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_RenderScale",
@@ -2677,7 +5108,8 @@
       "defaultValue": 100,
       "parent": "RVK_Taa",
       "choices": "100 85 75 67 50",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_FrameGen",
@@ -2690,7 +5122,8 @@
       "defaultValue": 0,
       "parent": "RVK_Taa",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Upscaler",
@@ -2703,7 +5136,8 @@
       "defaultValue": 0,
       "parent": "RVK_Taa",
       "choices": "0 1 2",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Fxaa",
@@ -2716,7 +5150,8 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_GradeOn",
@@ -2729,7 +5164,8 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_VividTone",
@@ -2742,7 +5178,8 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_VividAmt",
@@ -2755,7 +5192,8 @@
       "defaultValue": 0.5,
       "parent": "RVK_VividTone",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_VividHDR",
@@ -2768,7 +5206,8 @@
       "defaultValue": 0.150000006,
       "parent": "RVK_VividTone",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_VividExp",
@@ -2781,7 +5220,8 @@
       "defaultValue": 0.100000001,
       "parent": "RVK_VividTone",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_VividLift",
@@ -2794,7 +5234,8 @@
       "defaultValue": 0.200000003,
       "parent": "RVK_VividTone",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_VividCtr",
@@ -2807,7 +5248,8 @@
       "defaultValue": 0.600000024,
       "parent": "RVK_VividTone",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_VividStatic",
@@ -2820,7 +5262,8 @@
       "defaultValue": 0,
       "parent": "RVK_VividTone",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_VividRate",
@@ -2833,7 +5276,8 @@
       "defaultValue": 0.25,
       "parent": "RVK_VividTone",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Saturation",
@@ -2846,7 +5290,8 @@
       "defaultValue": 1,
       "parent": "RVK_GradeOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Contrast",
@@ -2859,7 +5304,8 @@
       "defaultValue": 1,
       "parent": "RVK_GradeOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Warmth",
@@ -2872,7 +5318,8 @@
       "defaultValue": 0.75,
       "parent": "RVK_GradeOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_NightTint",
@@ -2885,7 +5332,8 @@
       "defaultValue": 0.25,
       "parent": "RVK_GradeOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Vignette",
@@ -2898,7 +5346,22 @@
       "defaultValue": 0,
       "parent": "RVK_GradeOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_LutAmount",
+      "label": "Look-up tables (Ctrl+Shift+L)",
+      "section": "Colour grading",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 1,
+      "parent": "RVK_GradeOn",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_GoldenHour",
@@ -2911,7 +5374,8 @@
       "defaultValue": 0.5,
       "parent": "RVK_GradeOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_NeonNight",
@@ -2924,7 +5388,8 @@
       "defaultValue": 0,
       "parent": "RVK_GradeOn",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Exposure",
@@ -2937,7 +5402,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_Dof",
@@ -2950,7 +5416,8 @@
       "defaultValue": 0,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_DofBokeh",
@@ -2963,7 +5430,8 @@
       "defaultValue": 1,
       "parent": "RVK_Dof",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_DofNear",
@@ -2976,7 +5444,8 @@
       "defaultValue": 1,
       "parent": "RVK_Dof",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_DofFar",
@@ -2989,7 +5458,22 @@
       "defaultValue": 0,
       "parent": "RVK_Dof",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_DofMacro",
+      "label": "Close focus distance",
+      "section": "Depth of field",
+      "type": 2,
+      "min": 0,
+      "max": 10,
+      "step": 0.5,
+      "defaultValue": 3,
+      "parent": "RVK_Dof",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_DofAmount",
@@ -3002,7 +5486,22 @@
       "defaultValue": 0.600000024,
       "parent": "RVK_Dof",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_DofRadius",
+      "label": "Largest blur (pixels at 1440 lines)",
+      "section": "Depth of field",
+      "type": 1,
+      "min": 4,
+      "max": 48,
+      "step": 1,
+      "defaultValue": 17,
+      "parent": "RVK_Dof",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_DofFocus",
@@ -3015,7 +5514,22 @@
       "defaultValue": 0,
       "parent": "RVK_Dof",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_DofRange",
+      "label": "In-focus band around it",
+      "section": "Depth of field",
+      "type": 2,
+      "min": 0,
+      "max": 0.899999976,
+      "step": 0.0500000007,
+      "defaultValue": 0.150000006,
+      "parent": "RVK_Dof",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_Particles",
@@ -3028,7 +5542,8 @@
       "defaultValue": 1,
       "parent": "",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_PartCount",
@@ -3041,7 +5556,50 @@
       "defaultValue": 20,
       "parent": "RVK_Particles",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_PartUniform",
+      "label": "Uniform particle size",
+      "section": "Particles",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 1,
+      "parent": "RVK_Particles",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_PartAbsSize",
+      "label": "Particle size, same for every effect (world units)",
+      "section": "Particles",
+      "type": 2,
+      "min": 0.00499999989,
+      "max": 0.300000012,
+      "step": 0.00499999989,
+      "defaultValue": 0.0199999996,
+      "parent": "RVK_Particles",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_PartSize",
+      "label": "Particle size by sprite",
+      "section": "Particles",
+      "type": 2,
+      "min": 0.00999999978,
+      "max": 0.600000024,
+      "step": 0.00999999978,
+      "defaultValue": 0.0299999993,
+      "parent": "RVK_Particles",
+      "choices": "",
+      "help": "",
+      "hidden": true
     },
     {
       "key": "RVK_PartBright",
@@ -3054,7 +5612,8 @@
       "defaultValue": 8,
       "parent": "RVK_Particles",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
     },
     {
       "key": "RVK_PartTrail",
@@ -3067,7 +5626,162 @@
       "defaultValue": 0.0500000007,
       "parent": "RVK_Particles",
       "choices": "",
-      "help": ""
+      "help": "",
+      "hidden": false
+    },
+    {
+      "key": "RVK_PartTrailMx",
+      "label": "Longest trail (particle sizes)",
+      "section": "Particles",
+      "type": 2,
+      "min": 1,
+      "max": 20,
+      "step": 0.5,
+      "defaultValue": 6,
+      "parent": "RVK_Particles",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_PartLife",
+      "label": "Particle life (seconds)",
+      "section": "Particles",
+      "type": 2,
+      "min": 0.25,
+      "max": 5,
+      "step": 0.0500000007,
+      "defaultValue": 0.850000024,
+      "parent": "RVK_Particles",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_PartCurl",
+      "label": "Flow (curl noise) speed",
+      "section": "Particles",
+      "type": 2,
+      "min": 0,
+      "max": 5,
+      "step": 0.100000001,
+      "defaultValue": 1.5,
+      "parent": "RVK_Particles",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_PartScale",
+      "label": "Flow feature size (world units)",
+      "section": "Particles",
+      "type": 2,
+      "min": 0.25,
+      "max": 5,
+      "step": 0.0500000007,
+      "defaultValue": 1.5,
+      "parent": "RVK_Particles",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_PartSwirl",
+      "label": "Swirl around the effect",
+      "section": "Particles",
+      "type": 2,
+      "min": 0,
+      "max": 5,
+      "step": 0.100000001,
+      "defaultValue": 3.70000005,
+      "parent": "RVK_Particles",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_PartPull",
+      "label": "Pull back towards the effect",
+      "section": "Particles",
+      "type": 2,
+      "min": 0,
+      "max": 3,
+      "step": 0.0500000007,
+      "defaultValue": 0.600000024,
+      "parent": "RVK_Particles",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_PartDrag",
+      "label": "How quickly particles follow the flow",
+      "section": "Particles",
+      "type": 2,
+      "min": 0.25,
+      "max": 10,
+      "step": 0.25,
+      "defaultValue": 2.5,
+      "parent": "RVK_Particles",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_PartSpeed",
+      "label": "Launch speed",
+      "section": "Particles",
+      "type": 2,
+      "min": 0,
+      "max": 4,
+      "step": 0.100000001,
+      "defaultValue": 0.600000024,
+      "parent": "RVK_Particles",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_PartAdapt",
+      "label": "Adapt to each effect's own motion (0 = all alike)",
+      "section": "Particles",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 1,
+      "parent": "RVK_Particles",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_PartFollow",
+      "label": "Young particles follow their sprite",
+      "section": "Particles",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 0.699999988,
+      "parent": "RVK_Particles",
+      "choices": "",
+      "help": "",
+      "hidden": true
+    },
+    {
+      "key": "RVK_PartCore",
+      "label": "Brightness of the game's sprites",
+      "section": "Particles",
+      "type": 2,
+      "min": 0,
+      "max": 1,
+      "step": 0.0500000007,
+      "defaultValue": 0.100000001,
+      "parent": "RVK_Particles",
+      "choices": "",
+      "help": "",
+      "hidden": true
     }
   ],
   "presets": [
@@ -3075,27 +5789,40 @@
       "name": "Original",
       "values": {
         "RVK_Enhance": 0,
+        "RVK_ReworkSound": 0,
         "RVK_ZoneScreen": 1,
         "RVK_DayCycle": 0,
-        "RVK_SkipHugeShadows": 0,
-        "RVK_ReworkSound": 0,
+        "RVK_InstantTime": 0,
         "RVK_RockGeometry": 0,
-        "RVK_BarkGeometry": 0
+        "RVK_SkipHugeShadows": 0
       }
     },
     {
       "name": "Classic+",
       "values": {
         "RVK_Enhance": 1,
+        "RVK_ReworkSound": 0,
+        "RVK_SoundVol": 0.600000024,
         "RVK_ZoneScreen": 1,
         "RVK_Darkness": 0,
         "RVK_DayCycle": 0,
+        "RVK_InstantTime": 0,
+        "RVK_DarkFloor": 1,
         "RVK_PixelLight": 1,
+        "RVK_LightOver": 1,
+        "RVK_Headroom": 1.14999998,
+        "RVK_OwnLight": 1,
+        "RVK_LeafLightOn": 1,
+        "RVK_LeafLight": 1,
+        "RVK_CrownShade": 1,
         "RVK_PtLight": 0.25,
         "RVK_CharLight": 0.25,
         "RVK_TessOn": 1,
         "RVK_Tess": 0.5,
+        "RVK_TessLevel": 3,
+        "RVK_TessDist": 16,
         "RVK_Aniso": 16,
+        "RVK_HillShade": 1,
         "RVK_BumpOn": 1,
         "RVK_Bump": 0.75,
         "RVK_NormalMaps": 1,
@@ -3105,6 +5832,10 @@
         "RVK_Pbr": 1,
         "RVK_PbrSpec": 0.5,
         "RVK_PbrEnv": 1,
+        "RVK_PbrSsr": 1,
+        "RVK_PbrAo": 0.100000001,
+        "RVK_PbrProbe": 1,
+        "RVK_PbrGlow": 1,
         "RVK_GlobalShiny": 0.5,
         "RVK_TerrainFar": 1,
         "RVK_TerraBlend": 1,
@@ -3117,10 +5848,12 @@
         "RVK_BuildWear": 0,
         "RVK_EnhancedRocks": 1,
         "RVK_RockGeometry": 1,
+        "RVK_RockShape": 0,
         "RVK_AutoMat": 0,
         "RVK_MatStrength": 1,
         "RVK_Albedo": 1,
         "RVK_GroundOn": 0,
+        "RVK_GroundOne": 1,
         "RVK_GroundAo": 0.600000024,
         "RVK_GroundSun": 1,
         "RVK_GroundRocks": 0.5,
@@ -3145,24 +5878,67 @@
         "RVK_Sway": 1,
         "RVK_PushOn": 1,
         "RVK_GrassPush": 1,
+        "RVK_PlantDetOn": 1,
+        "RVK_PlantDetail": 1,
         "RVK_FolEdges": 1,
         "RVK_FolDither": 20,
+        "RVK_FolLodOn": 1,
+        "RVK_FoliageLod": 35,
         "RVK_GrassOn": 1,
+        "RVK_GrassTex": 1,
         "RVK_GrassDist": 40,
+        "RVK_GrassFar": 0,
         "RVK_GrassBlades": 8,
         "RVK_GrassHeight": 0.300000012,
+        "RVK_GrassWidth": 0.75,
         "RVK_GrassBright": 1,
+        "RVK_GrassVary": 1,
         "RVK_GrassFlower": 1,
+        "RVK_GrassGlow": 1,
+        "RVK_GrassGusts": 1,
         "RVK_GrassTrail": 1,
+        "RVK_TrailTime": 12,
+        "RVK_TrailShade": 1,
+        "RVK_GrassEven": 1,
         "RVK_LeafOn": 0,
+        "RVK_BarkGeometry": 1,
         "RVK_LeafDensity": 1,
+        "RVK_LeafSize": 1,
         "RVK_LeafDist": 50,
+        "RVK_LeafCore": 0.300000012,
+        "RVK_LeafWind": 0.25,
+        "RVK_LeafFlutter": 1,
+        "RVK_LeafOwn": 1,
+        "RVK_LeafTrees": 1,
         "RVK_TreeVolume": 1,
+        "RVK_TreeFar": 1,
+        "RVK_TreeFade": 1,
+        "RVK_LeafShrubs": 1,
+        "RVK_LeafPalms": 1,
+        "RVK_LeafShadow": 1,
         "RVK_LeafFall": 1,
         "RVK_WaterOn": 0,
         "RVK_WaterStyle": 0,
         "RVK_WaterQual": 2,
         "RVK_WaterWaves": 0.300000012,
+        "RVK_WaterRipple": 1,
+        "RVK_WaterSwim": 2,
+        "RVK_WakeGain": 2,
+        "RVK_WakeLife": 0.300000012,
+        "RVK_WakeSpeed": 3.5999999,
+        "RVK_WakeStir": 1,
+        "RVK_WakeSplash": 0,
+        "RVK_WaterRefl": 1,
+        "RVK_WaterRefr": 0.300000012,
+        "RVK_WaterClear": 1,
+        "RVK_WaterFoam": 0,
+        "RVK_WaterCaust": 1,
+        "RVK_WaterTex": 0.5,
+        "RVK_WaterSheen": 0.200000003,
+        "RVK_WaterSpark": 0.100000001,
+        "RVK_WaterSpray": 1,
+        "RVK_WaterChurn": 1,
+        "RVK_WaterSpeed": 2,
         "RVK_WeatherOn": 0,
         "RVK_WeatherMode": 0,
         "RVK_WeatherAmt": 0.649999976,
@@ -3175,40 +5951,95 @@
         "RVK_FogGreen": 0.00400000019,
         "RVK_FogBlue": 0.00999999978,
         "RVK_FogInside": 0,
+        "RVK_RainForce": 0,
+        "RVK_RainSpeed": 30,
+        "RVK_RainLength": 0.200000003,
+        "RVK_RainLean": 0.300000012,
         "RVK_RainAmount": 3,
+        "RVK_RainSplash": 1,
+        "RVK_RainBright": 1,
+        "RVK_WindStorm": 2,
+        "RVK_StormTint": 1,
+        "RVK_StormForce": 0,
+        "RVK_StrikeRate": 20,
+        "RVK_StormDebris": 1,
+        "RVK_StormBolt": 1,
+        "RVK_RainWet": 1,
+        "RVK_StormDark": 1,
+        "RVK_StormGreen": 1,
         "RVK_StormThick": 1,
+        "RVK_RainVeils": 1,
+        "RVK_RainFog": 1,
+        "RVK_Lightning": 1,
         "RVK_HeatFlash": 1,
+        "RVK_StormFlash": 1,
+        "RVK_SandHaze": 0.400000006,
         "RVK_SandForce": 0,
+        "RVK_SandAsh": 0,
+        "RVK_SandRes": 0,
+        "RVK_SandProc": 0,
+        "RVK_SandContrast": 1,
+        "RVK_SandClear": 6,
+        "RVK_SandGusts": 2,
+        "RVK_SandFog": 1,
+        "RVK_SandSun": 0.899999976,
+        "RVK_SandTint": 0.699999988,
+        "RVK_SandBlow": 2,
         "RVK_SmokeOn": 0,
         "RVK_SmokeQual": 2,
+        "RVK_SmokeRes": 12,
         "RVK_SmokeThick": 1,
+        "RVK_SmokeLife": 2,
+        "RVK_SmokeStir": 1,
+        "RVK_SmokeWisps": 1,
+        "RVK_SmokeBright": 0.25,
+        "RVK_SmokeOpaque": 3,
+        "RVK_SmokeBudget": 1.5,
+        "RVK_SmokeHalf": 1,
         "RVK_CloudsOn": 0,
+        "RVK_CloudThick": 1,
+        "RVK_CloudBright": 0.5,
+        "RVK_CloudNight": 0.400000006,
         "RVK_SkipHugeShadows": 0,
+        "RVK_ShadowMem": 1,
+        "RVK_StaticShad": 1,
+        "RVK_SkyVary": 1,
         "RVK_ProcSky": 1,
         "RVK_SkyZone": 0.25,
         "RVK_SkyBright": 1,
         "RVK_Twilight": 0.5,
         "RVK_BlueHour": 1,
         "RVK_SkyGlow": 0.25,
+        "RVK_SkyZones": 1,
         "RVK_Afterglow": 1,
         "RVK_StarFade": 1,
         "RVK_Stars": 1,
         "RVK_StarBright": 3,
+        "RVK_Twinkle": 0.200000003,
         "RVK_Galaxy": 1,
         "RVK_Meteors": 1,
         "RVK_Aurora": 1,
         "RVK_AuroraForce": 0,
         "RVK_Rainbow": 1,
         "RVK_Cirrus": 0,
+        "RVK_CloudDetail": 2,
+        "RVK_CloudHalf": 1,
         "RVK_CloudShadow": 0,
         "RVK_CloudSteps": 32,
+        "RVK_CloudLayer": 1,
         "RVK_CloudCover": 0,
+        "RVK_CloudHeight": 900,
+        "RVK_CloudShade": 1,
+        "RVK_CloudLow": 0,
         "RVK_CloudQual": 3,
         "RVK_CloudMorph": 1,
+        "RVK_CloudSheet": 1,
+        "RVK_SmokeGame": 0,
         "RVK_SunShadow": 1,
         "RVK_SunRes": 2048,
         "RVK_SunStrength": 0.5,
         "RVK_SunDist": 200,
+        "RVK_SunCascade": 4,
         "RVK_SunSoft": 1,
         "RVK_GrassShadow": 1,
         "RVK_ContactOn": 1,
@@ -3217,6 +6048,10 @@
         "RVK_PtShadows": 4,
         "RVK_PtRes": 512,
         "RVK_PtStrength": 1,
+        "RVK_PtDay": 1,
+        "RVK_Hdr": 1,
+        "RVK_Knee": 0.850000024,
+        "RVK_HdrRoom": 1.5,
         "RVK_LightGlowOn": 0,
         "RVK_AreaLightOn": 0,
         "RVK_AreaLight": 0.600000024,
@@ -3224,39 +6059,63 @@
         "RVK_SkyClouds": 0,
         "RVK_SkyTraffic": 0,
         "RVK_LightGlow": 0.600000024,
+        "RVK_WorldLife": 1,
         "RVK_AmbientMode": 0,
+        "RVK_AmbientOn": 0,
         "RVK_AmbientMotes": 1.5,
         "RVK_AmbientBright": 1.5,
+        "RVK_AmbientStyle": 0,
         "RVK_BloomOn": 1,
         "RVK_Bloom": 0.5,
+        "RVK_BloomThr": 0.5,
+        "RVK_BloomOcc": 0.150000006,
         "RVK_BloomWide": 0.200000003,
         "RVK_NeonSat": 0.300000012,
         "RVK_SoftHi": 0.75,
         "RVK_DayLook": 0,
+        "RVK_FxGlowOn": 1,
+        "RVK_BloomFx": 1,
+        "RVK_NightOn": 1,
+        "RVK_NightGlow": 0.349999994,
+        "RVK_MoonOn": 1,
+        "RVK_MoonLight": 1,
         "RVK_AoOn": 1,
         "RVK_Ao": 0.75,
+        "RVK_AoRadius": 1,
         "RVK_GiOn": 0,
         "RVK_Gi": 1,
+        "RVK_GiRadius": 4,
         "RVK_VolOn": 0,
         "RVK_Volume": 0.5,
         "RVK_VolHaze": 0.5,
+        "RVK_VolShafts": 1,
+        "RVK_VolRays": 1,
         "RVK_DuskRays": 1,
+        "RVK_VolLand": 0.100000001,
         "RVK_FarHaze": 0,
+        "RVK_HazeMode": 1,
         "RVK_HazeStart": 400,
         "RVK_HazeEnd": 1200,
         "RVK_DesertAir": 1,
         "RVK_HeatShimmer": 0.5,
         "RVK_Sun": 1,
+        "RVK_SunSize": 0.75,
+        "RVK_SunBleed": 0.300000012,
         "RVK_Atmos": 1,
         "RVK_Mist": 1,
         "RVK_FogBanks": 1,
         "RVK_DawnLight": 1,
         "RVK_MornHaze": 1,
+        "RVK_GameSun": 0,
         "RVK_SsrOn": 0,
         "RVK_Ssr": 0.25,
+        "RVK_SsrWater": 0.25,
+        "RVK_SsrGloss": 0.150000006,
+        "RVK_SsrWet": 0,
         "RVK_MBlurOn": 0,
         "RVK_MBlurObj": 1,
         "RVK_MBlur": 0.150000006,
+        "RVK_MBlurNear": 8,
         "RVK_Taa": 1,
         "RVK_Sharpen": 0.400000006,
         "RVK_RenderScale": 100,
@@ -3269,6 +6128,7 @@
         "RVK_Warmth": 0,
         "RVK_NightTint": 0.25,
         "RVK_Vignette": 0,
+        "RVK_LutAmount": 1,
         "RVK_GoldenHour": 0.5,
         "RVK_NeonNight": 0,
         "RVK_Exposure": 1,
@@ -3276,30 +6136,57 @@
         "RVK_DofBokeh": 1,
         "RVK_DofNear": 1,
         "RVK_DofFar": 0,
+        "RVK_DofMacro": 3,
         "RVK_DofAmount": 0.600000024,
+        "RVK_DofRadius": 17,
         "RVK_DofFocus": 0,
+        "RVK_DofRange": 0.150000006,
         "RVK_Particles": 0,
         "RVK_PartCount": 20,
+        "RVK_PartUniform": 1,
+        "RVK_PartAbsSize": 0.0199999996,
+        "RVK_PartSize": 0.0299999993,
         "RVK_PartBright": 8,
         "RVK_PartTrail": 0.0500000007,
-        "RVK_ReworkSound": 0,
-        "RVK_GrassFar": 0,
-        "RVK_BarkGeometry": 1
+        "RVK_PartTrailMx": 6,
+        "RVK_PartLife": 0.850000024,
+        "RVK_PartCurl": 1.5,
+        "RVK_PartScale": 1.5,
+        "RVK_PartSwirl": 3.70000005,
+        "RVK_PartPull": 0.600000024,
+        "RVK_PartDrag": 2.5,
+        "RVK_PartSpeed": 0.600000024,
+        "RVK_PartAdapt": 1,
+        "RVK_PartFollow": 0.699999988,
+        "RVK_PartCore": 0.100000001
       }
     },
     {
       "name": "Modern",
       "values": {
         "RVK_Enhance": 1,
+        "RVK_ReworkSound": 0,
+        "RVK_SoundVol": 0.600000024,
         "RVK_ZoneScreen": 1,
         "RVK_Darkness": 0,
         "RVK_DayCycle": 0,
+        "RVK_InstantTime": 0,
+        "RVK_DarkFloor": 1,
         "RVK_PixelLight": 1,
+        "RVK_LightOver": 1,
+        "RVK_Headroom": 1.14999998,
+        "RVK_OwnLight": 1,
+        "RVK_LeafLightOn": 1,
+        "RVK_LeafLight": 1,
+        "RVK_CrownShade": 1,
         "RVK_PtLight": 0.25,
         "RVK_CharLight": 0.25,
         "RVK_TessOn": 1,
         "RVK_Tess": 0.600000024,
+        "RVK_TessLevel": 3,
+        "RVK_TessDist": 16,
         "RVK_Aniso": 16,
+        "RVK_HillShade": 1,
         "RVK_BumpOn": 1,
         "RVK_Bump": 0.25,
         "RVK_NormalMaps": 1,
@@ -3309,6 +6196,10 @@
         "RVK_Pbr": 1,
         "RVK_PbrSpec": 0.5,
         "RVK_PbrEnv": 1,
+        "RVK_PbrSsr": 1,
+        "RVK_PbrAo": 0.100000001,
+        "RVK_PbrProbe": 1,
+        "RVK_PbrGlow": 1,
         "RVK_GlobalShiny": 0.5,
         "RVK_TerrainFar": 1,
         "RVK_TerraBlend": 1,
@@ -3321,10 +6212,12 @@
         "RVK_BuildWear": 0,
         "RVK_EnhancedRocks": 1,
         "RVK_RockGeometry": 1,
+        "RVK_RockShape": 0,
         "RVK_AutoMat": 0,
         "RVK_MatStrength": 1,
         "RVK_Albedo": 1,
         "RVK_GroundOn": 0,
+        "RVK_GroundOne": 1,
         "RVK_GroundAo": 0.600000024,
         "RVK_GroundSun": 1,
         "RVK_GroundRocks": 0.5,
@@ -3349,24 +6242,67 @@
         "RVK_Sway": 1,
         "RVK_PushOn": 1,
         "RVK_GrassPush": 1,
+        "RVK_PlantDetOn": 1,
+        "RVK_PlantDetail": 1,
         "RVK_FolEdges": 1,
         "RVK_FolDither": 20,
+        "RVK_FolLodOn": 1,
+        "RVK_FoliageLod": 35,
         "RVK_GrassOn": 1,
+        "RVK_GrassTex": 1,
         "RVK_GrassDist": 40,
+        "RVK_GrassFar": 0,
         "RVK_GrassBlades": 8,
         "RVK_GrassHeight": 0.300000012,
+        "RVK_GrassWidth": 0.75,
         "RVK_GrassBright": 1,
+        "RVK_GrassVary": 1,
         "RVK_GrassFlower": 1,
+        "RVK_GrassGlow": 1,
+        "RVK_GrassGusts": 1,
         "RVK_GrassTrail": 1,
+        "RVK_TrailTime": 12,
+        "RVK_TrailShade": 1,
+        "RVK_GrassEven": 1,
         "RVK_LeafOn": 1,
+        "RVK_BarkGeometry": 1,
         "RVK_LeafDensity": 1,
+        "RVK_LeafSize": 1,
         "RVK_LeafDist": 50,
+        "RVK_LeafCore": 0.300000012,
+        "RVK_LeafWind": 0.25,
+        "RVK_LeafFlutter": 1,
+        "RVK_LeafOwn": 1,
+        "RVK_LeafTrees": 1,
         "RVK_TreeVolume": 1,
+        "RVK_TreeFar": 1,
+        "RVK_TreeFade": 1,
+        "RVK_LeafShrubs": 1,
+        "RVK_LeafPalms": 1,
+        "RVK_LeafShadow": 1,
         "RVK_LeafFall": 1,
         "RVK_WaterOn": 1,
         "RVK_WaterStyle": 0.5,
         "RVK_WaterQual": 2,
         "RVK_WaterWaves": 0.300000012,
+        "RVK_WaterRipple": 1,
+        "RVK_WaterSwim": 2,
+        "RVK_WakeGain": 2,
+        "RVK_WakeLife": 0.300000012,
+        "RVK_WakeSpeed": 3.5999999,
+        "RVK_WakeStir": 1,
+        "RVK_WakeSplash": 0,
+        "RVK_WaterRefl": 1,
+        "RVK_WaterRefr": 0.300000012,
+        "RVK_WaterClear": 1,
+        "RVK_WaterFoam": 0,
+        "RVK_WaterCaust": 1,
+        "RVK_WaterTex": 0.5,
+        "RVK_WaterSheen": 0.200000003,
+        "RVK_WaterSpark": 0.100000001,
+        "RVK_WaterSpray": 1,
+        "RVK_WaterChurn": 1,
+        "RVK_WaterSpeed": 2,
         "RVK_WeatherOn": 1,
         "RVK_WeatherMode": 0,
         "RVK_WeatherAmt": 0.649999976,
@@ -3379,40 +6315,95 @@
         "RVK_FogGreen": 0.00400000019,
         "RVK_FogBlue": 0.00999999978,
         "RVK_FogInside": 0,
+        "RVK_RainForce": 0,
+        "RVK_RainSpeed": 30,
+        "RVK_RainLength": 0.200000003,
+        "RVK_RainLean": 0.300000012,
         "RVK_RainAmount": 3,
+        "RVK_RainSplash": 1,
+        "RVK_RainBright": 1,
+        "RVK_WindStorm": 2,
+        "RVK_StormTint": 1,
+        "RVK_StormForce": 0,
+        "RVK_StrikeRate": 20,
+        "RVK_StormDebris": 1,
+        "RVK_StormBolt": 1,
+        "RVK_RainWet": 1,
+        "RVK_StormDark": 1,
+        "RVK_StormGreen": 1,
         "RVK_StormThick": 1,
+        "RVK_RainVeils": 1,
+        "RVK_RainFog": 1,
+        "RVK_Lightning": 1,
         "RVK_HeatFlash": 1,
+        "RVK_StormFlash": 1,
+        "RVK_SandHaze": 0.400000006,
         "RVK_SandForce": 0,
+        "RVK_SandAsh": 0,
+        "RVK_SandRes": 0,
+        "RVK_SandProc": 0,
+        "RVK_SandContrast": 1,
+        "RVK_SandClear": 6,
+        "RVK_SandGusts": 2,
+        "RVK_SandFog": 1,
+        "RVK_SandSun": 0.899999976,
+        "RVK_SandTint": 0.699999988,
+        "RVK_SandBlow": 2,
         "RVK_SmokeOn": 1,
         "RVK_SmokeQual": 2,
+        "RVK_SmokeRes": 12,
         "RVK_SmokeThick": 1,
+        "RVK_SmokeLife": 2,
+        "RVK_SmokeStir": 1,
+        "RVK_SmokeWisps": 1,
+        "RVK_SmokeBright": 0.25,
+        "RVK_SmokeOpaque": 3,
+        "RVK_SmokeBudget": 1.5,
+        "RVK_SmokeHalf": 1,
         "RVK_CloudsOn": 0,
+        "RVK_CloudThick": 1,
+        "RVK_CloudBright": 0.5,
+        "RVK_CloudNight": 0.400000006,
         "RVK_SkipHugeShadows": 0,
+        "RVK_ShadowMem": 1,
+        "RVK_StaticShad": 1,
+        "RVK_SkyVary": 1,
         "RVK_ProcSky": 1,
         "RVK_SkyZone": 0.25,
         "RVK_SkyBright": 1,
         "RVK_Twilight": 0.5,
         "RVK_BlueHour": 1,
         "RVK_SkyGlow": 0.25,
+        "RVK_SkyZones": 1,
         "RVK_Afterglow": 1,
         "RVK_StarFade": 1,
         "RVK_Stars": 1,
         "RVK_StarBright": 3,
+        "RVK_Twinkle": 0.200000003,
         "RVK_Galaxy": 1,
         "RVK_Meteors": 1,
         "RVK_Aurora": 1,
         "RVK_AuroraForce": 0,
         "RVK_Rainbow": 1,
         "RVK_Cirrus": 0,
+        "RVK_CloudDetail": 2,
+        "RVK_CloudHalf": 1,
         "RVK_CloudShadow": 0,
         "RVK_CloudSteps": 32,
+        "RVK_CloudLayer": 1,
         "RVK_CloudCover": 0,
+        "RVK_CloudHeight": 900,
+        "RVK_CloudShade": 1,
+        "RVK_CloudLow": 0,
         "RVK_CloudQual": 3,
         "RVK_CloudMorph": 1,
+        "RVK_CloudSheet": 1,
+        "RVK_SmokeGame": 0,
         "RVK_SunShadow": 1,
         "RVK_SunRes": 2048,
         "RVK_SunStrength": 0.75,
         "RVK_SunDist": 200,
+        "RVK_SunCascade": 4,
         "RVK_SunSoft": 1,
         "RVK_GrassShadow": 1,
         "RVK_ContactOn": 1,
@@ -3421,6 +6412,10 @@
         "RVK_PtShadows": 8,
         "RVK_PtRes": 512,
         "RVK_PtStrength": 1,
+        "RVK_PtDay": 1,
+        "RVK_Hdr": 1,
+        "RVK_Knee": 0.850000024,
+        "RVK_HdrRoom": 1.5,
         "RVK_LightGlowOn": 0,
         "RVK_AreaLightOn": 0,
         "RVK_AreaLight": 0.600000024,
@@ -3428,39 +6423,63 @@
         "RVK_SkyClouds": 0,
         "RVK_SkyTraffic": 0,
         "RVK_LightGlow": 0.600000024,
+        "RVK_WorldLife": 1,
         "RVK_AmbientMode": 0,
+        "RVK_AmbientOn": 0,
         "RVK_AmbientMotes": 1.5,
         "RVK_AmbientBright": 1.5,
+        "RVK_AmbientStyle": 0,
         "RVK_BloomOn": 1,
         "RVK_Bloom": 1,
+        "RVK_BloomThr": 0.5,
+        "RVK_BloomOcc": 0.150000006,
         "RVK_BloomWide": 0.400000006,
         "RVK_NeonSat": 0.600000024,
         "RVK_SoftHi": 0.75,
         "RVK_DayLook": 0,
+        "RVK_FxGlowOn": 1,
+        "RVK_BloomFx": 1,
+        "RVK_NightOn": 1,
+        "RVK_NightGlow": 1,
+        "RVK_MoonOn": 1,
+        "RVK_MoonLight": 1,
         "RVK_AoOn": 1,
         "RVK_Ao": 1,
+        "RVK_AoRadius": 1,
         "RVK_GiOn": 1,
         "RVK_Gi": 1,
+        "RVK_GiRadius": 4,
         "RVK_VolOn": 1,
         "RVK_Volume": 0.5,
         "RVK_VolHaze": 0.5,
+        "RVK_VolShafts": 1,
+        "RVK_VolRays": 1,
         "RVK_DuskRays": 1,
+        "RVK_VolLand": 0.100000001,
         "RVK_FarHaze": 0,
+        "RVK_HazeMode": 1,
         "RVK_HazeStart": 400,
         "RVK_HazeEnd": 1200,
         "RVK_DesertAir": 1,
         "RVK_HeatShimmer": 0.5,
         "RVK_Sun": 1,
+        "RVK_SunSize": 0.75,
+        "RVK_SunBleed": 0.300000012,
         "RVK_Atmos": 1,
         "RVK_Mist": 1,
         "RVK_FogBanks": 1,
         "RVK_DawnLight": 1,
         "RVK_MornHaze": 1,
+        "RVK_GameSun": 0,
         "RVK_SsrOn": 0,
         "RVK_Ssr": 0.25,
+        "RVK_SsrWater": 0.25,
+        "RVK_SsrGloss": 0.300000012,
+        "RVK_SsrWet": 0,
         "RVK_MBlurOn": 0,
         "RVK_MBlurObj": 1,
         "RVK_MBlur": 0.150000006,
+        "RVK_MBlurNear": 8,
         "RVK_Taa": 1,
         "RVK_Sharpen": 0.400000006,
         "RVK_RenderScale": 100,
@@ -3473,6 +6492,7 @@
         "RVK_Warmth": 0.75,
         "RVK_NightTint": 0.25,
         "RVK_Vignette": 0,
+        "RVK_LutAmount": 1,
         "RVK_GoldenHour": 0.5,
         "RVK_NeonNight": 0,
         "RVK_Exposure": 1,
@@ -3480,21 +6500,37 @@
         "RVK_DofBokeh": 1,
         "RVK_DofNear": 1,
         "RVK_DofFar": 0,
+        "RVK_DofMacro": 3,
         "RVK_DofAmount": 0.600000024,
+        "RVK_DofRadius": 17,
         "RVK_DofFocus": 0,
+        "RVK_DofRange": 0.150000006,
         "RVK_Particles": 1,
         "RVK_PartCount": 20,
+        "RVK_PartUniform": 1,
+        "RVK_PartAbsSize": 0.0199999996,
+        "RVK_PartSize": 0.0299999993,
         "RVK_PartBright": 8,
         "RVK_PartTrail": 0.0500000007,
-        "RVK_ReworkSound": 0,
-        "RVK_GrassFar": 0,
-        "RVK_BarkGeometry": 1
+        "RVK_PartTrailMx": 6,
+        "RVK_PartLife": 0.850000024,
+        "RVK_PartCurl": 1.5,
+        "RVK_PartScale": 1.5,
+        "RVK_PartSwirl": 3.70000005,
+        "RVK_PartPull": 0.600000024,
+        "RVK_PartDrag": 2.5,
+        "RVK_PartSpeed": 0.600000024,
+        "RVK_PartAdapt": 1,
+        "RVK_PartFollow": 0.699999988,
+        "RVK_PartCore": 0.100000001
       }
     },
     {
       "name": "Ultra",
       "values": {
         "RVK_Enhance": 1,
+        "RVK_ReworkSound": 0,
+        "RVK_SoundVol": 0.600000024,
         "RVK_ZoneScreen": 1,
         "RVK_FarScenery": 1,
         "RVK_SceneryDist": 3,
@@ -3507,12 +6543,22 @@
         "RVK_Darkness": 0,
         "RVK_DayCycle": 2,
         "RVK_InstantTime": 0,
+        "RVK_DarkFloor": 1,
         "RVK_PixelLight": 1,
+        "RVK_LightOver": 1,
+        "RVK_Headroom": 1.14999998,
+        "RVK_OwnLight": 1,
+        "RVK_LeafLightOn": 1,
+        "RVK_LeafLight": 1,
+        "RVK_CrownShade": 1,
         "RVK_PtLight": 0.25,
         "RVK_CharLight": 0.25,
         "RVK_TessOn": 1,
         "RVK_Tess": 0.600000024,
+        "RVK_TessLevel": 3,
+        "RVK_TessDist": 16,
         "RVK_Aniso": 16,
+        "RVK_HillShade": 1,
         "RVK_BumpOn": 1,
         "RVK_Bump": 0.25,
         "RVK_NormalMaps": 1,
@@ -3522,6 +6568,10 @@
         "RVK_Pbr": 1,
         "RVK_PbrSpec": 0.5,
         "RVK_PbrEnv": 1,
+        "RVK_PbrSsr": 1,
+        "RVK_PbrAo": 0.100000001,
+        "RVK_PbrProbe": 1,
+        "RVK_PbrGlow": 1,
         "RVK_ModernTex": 2,
         "RVK_ICCArtwork": 0,
         "RVK_ICCGlossiness": 0.699999988,
@@ -3538,11 +6588,13 @@
         "RVK_BuildWear": 1,
         "RVK_EnhancedRocks": 1,
         "RVK_RockGeometry": 1,
+        "RVK_RockShape": 0,
         "RVK_AutoMat": 1,
         "RVK_MatStrength": 1,
         "RVK_Albedo": 1,
         "RVK_GroundOn": 0,
         "RVK_ImprovedTiles": 0,
+        "RVK_GroundOne": 1,
         "RVK_GroundAo": 0.600000024,
         "RVK_GroundSun": 1,
         "RVK_GroundRocks": 0.5,
@@ -3567,24 +6619,67 @@
         "RVK_Sway": 1,
         "RVK_PushOn": 1,
         "RVK_GrassPush": 1,
+        "RVK_PlantDetOn": 1,
+        "RVK_PlantDetail": 1,
         "RVK_FolEdges": 1,
         "RVK_FolDither": 20,
+        "RVK_FolLodOn": 1,
+        "RVK_FoliageLod": 35,
         "RVK_GrassOn": 1,
+        "RVK_GrassTex": 1,
         "RVK_GrassDist": 80,
+        "RVK_GrassFar": 1,
         "RVK_GrassBlades": 12,
         "RVK_GrassHeight": 0.300000012,
+        "RVK_GrassWidth": 0.75,
         "RVK_GrassBright": 1,
+        "RVK_GrassVary": 1,
         "RVK_GrassFlower": 1,
+        "RVK_GrassGlow": 1,
+        "RVK_GrassGusts": 1,
         "RVK_GrassTrail": 1,
+        "RVK_TrailTime": 12,
+        "RVK_TrailShade": 1,
+        "RVK_GrassEven": 1,
         "RVK_LeafOn": 1,
+        "RVK_BarkGeometry": 1,
         "RVK_LeafDensity": 1,
+        "RVK_LeafSize": 1,
         "RVK_LeafDist": 50,
+        "RVK_LeafCore": 0.300000012,
+        "RVK_LeafWind": 0.25,
+        "RVK_LeafFlutter": 1,
+        "RVK_LeafOwn": 1,
+        "RVK_LeafTrees": 1,
         "RVK_TreeVolume": 1,
+        "RVK_TreeFar": 1,
+        "RVK_TreeFade": 1,
+        "RVK_LeafShrubs": 1,
+        "RVK_LeafPalms": 1,
+        "RVK_LeafShadow": 1,
         "RVK_LeafFall": 1,
         "RVK_WaterOn": 1,
         "RVK_WaterStyle": 1,
         "RVK_WaterQual": 3,
         "RVK_WaterWaves": 0.300000012,
+        "RVK_WaterRipple": 1,
+        "RVK_WaterSwim": 2,
+        "RVK_WakeGain": 2,
+        "RVK_WakeLife": 0.300000012,
+        "RVK_WakeSpeed": 3.5999999,
+        "RVK_WakeStir": 1,
+        "RVK_WakeSplash": 0,
+        "RVK_WaterRefl": 1,
+        "RVK_WaterRefr": 0.300000012,
+        "RVK_WaterClear": 1,
+        "RVK_WaterFoam": 0,
+        "RVK_WaterCaust": 1,
+        "RVK_WaterTex": 0.5,
+        "RVK_WaterSheen": 0.200000003,
+        "RVK_WaterSpark": 0.100000001,
+        "RVK_WaterSpray": 1,
+        "RVK_WaterChurn": 1,
+        "RVK_WaterSpeed": 2,
         "RVK_WeatherOn": 1,
         "RVK_WeatherMode": 0,
         "RVK_WeatherAmt": 0.649999976,
@@ -3597,40 +6692,97 @@
         "RVK_FogGreen": 0.00400000019,
         "RVK_FogBlue": 0.00999999978,
         "RVK_FogInside": 0,
+        "RVK_RainForce": 0,
+        "RVK_RainSpeed": 30,
+        "RVK_RainLength": 0.200000003,
+        "RVK_RainLean": 0.300000012,
         "RVK_RainAmount": 3,
+        "RVK_RainSplash": 1,
+        "RVK_RainBright": 1,
+        "RVK_WindStorm": 2,
+        "RVK_StormTint": 1,
+        "RVK_StormForce": 0,
+        "RVK_StrikeRate": 20,
+        "RVK_StormDebris": 1,
+        "RVK_StormBolt": 1,
+        "RVK_RainWet": 1,
+        "RVK_StormDark": 1,
+        "RVK_StormGreen": 1,
         "RVK_StormThick": 1,
+        "RVK_RainVeils": 1,
+        "RVK_RainFog": 1,
+        "RVK_Lightning": 1,
         "RVK_HeatFlash": 1,
+        "RVK_StormFlash": 1,
+        "RVK_SandHaze": 0.400000006,
         "RVK_SandForce": 0,
+        "RVK_SandAsh": 0,
+        "RVK_SandRes": 0,
+        "RVK_SandProc": 0,
+        "RVK_SandContrast": 1,
+        "RVK_SandClear": 6,
+        "RVK_SandGusts": 2,
+        "RVK_SandFog": 1,
+        "RVK_SandSun": 0.899999976,
+        "RVK_SandTint": 0.699999988,
+        "RVK_SandBlow": 2,
         "RVK_SmokeOn": 1,
         "RVK_SmokeQual": 3,
+        "RVK_SmokeRes": 20,
         "RVK_SmokeThick": 1,
+        "RVK_SmokeLife": 2,
+        "RVK_SmokeStir": 1,
+        "RVK_SmokeWisps": 1,
+        "RVK_SmokeBright": 0.25,
+        "RVK_SmokeOpaque": 3,
+        "RVK_SmokeBudget": 1.5,
+        "RVK_SmokeHalf": 1,
         "RVK_CloudsOn": 0,
+        "RVK_CloudThick": 1,
+        "RVK_CloudBright": 0.5,
+        "RVK_CloudNight": 0.400000006,
         "RVK_SkipHugeShadows": 0,
+        "RVK_ShadowMem": 1,
+        "RVK_StaticShad": 1,
+        "RVK_TimeOfDay": -1,
+        "RVK_TimeSpeed": 1,
+        "RVK_SkyVary": 1,
         "RVK_ProcSky": 1,
         "RVK_SkyZone": 0.25,
         "RVK_SkyBright": 1,
         "RVK_Twilight": 0.5,
         "RVK_BlueHour": 1,
         "RVK_SkyGlow": 0.25,
+        "RVK_SkyZones": 1,
         "RVK_Afterglow": 1,
         "RVK_StarFade": 1,
         "RVK_Stars": 1,
         "RVK_StarBright": 3,
+        "RVK_Twinkle": 0.200000003,
         "RVK_Galaxy": 1,
         "RVK_Meteors": 1,
         "RVK_Aurora": 1,
         "RVK_AuroraForce": 0,
         "RVK_Rainbow": 1,
         "RVK_Cirrus": 0,
+        "RVK_CloudDetail": 2,
+        "RVK_CloudHalf": 1,
         "RVK_CloudShadow": 0,
         "RVK_CloudSteps": 64,
+        "RVK_CloudLayer": 1,
         "RVK_CloudCover": 0,
+        "RVK_CloudHeight": 900,
+        "RVK_CloudShade": 1,
+        "RVK_CloudLow": 0,
         "RVK_CloudQual": 3,
         "RVK_CloudMorph": 1,
+        "RVK_CloudSheet": 1,
+        "RVK_SmokeGame": 0,
         "RVK_SunShadow": 1,
         "RVK_SunRes": 2048,
         "RVK_SunStrength": 0.75,
         "RVK_SunDist": 200,
+        "RVK_SunCascade": 4,
         "RVK_SunSoft": 1,
         "RVK_GrassShadow": 1,
         "RVK_ContactOn": 1,
@@ -3639,6 +6791,10 @@
         "RVK_PtShadows": 16,
         "RVK_PtRes": 512,
         "RVK_PtStrength": 1,
+        "RVK_PtDay": 1,
+        "RVK_Hdr": 1,
+        "RVK_Knee": 0.850000024,
+        "RVK_HdrRoom": 1.5,
         "RVK_LightGlowOn": 1,
         "RVK_AreaLightOn": 1,
         "RVK_AreaLight": 0.600000024,
@@ -3646,39 +6802,63 @@
         "RVK_SkyClouds": 1,
         "RVK_SkyTraffic": 1,
         "RVK_LightGlow": 0.600000024,
+        "RVK_WorldLife": 1,
         "RVK_AmbientMode": 1,
+        "RVK_AmbientOn": 1,
         "RVK_AmbientMotes": 1.5,
         "RVK_AmbientBright": 1.5,
+        "RVK_AmbientStyle": 0,
         "RVK_BloomOn": 1,
         "RVK_Bloom": 1,
+        "RVK_BloomThr": 0.5,
+        "RVK_BloomOcc": 0.150000006,
         "RVK_BloomWide": 0.400000006,
         "RVK_NeonSat": 0.600000024,
         "RVK_SoftHi": 0.75,
         "RVK_DayLook": 0,
+        "RVK_FxGlowOn": 1,
+        "RVK_BloomFx": 1,
+        "RVK_NightOn": 1,
+        "RVK_NightGlow": 1,
+        "RVK_MoonOn": 1,
+        "RVK_MoonLight": 1,
         "RVK_AoOn": 1,
         "RVK_Ao": 2,
+        "RVK_AoRadius": 1,
         "RVK_GiOn": 1,
         "RVK_Gi": 1,
+        "RVK_GiRadius": 4,
         "RVK_VolOn": 1,
         "RVK_Volume": 0.5,
         "RVK_VolHaze": 0.5,
+        "RVK_VolShafts": 1,
+        "RVK_VolRays": 1,
         "RVK_DuskRays": 1,
+        "RVK_VolLand": 0.100000001,
         "RVK_FarHaze": 0.600000024,
+        "RVK_HazeMode": 1,
         "RVK_HazeStart": 350,
         "RVK_HazeEnd": 1000,
         "RVK_DesertAir": 1,
         "RVK_HeatShimmer": 0.5,
         "RVK_Sun": 1,
+        "RVK_SunSize": 0.75,
+        "RVK_SunBleed": 0.300000012,
         "RVK_Atmos": 1,
         "RVK_Mist": 1,
         "RVK_FogBanks": 1,
         "RVK_DawnLight": 1,
         "RVK_MornHaze": 1,
+        "RVK_GameSun": 0,
         "RVK_SsrOn": 0,
         "RVK_Ssr": 0.25,
+        "RVK_SsrWater": 0.25,
+        "RVK_SsrGloss": 0.300000012,
+        "RVK_SsrWet": 0,
         "RVK_MBlurOn": 0,
         "RVK_MBlurObj": 1,
         "RVK_MBlur": 0.150000006,
+        "RVK_MBlurNear": 8,
         "RVK_Taa": 1,
         "RVK_Sharpen": 0.400000006,
         "RVK_RenderScale": 100,
@@ -3691,6 +6871,7 @@
         "RVK_Warmth": 0.75,
         "RVK_NightTint": 0.25,
         "RVK_Vignette": 0,
+        "RVK_LutAmount": 1,
         "RVK_GoldenHour": 0.5,
         "RVK_NeonNight": 0,
         "RVK_Exposure": 1,
@@ -3698,17 +6879,29 @@
         "RVK_DofBokeh": 1,
         "RVK_DofNear": 1,
         "RVK_DofFar": 0,
+        "RVK_DofMacro": 3,
         "RVK_DofAmount": 0.600000024,
+        "RVK_DofRadius": 17,
         "RVK_DofFocus": 0,
+        "RVK_DofRange": 0.150000006,
         "RVK_Particles": 1,
         "RVK_PartCount": 20,
+        "RVK_PartUniform": 1,
+        "RVK_PartAbsSize": 0.0199999996,
+        "RVK_PartSize": 0.0299999993,
         "RVK_PartBright": 8,
         "RVK_PartTrail": 0.0500000007,
-        "RVK_ReworkSound": 0,
-        "RVK_GrassFar": 1,
-        "RVK_TreeFar": 1,
-        "RVK_TreeFade": 1,
-        "RVK_BarkGeometry": 1
+        "RVK_PartTrailMx": 6,
+        "RVK_PartLife": 0.850000024,
+        "RVK_PartCurl": 1.5,
+        "RVK_PartScale": 1.5,
+        "RVK_PartSwirl": 3.70000005,
+        "RVK_PartPull": 0.600000024,
+        "RVK_PartDrag": 2.5,
+        "RVK_PartSpeed": 0.600000024,
+        "RVK_PartAdapt": 1,
+        "RVK_PartFollow": 0.699999988,
+        "RVK_PartCore": 0.100000001
       }
     }
   ]

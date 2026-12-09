@@ -1,9 +1,5 @@
-# 0.7.8 ao-penumbra-078
+# Private environment test for 0.7.8
 
-879 reviewed environment material identities, including the individually reviewed 0.7.8 environment painting set and its retained compatible material masks.
+28 newly generated paintings cover 31 world/terrain identities. Three related name-only IDs are absent from the installed RDB index and remain held. All requested IDs are covered. Original geometry and alpha are retained. Dark path painting is preserved under powder. Normal maps are derived from albedo detail. Ice reflection uses dielectric roughness and frosted diffusion; it is not volumetric refraction.
 
-Select World texture style: AnarchyHD. Shared Terrain+ preserves the restored nonsnow source layout while the enhanced snow treatment remains separately controlled. Existing saved preferences are preserved.
-
-Artwork was individually reviewed against its source layout. Fit on every live game mesh has not been verified. This release includes the accepted surfaces; it does not claim complete armor, creature or world coverage. Held and pending drafts are excluded.
-
-Source paintings and original game reference images are not bundled in player downloads. SOURCE-ART-INVENTORY.json records the accepted painting hashes. See CREDITS.txt and LICENSE-TEXTURES.md for provenance and distribution terms.
+Built-in image generation was used. Source paintings and generation records are preserved in the project pack. Runtime maps are the only image dependency. Artwork/mesh fit and moving-camera appearance still require retail playtesting. Nothing in this pack publishes a 0.7.8 release or includes the pending armor artwork.

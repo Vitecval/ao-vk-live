@@ -526,6 +526,7 @@ void Device::RenderPointShadowMaps(VkCommandBuffer cmd)
     std::vector<Candidate> candidates;
     uint32_t broadLights=0;
     for (uint32_t i = 0; i < m_lightsCur.size(); ++i) {
+        if(m_lightsCur[i].cosmeticGroup==4)continue; // bounded sign spill never consumes shadow cubes
         const d3d::Light& l = m_lightsCur[i].light;
         float lum = l.diffuse.r * 0.3f + l.diffuse.g * 0.59f + l.diffuse.b * 0.11f;
         if (!ship::LocalCube(l.range,m_pointShadowSize)) { ++broadLights; continue; }

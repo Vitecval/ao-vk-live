@@ -15,6 +15,7 @@
 #include "underwater_policy.h"
 #include "surface_attachment.h"
 #include "ship_shadow_policy.h"
+#include "cyberpunk_style.h"
 
 #include <algorithm>
 #include <cmath>
@@ -488,7 +489,7 @@ void Device::RenderUnderwaterBubbles(VkCommandBuffer cmd)
     if(m_dumpFile)std::fprintf(m_dumpFile,"# Underwater bubbles: %u anchors, %u particles; surface %.3f, eye %.3f; local ceilings %.3f..%.3f; density %.4f; non-glowing, captured wet coverage with drift margin\n",count,count*perAnchor,ceiling,m_frameEye[1],minCeiling,maxCeiling,rf.curtains[0]);
 }
 
-void Device::RenderAmbientBatch(VkCommandBuffer cmd,const void* frame,const float (*points)[4],const char* profile)
+void Device::RenderAmbientBatch(VkCommandBuffer cmd,const void* frame,const float (*points)[4],const char* profile,VkPipeline pipeline)
 {
     const RainFrame& rf=*static_cast<const RainFrame*>(frame);
     EnsureRingSpace(sizeof(RainFrame)+sizeof(m_ambientOrigins)+sizeof(FrameLights)+1024);
@@ -499,7 +500,7 @@ void Device::RenderAmbientBatch(VkCommandBuffer cmd,const void* frame,const floa
     const float sw=float(m_scene->m_width),sh=float(m_scene->m_height);
     VkViewport viewport{.5f,sh+.5f,sw,-sh,0.f,1.f};VkRect2D scissor{{0,0},{m_scene->m_width,m_scene->m_height}};
     vkCmdSetViewport(cmd,0,1,&viewport);vkCmdSetScissor(cmd,0,1,&scissor);
-    vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,m_ambientPipeline);
+    vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline ? pipeline:m_ambientPipeline);
     VkDescriptorBufferInfo info[3]={{f.ring,offset,sizeof(rf)},{f.ring,m_frameLightsOffset,sizeof(FrameLights)},{f.ring,origins,sizeof(m_ambientOrigins)}};
     VkWriteDescriptorSet writes[3]={};const uint32_t bindings[3]={0,4,3};
     for(unsigned i=0;i<3;++i){writes[i].sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;writes[i].dstBinding=bindings[i];

@@ -777,7 +777,7 @@ vec4 TerrainBase077(uint image, sampler smp, inout TerrainMap m)
     }
     vec2 world=m.posW.xz*FL.sharedGroundConfig.y;
     vec2 wx=m.px.xz*FL.sharedGroundConfig.y,wy=m.py.xz*FL.sharedGroundConfig.y;
-    if(FL.hdGroundConfig.x>.5 && (D.mat.z&MAT_ASPHALT)==0u) {
+    if(FL.hdGroundConfig.x>.5) {
         // Full material albedo replaces the old texel grain. Native low-frequency
         // colour remains the blend mask/palette only; alpha, overlap ownership,
         // validated cliff footprint and original geometry are unchanged.

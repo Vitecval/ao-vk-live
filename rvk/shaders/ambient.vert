@@ -70,7 +70,11 @@ void main() {
     if(anchor.w<9.5) {
         uint visibilityRandom=random;
         float density=R.curtains.x*((anchor.w>3.5 && anchor.w<4.5)?.165:1.);
-        if(RainRand(visibilityRandom)>=density+.02 || distance(anchor.xyz,R.camera.xyz)>62.) {
+        // Dust alone: the usual 1.5 density should look like roughly 0.6.
+        // Test the final classified kind, including mixed automatic habitats;
+        // spores, pollen, snow, fireflies and their saved density stay unchanged.
+        float visibleDensity=(density+.02)*(anchor.w<.5 ? .4:1.);
+        if(RainRand(visibilityRandom)>=visibleDensity || distance(anchor.xyz,R.camera.xyz)>62.) {
             vCorner=vec2(0.);vColour=vec3(0.);vAlpha=0.;vGlow=0.;
             vClip=vPrevClip=vec4(0.,0.,0.,1.);gl_Position=vec4(2.,2.,2.,1.);return;
         }

@@ -86,7 +86,7 @@ enum : uint32_t { kMatPbr = 1, kMatBase = 2, kMatAlbedo = 4, kMatEmissive = 8, k
                   kMatAuthoredGround = 65536, kMatAsphalt = 131072, kMatImmersiveShip = 262144, kMatDistantScenery=524288,
                   kMatEnhancedRock=1048576, kMatRockShape=2097152, kMatTempleBake=4194304, kMatMatteTemple=8388608,
                   kMatIceSurface=16777216, kMatReadableSign=33554432, kMatCausticLight=67108864,
-                  kMatLeafSurface=134217728, kMatFracturedRock=268435456 };   // DrawTransform
+                  kMatLeafSurface=134217728, kMatFracturedRock=268435456, kMatHolographicSign=536870912, kMatLitSign=1073741824 };   // DrawTransform
                                                  // mat[2]: has an ORM map; it is the ground base's; stage 0 draws an
                                                  // albedo map; has an emissive map; its texture was picked
 // GPU-driven M2: one record a draw (binding 12). `constIndex` selects the shared DrawConstants it draws with; the
@@ -230,6 +230,7 @@ struct FrameLights {               // binding 4: per-frame data (constants.glsl 
     float shipLightPos[8][4],shipLightColour[8][4],shipLightConfig[4];
     float rockObjects[4];          // strength, reserved (shares the existing cliff images)
     GpuLight lights[kFrameLights];
+    float cyberpunk[4];            // style strength, stable surface moisture, daylight, urban material emphasis
 };
 
 // Vertex layout of a D3D flexible vertex format.

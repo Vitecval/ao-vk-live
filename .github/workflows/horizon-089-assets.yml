@@ -1,0 +1,49 @@
+name: Assemble verified Horizon 0.8.9 assets
+on:
+  push:
+    branches: [codex/horizon-089-assets]
+permissions:
+  contents: write
+concurrency:
+  group: horizon-089-draft-assets
+  cancel-in-progress: false
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: Vitecval/ao-vk-live
+      EXPECTED_COMMIT: f1bb104902839bd835e02e60e0befac3b1694440
+    steps:
+      - name: Check the unpublished release and source tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/releases/477308196 --jq '.draft')" = true
+          test "$(gh api repos/$GH_REPO/releases/477308196 --jq '.target_commitish')" = "$EXPECTED_COMMIT"
+          tag_object="$(gh api repos/$GH_REPO/git/ref/tags/v0.8.9 --jq '.object.sha')"
+          test "$(gh api repos/$GH_REPO/git/tags/$tag_object --jq '.object.sha')" = "$EXPECTED_COMMIT"
+      - name: Fetch verified inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release download v0.8.9 --pattern 'horizon-089-transfer.part-*' --dir parts
+          cat parts/horizon-089-transfer.part-* > horizon-089-transfer.zip
+          echo '08f245b5962fe77ce874e9ef4ceb6bd48e8155ea59994f9fa1d41a3a7275b011  horizon-089-transfer.zip' | sha256sum --check
+          gh release download v0.8.8 --pattern ao-vk-live-0.6.0-preview.24-windows-x86-full-setup.zip --pattern ao-vk-live-0.6.0-preview.24-windows-x86-lite.zip --dir base
+      - name: Assemble exact locally tested bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -c "import zipfile; from pathlib import Path; z=zipfile.ZipFile('horizon-089-transfer.zip'); Path('assemble.py').write_bytes(z.read('assemble.py'))"
+          python3 assemble.py
+          cd assembled
+          sha256sum --check SHA256SUMS.txt
+      - name: Upload assets to the draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/releases/477308196 --jq '.draft')" = true
+          gh release upload v0.8.9 assembled/ao-vk-live-0.6.0-preview.24-windows-x86-full-setup.zip assembled/ao-vk-live-0.6.0-preview.24-windows-x86-lite.zip assembled/Rubi-Ka-Horizon-Setup.exe assembled/RELEASE-NOTES.txt assembled/rubika-horizon-reports-wordpress.zip assembled/WORDPRESS-SETUP.txt assembled/SHA256SUMS.txt
+          gh api repos/$GH_REPO/releases/477308196 --jq '{draft, assets: [.assets[] | {name,size,state,digest}]}'

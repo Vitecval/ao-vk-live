@@ -47,6 +47,15 @@ try{Wait-AoSetupHelper $p $p.Output $errorLog 'Preparing GPU' $callback}catch{
  $caught=$_.Exception.Message -like '*failed (7)*unsupported synthetic resource*'
 }
 Assert ($caught -and $p.disposed) 'Native helper failure was falsely reported as success'
+$p=Make-Process -1073741819 $false
+# Reproduce an abrupt driver exit before stderr is written.
+[IO.File]::WriteAllText($p.Output,"startup-event: +771 ms tid=42 stage=Compiling graphics pipeline (SDR, points, alpha test)`n")
+[IO.File]::WriteAllText($errorLog,'')
+$caught=$false
+try{Wait-AoSetupHelper $p $p.Output $errorLog 'Preparing GPU' $callback}catch{
+ $caught=$_.Exception.Message -like '*0xC0000005*Last reported step: Compiling graphics pipeline (SDR, points, alpha test)*'
+}
+Assert ($caught -and $p.disposed) 'Abrupt driver failure did not report its Windows status and final pipeline'
 Write-Output 'PASS: active preparation beyond ten minutes, actual task messages, idle activity and native failure.'
 
 $p=Make-Process 0 $false

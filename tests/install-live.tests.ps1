@@ -90,16 +90,24 @@ try {
     $global:AoInstallerTestBusy = $true
     Reject $arguments 'Close the game'
     $global:AoInstallerTestBusy = $false
-    Write-Bytes (Join-Path $client 'ddraw.dll') 'unrelated wrapper'
-    Reject $arguments 'already exists'
+    $clientLoader = Join-Path $client 'ddraw.dll'
+    Write-Bytes $clientLoader 'unrelated wrapper'
+    $unrelatedHash = Hash $clientLoader
+    Reject $arguments 'unrecognized graphics wrapper already exists'
+    Reject @{ClientDir=$client; PackageDir=$package; Upgrade=$true} 'dgVoodoo2 and other third-party DirectDraw wrappers are not supported'
+    Assert ((Hash $clientLoader) -ceq $unrelatedHash) 'An upgrade touched the unrelated wrapper'
     Assert (!(Test-Path -LiteralPath (Join-Path $client 'ao-vk.dll'))) 'Refused install changed files'
-    Remove-Item -LiteralPath (Join-Path $client 'ddraw.dll')
+    Remove-Item -LiteralPath $clientLoader
     Write-Bytes (Join-Path $client 'N3.dll') 'unsupported client'
     Reject $arguments 'Unsupported or modified'
     Write-Bytes (Join-Path $client 'N3.dll') 'stock N3.dll'
+    Write-Bytes $clientLoader 'recognized manually installed earlier loader'
+    $manifest.previousAddons = @(@{'ddraw.dll' = (Hash $clientLoader)})
+    Save-Manifest
     $global:AoInstallerTestExited = $true
     & $installer @arguments | Out-Null
     $global:AoInstallerTestExited = $false
+    Assert ((Hash $clientLoader) -ceq $oldHashes.'ddraw.dll') 'Fresh install did not adopt the pinned earlier loader'
     Assert (Test-Path -LiteralPath (Join-Path $client 'ao-vk-live.install.json')) 'Install record absent'
     Reject $arguments 'already exists'
     Write-Bytes (Join-Path $package 'ao-vk.dll') 'addon version two'

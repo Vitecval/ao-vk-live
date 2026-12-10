@@ -45,10 +45,10 @@ namespace Horizon {
    InitializeComponent();UpdateWindowCloser=Close;App.Trace("Interface loaded");catalog=Catalog.Load();optionRows=catalog.OptionsInHierarchy();App.Trace("Settings catalogue loaded");
    foreach(var s in catalog.settings)s.Value=s.defaultValue;
    AddNav("Graphics","\uE713");AddNav("Display","\uE7F4","Display Settings");AddNav("Installation","\uE896");AddNav("Updates","\uE895");AddNav("Patch notes","\uE8A5");AddNav("Suggestions","\uE82F");AddNav("Report issue","\uE90A");AddNav("About","\uE946");
-   SidebarVersion.Text=SetupService.Version;AboutVersion.Text=SetupService.Version+" · Stable release";CurrentVersionText.Text="Running Horizon: "+SetupService.Version;
+   SidebarVersion.Text=SetupService.Version+(App.LocalPreview?" · Preview":"");AboutVersion.Text="Version "+SetupService.Version+(App.LocalPreview?" · Local preview":"");CurrentVersionText.Text="Horizon "+SetupService.Version;
    SectionFilter.Items.Add("All settings");SectionFilter.Items.Add("Common settings");foreach(var section in optionRows.Select(x=>x.Category).Distinct())SectionFilter.Items.Add(section);SectionFilter.Items.Add("Keybinds");SectionFilter.SelectedIndex=0;
    SectionFilter.SizeChanged+=(s,e)=>{if(ready&&SectionFilter.SelectedItem!=null)SectionFilter.ScrollIntoView(SectionFilter.SelectedItem);};
-   InitializePresets();InitializeDisplay();PatchNotesCards.ItemsSource=ReleaseNote.Parse(App.ResourceText("patch-notes.txt"));
+   InitializePresets();InitializeDisplay();InitializeExperience();PatchNotesCards.ItemsSource=ReleaseNote.Parse(App.ResourceText("patch-notes.txt"));
    Search.ToolTip="Search "+catalog.settings.Count(x=>x.VisibleInOptions)+" graphics settings";
    saveTimer.Tick+=(s,e)=>{saveTimer.Stop();SavePending();};refreshTimer.Tick+=async(s,e)=>{if(!busy){RefreshSettings(false);await RefreshInstalled(false);UpdateState();}};
    activityTimer.Tick+=(s,e)=>OperationTiming.Text=activity.Timing(DateTime.UtcNow);
@@ -64,7 +64,7 @@ namespace Horizon {
    Closing+=(s,e)=>{if(appUpdateExit||App.RenderingPreview)return;if(busy){e.Cancel=true;MessageBox.Show(this,"Setup is still working. Keep Horizon open until it finishes so it can verify or recover the operation.","Setup in progress",MessageBoxButton.OK,MessageBoxImage.Information);}else if(!SaveChangesForClose()){e.Cancel=MessageBox.Show(this,"The last changes could not be saved. Close and discard only those unsaved changes?","Unsaved changes",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes;if(!e.Cancel)pending.Clear();}};
    StateChanged+=(s,e)=>HandleTrayWindowStateChanged();
    Closed+=(s,e)=>{saveTimer.Stop();refreshTimer.Stop();activityTimer.Stop();lifetime.Cancel();if(trayIcon!=null){trayIcon.Visible=false;trayIcon.Dispose();}if(trayImage!=null)trayImage.Dispose();};
-   Loaded+=async(s,e)=>{if(App.RenderingPreview)return;if(App.UpdateTicket.Length>0){await FinishDownloadedUpdate();return;}if(AutoUpdates.IsChecked==true){try{await Task.Delay(1500,lifetime.Token);await CheckForUpdates(false);}catch(OperationCanceledException){}}};
+   Loaded+=async(s,e)=>{if(App.RenderingPreview||App.LocalPreview)return;if(App.UpdateTicket.Length>0){await FinishDownloadedUpdate();return;}if(AutoUpdates.IsChecked==true){try{await Task.Delay(1500,lifetime.Token);await CheckForUpdates(false);}catch(OperationCanceledException){}}};
   }
   void AddNav(string title,string icon,string label=null){
    var line=new StackPanel{Orientation=Orientation.Horizontal};line.Children.Add(new TextBlock{Text=icon,FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=15,Width=30,VerticalAlignment=VerticalAlignment.Center});line.Children.Add(new TextBlock{Text=label??title,FontSize=13});
@@ -91,6 +91,7 @@ namespace Horizon {
   }
   internal void PreviewSetupActivity(){var now=DateTime.UtcNow;StartSetupActivity("Restoring previous installation: 14,345 / 58,475 files");activity.Start(OperationText.Text,now.AddSeconds(-85));activity.Report(OperationText.Text,24,now.AddSeconds(-12));SetupProgress.IsIndeterminate=false;SetupProgress.Value=24;OperationTiming.Text=activity.Timing(now);}
   void ShowPage(string page){
+   currentPage=page;RefreshNotice();
    GraphicsPage.Visibility=page=="Graphics"?Visibility.Visible:Visibility.Collapsed;
    DisplayPage.Visibility=page=="Display"?Visibility.Visible:Visibility.Collapsed;
    InstallationPage.Visibility=page=="Installation"?Visibility.Visible:Visibility.Collapsed;
@@ -99,7 +100,7 @@ namespace Horizon {
    PatchNotesPage.Visibility=page=="Patch notes"?Visibility.Visible:Visibility.Collapsed;SuggestionsPage.Visibility=page=="Suggestions"?Visibility.Visible:Visibility.Collapsed;
    foreach(var b in nav)b.Value.Background=b.Key==page?new SolidColorBrush(Color.FromRgb(37,58,65)):Brushes.Transparent;
    PageTitle.Text=page=="Display"?"Display Settings":page;
-   PageSubtitle.Text=page=="Display"?"Per-installation window settings. Restart AO after saving.":page=="Graphics"?"Settings are also available in game with Ctrl+Shift+F12.":page=="Installation"?"Manage the selected AO installation.":page=="Updates"?"Keep Horizon and its graphics up to date.":page=="Patch notes"?"What's new in Horizon.":page=="Suggestions"?"Help shape the next version.":page=="Report issue"?"Prepare a diagnostic report.":"Application details.";
+   PageSubtitle.Text=page=="Display"?"Choose your screen and graphics card.":page=="Graphics"?"Make Rubi-Ka your own. Changes save automatically.":page=="Installation"?"Set up Horizon in two steps.":page=="Updates"?"The latest improvements, in one place.":page=="Patch notes"?"What's new in Horizon.":page=="Suggestions"?"Help shape the next version.":page=="Report issue"?"Tell us what went wrong.":"Explore what Horizon adds to Anarchy Online.";
   }
   public void PreviewPage(string page){if(nav.ContainsKey(page))ShowPage(page);}
   public void PreviewBusy(){busy=true;UpdateState();Status("Checking installed files…","Full HD repair verifies the artwork and cache. This can take several minutes.");}
@@ -109,7 +110,7 @@ namespace Horizon {
    if(force)while(detecting)await Task.Delay(20);if(busy||detecting)return;string target=client,edition=FullChoice.IsChecked==true?"full":"lite",key=InstallDetection.Key(target,edition);if(!force&&key==detectedKey)return;
    detecting=true;try{var info=await Task.Run(()=>InstallDetection.Read(target,edition));if(target!=client||edition!=(FullChoice.IsChecked==true?"full":"lite"))return;detected=info;detectedKey=key;
     string graphics=!info.GraphicsPresent?"Not installed":info.GraphicsVersion+(info.Edition=="full"?" · Full HD":info.Edition=="lite"?" · Lite":" · edition unknown");
-    GraphicsInstallStatus.Text="Graphics: "+graphics;GraphicsInstallDetail.Text=info.GraphicsPresent?(info.GraphicsManaged?(info.GraphicsCurrent?"Matches the bundled graphics. Repair is available if you need a full file check.":"An update or edition change is available."):"Detected files have no matching installation record. Update or Repair will verify them."):"Install graphics into this AO folder to use the enhancements.";
+    GraphicsInstallStatus.Text=info.GraphicsPresent?(info.Edition=="full"?"Full HD installed":info.Edition=="lite"?"Lite installed":"RKH graphics detected"):"Ready to install";GraphicsInstallDetail.Text=info.GraphicsPresent?(info.GraphicsCurrent?"You're ready to play.":"You can update this installation below."):"Choose your artwork below to get started.";
     AppInstallStatus.Text=info.AppPresent?"Installed app: "+info.AppVersion+(info.AppManaged?"":" (unverified)"):"Horizon is running as a portable copy; the app is not installed in the Start menu.";
     if(!memoryEdited&&info.GraphicsManaged&&info.MemoryEnabled.HasValue)MemoryOption.IsChecked=info.MemoryEnabled.Value;
     if(info.Warning.Length>0)AppInstallStatus.Text+="\n"+info.Warning;
@@ -126,7 +127,7 @@ namespace Horizon {
   void Choose(string folder,bool save){
    if(!SavePending())return;
    try{
-    var next=new SettingsStore(folder,catalog.settings);client=next.DirectoryPath;store=next;pending.Clear();
+    var next=new SettingsStore(folder,catalog.settings);client=next.DirectoryPath;store=next;pending.Clear();activeLook=looks?.Selected(client);
     graphicsUpdate=false;if(!sendingReport)ResetReport(false);detected=null;detectedKey="";memoryEdited=false;
     if(save)SavePreferences();
     FolderPath.Text=client;SidebarClient.Text=client;
@@ -153,7 +154,7 @@ namespace Horizon {
    if(store==null)return;
    try{var values=store.Read();foreach(var setting in catalog.settings){if(pending.ContainsKey(setting.key))continue;string v;double n=setting.defaultValue;if(values.TryGetValue(setting.key,out v)){try{n=setting.Normalize(setting.Parse(v));}catch{}}
      if(force||Math.Abs(setting.Value-n)>.000001)setting.Value=n;
-    }}catch(Exception ex){if(force)Status("Could not read graphics settings.",ex.Message);}
+    }RefreshExperience();}catch(Exception ex){if(force)Status("Could not read graphics settings.",ex.Message);}
   }
   public void Change(Setting setting,double value){
    if(store==null||busy)return;
@@ -168,10 +169,10 @@ namespace Horizon {
   internal bool SaveChangesForClose(){return appUpdateExit||SavePending();}
   public void Status(string title,string detail){SaveStatus.Text=title;SaveDetail.Text=detail;}
   void Filter(){if(!ready||catalog==null)return;string text=Search.Text.Trim(),section=SectionFilter.SelectedItem as string??"All settings";
-   bool keybinds=section=="Keybinds";KeybindsView.Visibility=keybinds?Visibility.Visible:Visibility.Collapsed;SettingsList.Visibility=keybinds?Visibility.Collapsed:Visibility.Visible;PresetControls.Visibility=keybinds?Visibility.Collapsed:Visibility.Visible;NoSettingsMessage.Visibility=Visibility.Collapsed;
+   bool keybinds=section=="Keybinds";KeybindsView.Visibility=keybinds?Visibility.Visible:Visibility.Collapsed;SettingsList.Visibility=keybinds?Visibility.Collapsed:Visibility.Visible;PresetControls.Visibility=keybinds||focusSettings?Visibility.Collapsed:Visibility.Visible;NoSettingsMessage.Visibility=Visibility.Collapsed;
    if(keybinds){var rows=KeybindHelp.All.Where(x=>text.Length==0||x.SearchText.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0).ToList();var view=new System.Windows.Data.ListCollectionView(rows);view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription("Group"));KeybindsList.ItemsSource=view;return;}
    var options=optionRows;
-   var result=options.Where(x=>(section=="New options"?x.NeedsReview:section=="Common settings"?x.Quick||x.NeedsReview:section=="All settings"||x.Category==section)&&
+   var result=options.Where(x=>(section=="Look & atmosphere"?StyleProfiles.Includes(x):section=="New options"?x.NeedsReview:section=="Common settings"?x.Quick||x.NeedsReview:section=="All settings"||x.Category==section)&&
     (text.Length==0||(x.Title+" "+x.label+" "+x.Category+" "+x.key).IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0)).ToList();
    // Searching always reaches every setting, independent of the recommended list.
    if(text.Length>0&&section=="Common settings")result=options.Where(x=>(x.Title+" "+x.label+" "+x.Category+" "+x.key).IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0).ToList();
@@ -230,8 +231,8 @@ namespace Horizon {
     bool needsGraphics=selected==client&&detected!=null&&detected.GraphicsPresent&&!detected.GraphicsCurrent,needsApp=detected!=null&&!detected.AppCurrent;
     graphicsUpdate=!newer&&(needsGraphics||needsApp);
     ApplyUpdateButton.Visibility=newer||graphicsUpdate?Visibility.Visible:Visibility.Collapsed;ApplyUpdateButton.Content=newer?"Update to latest":needsGraphics?(needsApp?"Update app + graphics":"Update graphics"):detected!=null&&detected.AppPresent?"Update installed app":"Install Horizon app";
-    UpdateMessage.Text=newer?"Horizon "+release.Tag.TrimStart('v')+" is available.":needsGraphics?"The running app is up to date. The selected graphics need an update.":needsApp?"The running app is up to date; install or update its Start-menu copy.":selected.Length==0?"Horizon is up to date. No AO folder is selected.":detected!=null&&!detected.GraphicsPresent?"Horizon is up to date. Graphics are not installed in this AO folder.":"Horizon app and selected graphics are up to date.";
-    UpdateDetail.Text=newer?"One click downloads and installs the newest release, then restarts Horizon. Installed graphics keep their Lite or Full HD edition. Missing graphics stay uninstalled.":"Checked GitHub's latest stable app and this installation against the bundled graphics. No texture packs were downloaded.";
+    UpdateMessage.Text=newer?"Horizon "+release.Tag.TrimStart('v')+" is ready to install.":needsGraphics?"An update is ready for your game.":needsApp?"Your Start-menu copy needs updating.":"You're up to date.";
+    UpdateDetail.Text=newer?"Includes the latest app and game improvements. Your settings are kept.":needsGraphics?"Close AO, then choose Update graphics.":"";
     SetUpdateNotice(newer||needsGraphics||(needsApp&&detected!=null&&detected.AppPresent),newer?"Horizon "+release.Tag.TrimStart('v')+" is available.":needsGraphics?"An update is available for your selected AO graphics.":"An update is available for the installed Horizon app.");
     if(!manual&&(newer||needsGraphics))Status("A Horizon update is available.","Use View updates above to open the Updates page. Your game continues running.");
    }catch(OperationCanceledException){if(!lifetime.IsCancellationRequested)ShowUpdateCheckFailure("The update check timed out. Try again when the connection is available.");}

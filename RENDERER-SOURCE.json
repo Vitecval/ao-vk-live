@@ -1,8 +1,13 @@
 {
   "format": 1,
   "normalization": "LF for text",
-  "rendererSha256": "15875fa74458388f4e6b491b6616be4b6c757dbd6afcbaaaf04b6f05de921362",
+  "rendererSha256": "096b8813692d14ad7fa463aefe9f0c058bf6f80162736239775e7575c38cfefd",
   "files": [
+    {
+      "path": "CMakeLists.txt",
+      "bytes": 35016,
+      "sha256": "fa169d284fa418248a3fd6802e4a2637b5c1e844a01ca793d1efbcc5e416e379"
+    },
     {
       "path": "cmake/embed_file.cmake",
       "bytes": 616,
@@ -50,8 +55,8 @@
     },
     {
       "path": "proxy/ddraw/rvk_ddraw.cpp",
-      "bytes": 61596,
-      "sha256": "abd6356b440cd2b0a6f59c5773014996963a8dc31b38dadcffa9ad0d8a488ea1"
+      "bytes": 61904,
+      "sha256": "dc070429b1dc1871756409dee08d3d7301c17ea82a08b1f14d5bc9e7159fd7f8"
     },
     {
       "path": "proxy/ddraw/rvk_device.cpp",
@@ -905,23 +910,23 @@
     },
     {
       "path": "rvk/assets/terrain/cliff_side_arm_1k.jpg",
-      "bytes": 551343,
-      "sha256": "9285aec864b437c79a0399497c42f595e93614ea0f790a52116bb9519fc6e25d"
+      "bytes": 551350,
+      "sha256": "6ec77eadb99d00a0a0e68ae40b09e4cc4931941ada1114e5a4d9dd94e8a046dd"
     },
     {
       "path": "rvk/assets/terrain/cliff_side_diff_1k.jpg",
-      "bytes": 859748,
-      "sha256": "f5b837953044aed4a1afa2ff5d58d80c4e20c33d251cf43d18b076d1bda9691e"
+      "bytes": 859756,
+      "sha256": "5c6858541108fc34e5726ecf4d8d942d6301155c489e7341619260f2909570c5"
     },
     {
       "path": "rvk/assets/terrain/cliff_side_nor_gl_1k.jpg",
-      "bytes": 1007822,
-      "sha256": "6772318b1ab70b2f2430e5b0b45218024da0f2afcd15d1c815fa4d28882e2546"
+      "bytes": 1007837,
+      "sha256": "28583860810a7d6d8ffddeaaff463408fc580338fd5a92c67b058207e75375a3"
     },
     {
       "path": "rvk/assets/terrain/lava-surface.png",
-      "bytes": 2465589,
-      "sha256": "1f708b95855578034d18af9947bf4c2fa63d95fc4e04daa89164b61e392c4b60"
+      "bytes": 2465626,
+      "sha256": "3a43771d4912b6383e8c5bf2a61c3c0e9ab98a7c1c45a5c818e0b303a8c785d7"
     },
     {
       "path": "rvk/assets/terrain/rock-face-03-source.json",
@@ -930,63 +935,63 @@
     },
     {
       "path": "rvk/assets/terrain/rock_face_03_arm_1k.jpg",
-      "bytes": 793229,
-      "sha256": "ffaa8d4f7c8979307d8bf56266b9944266481e42faad5ae3e985cee6aa718c76"
+      "bytes": 793241,
+      "sha256": "a1f8e60eaf4f119071840e36e165d3a9185be62bd3ac7068ab6d886aa639d29f"
     },
     {
       "path": "rvk/assets/terrain/rock_face_03_arm_2k.jpg",
-      "bytes": 3215061,
-      "sha256": "80d89adf91e8316e99a081ea7d8c29d11d7dc13658f16a7b5622b05a733a4637"
+      "bytes": 3215097,
+      "sha256": "1921303981d12bccf72dd29d8a8daf823f1d9bb60400b447c64757203c1e2dad"
     },
     {
       "path": "rvk/assets/terrain/rock_face_03_diff_2k.jpg",
-      "bytes": 3814329,
-      "sha256": "121e46c981f89205933942fb51ba1c6aabb13bebde797c9abf664f888751c60d"
+      "bytes": 3814362,
+      "sha256": "644ee79df7ffbf5f6afc330b64dd3f33794bab8820915fe61ffe0c88ecfd7ece"
     },
     {
       "path": "rvk/assets/terrain/rock_face_03_disp_1k.jpg",
-      "bytes": 264229,
-      "sha256": "5de3b498bbeb475e26f8ee5eb306a065d0bc16e97427e7caa7ad06822aed743f"
+      "bytes": 264231,
+      "sha256": "fb053bfd46cef976da9cfee67f045367469cddd69469dcacd67d3fca4bd41545"
     },
     {
       "path": "rvk/assets/terrain/rock_face_03_disp_2k.jpg",
-      "bytes": 798148,
-      "sha256": "c82293fb4aabdebd751f06b43b955bf3fc4d8dbc02ba07016620ea6dd893254b"
+      "bytes": 798149,
+      "sha256": "5d24ec5a7f4f7333bcf9c158f63d0059d9a3ba234eeff7570a5f6cf2f4522cd5"
     },
     {
       "path": "rvk/assets/terrain/rock_face_03_nor_gl_2k.jpg",
-      "bytes": 4473169,
-      "sha256": "410b80480c52818b1ffeb93731eec677935979b22106e7d7cd4fc1256c47ceb2"
+      "bytes": 4473242,
+      "sha256": "a498cef4ba6191f6959b6d03fb835263c77271948264a289af24497ab7111dec"
     },
     {
       "path": "rvk/assets/terrain/shared-dirt.png",
-      "bytes": 638996,
-      "sha256": "cbca68952486910e8a4a03cf261fee723056913372b723a2817fa07e8a4bc711"
+      "bytes": 638999,
+      "sha256": "be09bb19ebbe39fd74d3ff56750b4dbdee2521f1a1ed708b5bad1e71f4412d95"
     },
     {
       "path": "rvk/assets/terrain/shared-grass.png",
-      "bytes": 682317,
-      "sha256": "2d91a15cf0ee289f93c68cad4c963af7a1c4ffbf9acf117fed1694fbe9dde05d"
+      "bytes": 682321,
+      "sha256": "9faec62e5406c13f3c58c9c2203fe1b15f3c95ecb1b14926666bf93af352f232"
     },
     {
       "path": "rvk/assets/terrain/shared-gravel.png",
-      "bytes": 713126,
-      "sha256": "1556477636c96f8d9a5234568a4163cdd36f33fa967f309a28858943dd7e6285"
+      "bytes": 713132,
+      "sha256": "03cb108e28ce02ea2f66eb7b1ae1b492ff36f997316dcd3ed57d1e57437d2113"
     },
     {
       "path": "rvk/assets/terrain/shared-hd-dirt.png",
-      "bytes": 2379128,
-      "sha256": "29759db471b78599ee3eed47d890e8d006426ae3fa9bc62c33558591e95e4da5"
+      "bytes": 2379155,
+      "sha256": "36998189dcca2970857516f6620595a6b19939569143e298a06a0fb34b662518"
     },
     {
       "path": "rvk/assets/terrain/shared-hd-grass.png",
-      "bytes": 2496121,
-      "sha256": "daa6dd0c62d51723e3a03af8e7f701f0af207075cdb1189e120b63b4cc5f01ef"
+      "bytes": 2496144,
+      "sha256": "edb96d51558104ae9b12666bd3ea6561386640acadb81830ad56f78e9ad96b28"
     },
     {
       "path": "rvk/assets/terrain/shared-hd-gravel.png",
-      "bytes": 2582847,
-      "sha256": "40ca0607ba28a08af7b1280ee203ffe96506de9c92207e9f3fcc148c5eea45b9"
+      "bytes": 2582863,
+      "sha256": "31488857a0173a85df1226915b4907f24bd67630a616adc13315d12df3d6afd7"
     },
     {
       "path": "rvk/assets/terrain/shared-hd-materials.json",
@@ -995,18 +1000,18 @@
     },
     {
       "path": "rvk/assets/terrain/shared-hd-rock.png",
-      "bytes": 2312236,
-      "sha256": "b0a2415d6b9a7fcf2143f24778659fdc04ca7bd60978f483f4d27e0ee7beb1d3"
+      "bytes": 2312263,
+      "sha256": "ae583d6c0fde6f65f6fc5ce6228e2babddc947bf4e02cb69fa932929d85f6dd0"
     },
     {
       "path": "rvk/assets/terrain/shared-hd-sand.png",
-      "bytes": 2220802,
-      "sha256": "8a44f2f0c6b86219724b15454b82b444cf01835d499d8bf517318e2e817b0542"
+      "bytes": 2220825,
+      "sha256": "cee4fda5e2dfcf0b14c7c88e28dea5dfb1195fd22df8cffb2c2f8546cf3dd5ab"
     },
     {
       "path": "rvk/assets/terrain/shared-hd-snow.png",
-      "bytes": 2270969,
-      "sha256": "9eae7aa23ad851f2001e541948e06f17d603b9298faedf1028878681f1acdd05"
+      "bytes": 2271023,
+      "sha256": "22cb6c6256d1c7c6d0bed44bc699bc8b93ddc6221fbf996c11535a03e88083aa"
     },
     {
       "path": "rvk/assets/terrain/shared-materials.json",
@@ -1015,13 +1020,13 @@
     },
     {
       "path": "rvk/assets/terrain/shared-rock.png",
-      "bytes": 567648,
-      "sha256": "cf4749eaab0594c1c0b710eb36009a057bf57b8f298c7974b1acee7cd1b29857"
+      "bytes": 567649,
+      "sha256": "17db1d1e1fd9b18524f0d35b73c121eef9afa0d0e8d12374b0e5af8e85fa01af"
     },
     {
       "path": "rvk/assets/terrain/shared-sand.png",
-      "bytes": 696438,
-      "sha256": "68ff390f61d31c4536d658b5a97ebe5a2f57b1b8d115af3b3f882641df09e6a0"
+      "bytes": 696445,
+      "sha256": "e436244fd4ea952b87536e50906c7ce29738e5cf2c2c5e8b55843a2022495701"
     },
     {
       "path": "rvk/atmosphere.cpp",
@@ -1070,8 +1075,8 @@
     },
     {
       "path": "rvk/device.cpp",
-      "bytes": 133266,
-      "sha256": "05d717f60fdf60a12497e681ba1503e246fe74aee1e014d0a54bfaf3f6f5a543"
+      "bytes": 134548,
+      "sha256": "efaa50299aec594a5b9b317d59562d05232e18069e4c5361441c821a380a17b1"
     },
     {
       "path": "rvk/diag.cpp",
@@ -1142,6 +1147,11 @@
       "path": "rvk/fsr_support.h",
       "bytes": 1142,
       "sha256": "f3bb227500838451f3296d9de039fa3ffcfb69f5221b7e8de834779a6a2939c6"
+    },
+    {
+      "path": "rvk/gpu_selection_policy.h",
+      "bytes": 696,
+      "sha256": "64ce9962119fed26c0d64a148a56dacba44b4fb4157b11e60ddf970ff2a23d19"
     },
     {
       "path": "rvk/grading.cpp",
@@ -1365,8 +1375,8 @@
     },
     {
       "path": "rvk/rvk.h",
-      "bytes": 303566,
-      "sha256": "e278f6361d3048f0669869e17e32c3b1d64a27c086ea37dfe3fc21f1c718d640"
+      "bytes": 303632,
+      "sha256": "f31a1c8b9d141a8893d409165a6782030ed0629c6ea53c179fe2ffb6ad5bfec2"
     },
     {
       "path": "rvk/sand_map.cpp",
@@ -1605,8 +1615,8 @@
     },
     {
       "path": "rvk/shaders/ffp.vert",
-      "bytes": 30094,
-      "sha256": "da926ff9679c0a38f6d79c09e10b023faedcbae1899a325f1f6d3f07ea7419ea"
+      "bytes": 30291,
+      "sha256": "08782593fbc1425a57951f5498d4ca7a37830656468345e3a7d2f5065e31e548"
     },
     {
       "path": "rvk/shaders/ffp_glow.frag",
@@ -2105,13 +2115,13 @@
     },
     {
       "path": "rvk/threaded.cpp",
-      "bytes": 65257,
-      "sha256": "da458519caea96e38fda29e717a5fa3cdceed03c454560f4930cde8016cbe55a"
+      "bytes": 65295,
+      "sha256": "8ef80fcff5ef879f93bdeb99bde028aa5a8932476a1cc8f23c55cdf6ff1f2e54"
     },
     {
       "path": "rvk/threaded.h",
-      "bytes": 27238,
-      "sha256": "ca1763f4dd63f374263aea90e891a0b38f5845825b5b6ad1b27e6996a737f65c"
+      "bytes": 27271,
+      "sha256": "a42f826a94d2f3fc589a7ab6f5008be008a5459f675b71d6897f638ad40ccda4"
     },
     {
       "path": "rvk/tree_detail.h",
@@ -2207,11 +2217,1101 @@
       "path": "rvk/zoning_policy.h",
       "bytes": 1762,
       "sha256": "428d3df4dd95455c884951403bdec5d297c33cd3d877dda0c8facfe24c51d9f7"
+    },
+    {
+      "path": "third_party/ffx-sdk/LICENSE.txt",
+      "bytes": 1115,
+      "sha256": "82cf74fc23885107c7f69249ac3f1dac55898ff68320eb2c753984cae6b2d78a"
+    },
+    {
+      "path": "third_party/ffx-sdk/README.md",
+      "bytes": 3687,
+      "sha256": "b5789065546d1767703e27815ab7aa8bde1cc062c224f912690d20e7486493a5"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/ffx_common_types.h",
+      "bytes": 16164,
+      "sha256": "a19560f837c09f0c990e98b5925b731135d908e372af41c5895cbfa70cc9e5c8"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/ffx_core.h",
+      "bytes": 2522,
+      "sha256": "e439aa5f516b2d2ebf070ff1d24561f04fa5f00262a2e4f760764a7d07de7997"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/ffx_core_cpu.h",
+      "bytes": 15402,
+      "sha256": "bdb58574cf3ba80803c4198b4661e3a1cd63c877d59833f22bf15962b164a7fe"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/ffx_core_glsl.h",
+      "bytes": 60377,
+      "sha256": "01afe5b65549b2c0951b494ca4bf570ee2aa89a64344e4c7d98ef86e6613ab42"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/ffx_core_gpu_common.h",
+      "bytes": 87724,
+      "sha256": "0e3c50cb0b4592c051d87e028a1dfa54fbd097942ebb3146964db801dec095d0"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/ffx_core_gpu_common_half.h",
+      "bytes": 98319,
+      "sha256": "d10466cbf027c8c23858a25f8e8cbbbf521d29f373db663c9354221651e9a498"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/ffx_core_portability.h",
+      "bytes": 1682,
+      "sha256": "a7c3a1c213ec083bec401181036cffe7a222af2c430c0bab6bd8c14e83e8a567"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/frameinterpolation/ffx_frameinterpolation.h",
+      "bytes": 8181,
+      "sha256": "9b9280a86a00850e2930fd6e19442d2984aa36964dd22a077a328a573f7b4830"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/frameinterpolation/ffx_frameinterpolation_callbacks_glsl.h",
+      "bytes": 29229,
+      "sha256": "e1e132729a80fe8e812c83d527056a17d62e7d815a79511465bfd1b0f8483095"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/frameinterpolation/ffx_frameinterpolation_callbacks_hlsl.h",
+      "bytes": 31916,
+      "sha256": "001340a5c8e7873d830846474b340ab920b73eb981b1ee855de05b60c24cd6ac"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/frameinterpolation/ffx_frameinterpolation_common.h",
+      "bytes": 16208,
+      "sha256": "3e0e8a8109e4ba19441216e1400d52370a37ab7a1520029d5456368df24a22cb"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/frameinterpolation/ffx_frameinterpolation_compute_game_vector_field_inpainting_pyramid.h",
+      "bytes": 4079,
+      "sha256": "78b97b96fda75b0aa7c84dde5594eb63883e43c39dc098b8d05c648674a4b16e"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/frameinterpolation/ffx_frameinterpolation_compute_inpainting_pyramid.h",
+      "bytes": 4062,
+      "sha256": "dd29e6171180b949342585bdfe70f8f8aec631058b19773432150f48da73d45b"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/frameinterpolation/ffx_frameinterpolation_debug_view.h",
+      "bytes": 6143,
+      "sha256": "2ea6e00a345968b50e5aa89f4dbd2c1037eebb97066d9b322de6ed0afa024558"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/frameinterpolation/ffx_frameinterpolation_disocclusion_mask.h",
+      "bytes": 7366,
+      "sha256": "5e7fe2cb7a60e838c6f0d2e009db2dfa5e09b2c2813e62726795cfb983bf0ea5"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/frameinterpolation/ffx_frameinterpolation_game_motion_vector_field.h",
+      "bytes": 6801,
+      "sha256": "8f998e6c2a71e70bf54dc02db63cd64df6131ee6508b5dde702cce5320d467b4"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/frameinterpolation/ffx_frameinterpolation_inpainting.h",
+      "bytes": 5282,
+      "sha256": "42cc6f6b11f98d4c2a827834da9707c43f5bc817f190aeb3b1a071c5b8ca1149"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/frameinterpolation/ffx_frameinterpolation_optical_flow_vector_field.h",
+      "bytes": 5304,
+      "sha256": "950e5736eb49d0886f9c5703fa0bccea1210c8834170243f29b3d8a07cd1a8c3"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/frameinterpolation/ffx_frameinterpolation_reconstruct_dilated_velocity_and_previous_depth.h",
+      "bytes": 4783,
+      "sha256": "80a8cc026cc9352185ffb7366fbc275f3957b1fef2e1fdf9345509e1188c5ff4"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/frameinterpolation/ffx_frameinterpolation_reconstruct_previous_depth.h",
+      "bytes": 3002,
+      "sha256": "64bdc3e1b6e5278955c1ef66ed65918e11e05b1452d7411c6601ea7bd77edbcc"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/frameinterpolation/ffx_frameinterpolation_resources.h",
+      "bytes": 6643,
+      "sha256": "aa9daea4d768cdc014de54bd42890673ffdef2d7d8cf796c986c2b873ad98ac9"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/frameinterpolation/ffx_frameinterpolation_setup.h",
+      "bytes": 2057,
+      "sha256": "b8c785a0b09a8f148f12a19ca928f5a8178e82429c1f32e176ef300ae5e87493"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr1/ffx_fsr1.h",
+      "bytes": 66494,
+      "sha256": "5d608d9d0645da03a3aa6c729c5ad990c6f222053eab850b8e218607c1baaa9d"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr1/ffx_fsr1_callbacks_glsl.h",
+      "bytes": 7490,
+      "sha256": "1859aa7ebdaa8ab92da5d0034d7392b6daa5eb54c8775f18b5ad622fd759513b"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr1/ffx_fsr1_easu.h",
+      "bytes": 3239,
+      "sha256": "4247ba45634dba21bf27b6d81c27ee4ce323b6978fc772f1209b2b313aab25d7"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr1/ffx_fsr1_rcas.h",
+      "bytes": 3595,
+      "sha256": "26305f114f77faaa69e5e1eb89bf16009ac2373e96009624917aba5db645b522"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr1/ffx_fsr1_resources.h",
+      "bytes": 1883,
+      "sha256": "df2891141e2332cf309782e9e4183bf01a7c8bd3628a5035b99838f0e7a9f0bd"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr2/ffx_fsr2_resources.h",
+      "bytes": 7863,
+      "sha256": "455fda0de148f4e2d31f3a10151d0d5312e811fc7f5e5ebdd3acba192abfac0a"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr3/ffx_fsr3_common.h",
+      "bytes": 1329,
+      "sha256": "61dd8e8cbfa30af4718baf9f92fcd356d58893647682dc26b122dd17f40ea07e"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr3/ffx_fsr3_resources.h",
+      "bytes": 2951,
+      "sha256": "3e1e2018b140f078330570313b27fb4a6e99caf8a874ff1a0484795180a64408"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr3upscaler/ffx_fsr3upscaler_accumulate.h",
+      "bytes": 8766,
+      "sha256": "7212a028c6ff3ca4a76f9d62b7f64f5f5adce0f108067d8995c7bc795234afbc"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr3upscaler/ffx_fsr3upscaler_callbacks_glsl.h",
+      "bytes": 27009,
+      "sha256": "8ce6a1e3b665312f4a0837e79c86c144bf2ce00681b3d941fe91df88e035f282"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr3upscaler/ffx_fsr3upscaler_callbacks_hlsl.h",
+      "bytes": 30705,
+      "sha256": "85d6250e9b89d431167e98400e6e2db64227769b393c97ca6aad077581179114"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr3upscaler/ffx_fsr3upscaler_common.h",
+      "bytes": 13353,
+      "sha256": "4898aa014fef875d3644b9b3bed03f31a963349e17ad553198f87ae8af82cb3f"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr3upscaler/ffx_fsr3upscaler_debug_view.h",
+      "bytes": 5729,
+      "sha256": "51849bd2f758e2b15375c6a21633fea2f7433a19eb3d74d1d07f8ead36a695ba"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr3upscaler/ffx_fsr3upscaler_luma_instability.h",
+      "bytes": 5322,
+      "sha256": "82d13d21e161732e48b267d28906f067a8df306ead5aeeed65a1ef66b3e06003"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr3upscaler/ffx_fsr3upscaler_luma_pyramid.h",
+      "bytes": 6188,
+      "sha256": "fa6eeaf8197b214ee1853d73da3c66cd0c8fc24444a65237b0023bd68f10d887"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr3upscaler/ffx_fsr3upscaler_prepare_inputs.h",
+      "bytes": 5840,
+      "sha256": "acae0499b8805c363c105895afc28fc90e549b38c8bffdcbec1cf9e2f842abb0"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr3upscaler/ffx_fsr3upscaler_prepare_reactivity.h",
+      "bytes": 12463,
+      "sha256": "ddf7a6d9cd6e357328e972e0b654da977edcb2e337c992b06d6256eeae339e03"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr3upscaler/ffx_fsr3upscaler_rcas.h",
+      "bytes": 3768,
+      "sha256": "f1d8a9152bd3ceda8a10dafe44e0c6d27109b345fc4a5704f71c6bf23d6c5cb4"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr3upscaler/ffx_fsr3upscaler_reproject.h",
+      "bytes": 3253,
+      "sha256": "d2d01ea2f59658e5494414448f11435879bdac871c3ad7c84b951248bc223702"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr3upscaler/ffx_fsr3upscaler_resources.h",
+      "bytes": 7638,
+      "sha256": "10c6f7619a6c1ff9983fdff9bac565789b1cda52f97ef60b491498223e7b7097"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr3upscaler/ffx_fsr3upscaler_sample.h",
+      "bytes": 28000,
+      "sha256": "e8de656c71b15537ddd891b7485492b7829e6aec1dea96256fbc246c9a7c7366"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr3upscaler/ffx_fsr3upscaler_shading_change.h",
+      "bytes": 2708,
+      "sha256": "13e772ff9bd32244fb990704055040f8dbb945c014cc6f0fdbf553188b300e7e"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr3upscaler/ffx_fsr3upscaler_shading_change_pyramid.h",
+      "bytes": 9467,
+      "sha256": "b1e94d7cbb1b7d6e4556e4a080577a62fde07efbc8379b52223d322ed4b75912"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/fsr3upscaler/ffx_fsr3upscaler_upsample.h",
+      "bytes": 28487,
+      "sha256": "c51f3af61b43fd779a6685202886dbb5dab3bfea989f8b5060c8c9ab4a93207b"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/opticalflow/ffx_opticalflow_callbacks_glsl.h",
+      "bytes": 22746,
+      "sha256": "a6105db7ddfee06ab636dcd9a54e783d14e63980b844df64806f642eddce646b"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/opticalflow/ffx_opticalflow_callbacks_hlsl.h",
+      "bytes": 25808,
+      "sha256": "9161766e8f639d573591362822b4ff6a06dbbbda4e412ce80d6b7fb12504260b"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/opticalflow/ffx_opticalflow_common.h",
+      "bytes": 3449,
+      "sha256": "9d4b9466bf831e7d4a9c1c3e5e61af4977582c4e24439751eca8b866feadb33a"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/opticalflow/ffx_opticalflow_compute_luminance_pyramid.h",
+      "bytes": 3246,
+      "sha256": "c5cda3dbbceffe27b9837952b04440a3095fb16fbe15092f8568b5b78f6c6d69"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/opticalflow/ffx_opticalflow_compute_optical_flow_v5.h",
+      "bytes": 10887,
+      "sha256": "8360c1840cb067b47485cbef4853392eae5f8826e9de17fa50af746502acb7a0"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/opticalflow/ffx_opticalflow_compute_scd_divergence.h",
+      "bytes": 6875,
+      "sha256": "c254d8777507fccfaffdcaad304d5bd484473c0b19f38e35a3d05396537aa7b6"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/opticalflow/ffx_opticalflow_filter_optical_flow_v5.h",
+      "bytes": 2122,
+      "sha256": "b4818d2e0ad597d2dcfee9c3d4f2b513f483cebb94098012ececc01a7c126a61"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/opticalflow/ffx_opticalflow_generate_scd_histogram.h",
+      "bytes": 3652,
+      "sha256": "0c941d937d2dcb87e423016fb41fe24c39e6b4884c74445e41a276cb282f2351"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/opticalflow/ffx_opticalflow_prepare_luma.h",
+      "bytes": 3977,
+      "sha256": "6f3cec87a8ad0d68c2d8bd78e8b0862eea7143e708580946eea85cfbfe5a32a4"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/opticalflow/ffx_opticalflow_resources.h",
+      "bytes": 3604,
+      "sha256": "cbb2a75305c6bb45d8efd2dd5b4e471529afed9005a8003eed39a330f2cfa079"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/opticalflow/ffx_opticalflow_scale_optical_flow_advanced_v5.h",
+      "bytes": 3598,
+      "sha256": "8e1f3d2e2b98a25e836e1dadb97fcbba5b0b126a2113f1551be45cdc1e696d4d"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/spd/ffx_spd.h",
+      "bytes": 42614,
+      "sha256": "d276f32ee18948cb053c991f3c8821f9664c93f12cb2483dd2978f333bca67b2"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/spd/ffx_spd_callbacks_glsl.h",
+      "bytes": 7017,
+      "sha256": "87b1172d08d80767d91242cdb1ebc2a1127fd6e0787fa799732c8341fdf4b76e"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/spd/ffx_spd_downsample.h",
+      "bytes": 4992,
+      "sha256": "985cf820915f2b36bc3cc0a5f6cbd1d56fb86e34492df06fa970b32fc48dfcac"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/gpu/spd/ffx_spd_resources.h",
+      "bytes": 3008,
+      "sha256": "b5b4eaa8cdc613ee1d3104a0be64ea4bac96afa1bffe1699ac7d0888e03a9c27"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/backends/dx12/d3dx12.h",
+      "bytes": 343137,
+      "sha256": "2d1904bea11d84f336cc6836db8e6190deb3f337aa5eb1f5f8ac1eb0a38a4e0d"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/backends/dx12/ffx_dx12.h",
+      "bytes": 16833,
+      "sha256": "10046c97fde8e77314279814517cabb1128b333cb5799dd92b1c4cf6078d32c0"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/backends/dx12/license.txt",
+      "bytes": 1076,
+      "sha256": "19eadab1b941e9b7d0e72c83f47e747ffb6f1097b9b91320156300e024181ef7"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/backends/vk/ffx_vk.h",
+      "bytes": 19450,
+      "sha256": "06a610e151f5ecb7b1b8ec6c7e1a0c0519c4d1615a4765696513bc65a94cac99"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_assert.h",
+      "bytes": 5322,
+      "sha256": "d64fb7b916773d2ac96903fc699e438099b8702ecf5ce7aba051bd7e0a109ee1"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_blur.h",
+      "bytes": 8142,
+      "sha256": "60422a79aa766da8ad6e84e2771546dd8ef44a9fb4562c2faf0ec1b2b2618baf"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_breadcrumbs.h",
+      "bytes": 25143,
+      "sha256": "3e3937c5499497d3a16f7a858842e9a95015b18aa42207261349727530da70c8"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_brixelizer.h",
+      "bytes": 20030,
+      "sha256": "ad56278963aaf211a07c1e76c5e442a6d67144c3aaca3062fb3d1aae86fd8048"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_brixelizer_raw.h",
+      "bytes": 38219,
+      "sha256": "83f050a38e430678d1478fcdf727518549c3f95e01796ef8acc20c0ff50e9eb7"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_brixelizergi.h",
+      "bytes": 17427,
+      "sha256": "12d67ee2b705c87e777883b5888bcb8c93cbdf44d4e1bff4eaf08237632dbc63"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_cacao.h",
+      "bytes": 25662,
+      "sha256": "932e367523774a174078e06b11266884d1110ee0db95ec7b740b907981039ba2"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_cas.h",
+      "bytes": 9375,
+      "sha256": "b23f16998287cd4544c280c422e818e8f25212aef08c230d2d9baf093dd42f5b"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_classifier.h",
+      "bytes": 15015,
+      "sha256": "09b166c4ae8e93b6f74818ac8fe2c747933198d2038de3ad53bc28aaf62ff74b"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_denoiser.h",
+      "bytes": 15401,
+      "sha256": "4282c032f1a32d6b0e97c6491e47ac8843003b5cc079185a3ddf5a3712008c5e"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_dof.h",
+      "bytes": 12630,
+      "sha256": "b6a358cef30f9957c81890f6d1b2343a310a8796a5d732772d148e29e88ce1ef"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_error.h",
+      "bytes": 4267,
+      "sha256": "511ba2b3d99aaa3ac450de7c548244647df146939a7de105bd85713bde4a36c0"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_frameinterpolation.h",
+      "bytes": 19760,
+      "sha256": "6851204a5f5fcbb83c9aafa0830859d9e8dacbb028d3e50f8e52e3ce5ca97bbd"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_fsr1.h",
+      "bytes": 14215,
+      "sha256": "9e548017e56016530bee0d683f69176cc3dcd98d908da16c7ddf9cd6a0fe5691"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_fsr2.h",
+      "bytes": 30703,
+      "sha256": "3a1b4ec5c6aee40f49959f0043b3855e9f49b3025f8ea22a441d1347d352f307"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_fsr3.h",
+      "bytes": 32483,
+      "sha256": "de42c62316d63475bc2bb3c75831b4a7cf094d85450f3b39d764534038306d72"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_fsr3upscaler.h",
+      "bytes": 37302,
+      "sha256": "686cf613f70a1b01a9fa1302fb15f896b86cf2a68b069b3f5f2b5c0bcd9ea15b"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_fx.h",
+      "bytes": 1995,
+      "sha256": "af113a090b417b81b7f8a8a15a8ff0b97ff11a53efc4807fdf58f57b64c91bfd"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_interface.h",
+      "bytes": 33472,
+      "sha256": "0b012be0256c47663905e51fa31873f8bf2c5536c40211e1b01cf117eb5988d6"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_lens.h",
+      "bytes": 9452,
+      "sha256": "15ebabd198d1332e0c07bea923bf9c8f9f766880e089133fcc98b8fe514b6f46"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_lpm.h",
+      "bytes": 11573,
+      "sha256": "ba5c1fb27bd33228b940abcc86ef5618b692bf9d30f3b54d5f519390a89917c2"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_message.h",
+      "bytes": 2291,
+      "sha256": "48c125292b054be1ad208e36b24fb174a9cae80a3fd780a2cb52c4674e6bf4fe"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_opticalflow.h",
+      "bytes": 9508,
+      "sha256": "efe99c1a3ea28b7378ed65be369a6582bbe2eaf36d37cbd40bf740bdc224bd78"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_parallelsort.h",
+      "bytes": 10154,
+      "sha256": "17e0f1522e6e907e91ae873d40089e1aaf5e1f89c4e1f2b03570a7ffb04460ed"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_spd.h",
+      "bytes": 9166,
+      "sha256": "2b88f8aee337488e61fc936016ca6f1d6b613897ceea1091ac18dd68bb5de28f"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_sssr.h",
+      "bytes": 15518,
+      "sha256": "69f511c378280458928b02c1b7bfb56b7c376dc9202846ceeb20eed157da5501"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_types.h",
+      "bytes": 61967,
+      "sha256": "97759e7c6ea8bccc91faac219feb63d0d61719231dad53252685f1177ec95928"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_util.h",
+      "bytes": 6056,
+      "sha256": "efe50400378277356116f0a3989ec69367b08aaae65892fdf3a4cf931a4c7bb8"
+    },
+    {
+      "path": "third_party/ffx-sdk/include/FidelityFX/host/ffx_vrs.h",
+      "bytes": 10085,
+      "sha256": "536e0aacf8e245e772e87d5f0b33eea5482bcceb3d25e5edbf7f413757eb2abd"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/shared/blob_accessors/ffx_frameinterpolation_shaderblobs.cpp",
+      "bytes": 18610,
+      "sha256": "49dfd52a3eaf4e3a61320b5ba6f295fd925f5ac9efa5a39c28260dab81e3dadb"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/shared/blob_accessors/ffx_frameinterpolation_shaderblobs.h",
+      "bytes": 1829,
+      "sha256": "53146bf5b9fbbf89050965b4a1266d3047b777c6a71ef3b20916425567fa9e8d"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/shared/blob_accessors/ffx_fsr3upscaler_shaderblobs.cpp",
+      "bytes": 19390,
+      "sha256": "a078056425c94ca52c1727e8dee6b2c8fca1fe4c2ad891eaed0cb5a5a6b585bf"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/shared/blob_accessors/ffx_fsr3upscaler_shaderblobs.h",
+      "bytes": 1778,
+      "sha256": "8891aa48a3c515684f80ba17c004b3634439db101f10c09535b9cf3626395381"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/shared/blob_accessors/ffx_opticalflow_shaderblobs.cpp",
+      "bytes": 12291,
+      "sha256": "5455c1b000b33ffbe3bcaf236c99e77e3d7e35fb52b0179e8e29da7a0b0c9d81"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/shared/blob_accessors/ffx_opticalflow_shaderblobs.h",
+      "bytes": 1774,
+      "sha256": "2cf1a06cf615c30a86ba56575c6c4876bfe79a4ccaa6d01dae5a7979261ed366"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/shared/ffx_shader_blobs.cpp",
+      "bytes": 13182,
+      "sha256": "cdd8bd85bec136aca6c3dcb0e51ab7152b7af093445b14786a7ab7bd3b5c164a"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/shared/ffx_shader_blobs.h",
+      "bytes": 1806,
+      "sha256": "d139f399b80ebf2f232c3fd64139edd1ea62f4d5f28ff144c3971fffdc5771a4"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainDebugPacingPS.glsl",
+      "bytes": 1705,
+      "sha256": "7084870967209842eb0a2d6a0173f500e481515fb71147b3e8dfdf7df81f167b"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainDebugPacingPS.h",
+      "bytes": 4423,
+      "sha256": "82e84eac330f04382a40ddf326aa5beea90e4131d319a7e56b7f2c49569406ab"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainDebugPacingVS.glsl",
+      "bytes": 1307,
+      "sha256": "5b5c8aa54b7d3bc97a8bc3c41ebc4412bbbf79adfe757bf06871478881209ea3"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainDebugPacingVS.h",
+      "bytes": 4028,
+      "sha256": "fca1ebb7b4ae6ffaa571735a066402d977fe5ebc3f8b51a7a9072a508db26820"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainUiCompositionPS.glsl",
+      "bytes": 1765,
+      "sha256": "ce625a676b9e3543c7000d8b680355c5e93dede44887a0a76e8c82c4f0db9db4"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainUiCompositionPS.h",
+      "bytes": 4275,
+      "sha256": "489545cf854bc5651fb47c70c25817496b43ab78e7ad54b4b757876f64dba8e5"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainUiCompositionPremulPS.h",
+      "bytes": 4292,
+      "sha256": "dd6d2d79979b648ee1835b91e6128f0dbfde915e467fb998eff238db1a0463d2"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainUiCompositionPremulVS.h",
+      "bytes": 4022,
+      "sha256": "f849bdde91e9713eeaba9ccf1caa8926c7a52c3a4c9b1ae45a7be5f8fb97b506"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainUiCompositionVS.glsl",
+      "bytes": 1307,
+      "sha256": "5b5c8aa54b7d3bc97a8bc3c41ebc4412bbbf79adfe757bf06871478881209ea3"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainUiCompositionVS.h",
+      "bytes": 4016,
+      "sha256": "386051d190e4bd0cbf6447d08e5b2f482b759f552cd568f1966334a74c7f8443"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainVK.cpp",
+      "bytes": 152050,
+      "sha256": "85f0f32e43017bf72b4814d1d0c4b23c7cb9cdb23c8ebb0f812ac59135e0a456"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainVK.h",
+      "bytes": 17020,
+      "sha256": "b7e2200d4849cd7dade947a804fb6a73778e96cb46be88b5a6c63213fc34214a"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainVK_DebugPacing.cpp",
+      "bytes": 29441,
+      "sha256": "542efbe64a0799f20d4ddbf71b268b84aa69b71ab851afa5b5a430fc153d18e3"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainVK_DebugPacing.h",
+      "bytes": 1733,
+      "sha256": "2008c4d797fad982a8711edce66e2d70f2618b92c19f6f17835e92f9c8484cd7"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainVK_Helpers.cpp",
+      "bytes": 6088,
+      "sha256": "8bf917da8cc2bd3e88578ce1a69f570f0a17758e1b996ba2adef31f4c4137427"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainVK_Helpers.h",
+      "bytes": 12581,
+      "sha256": "301f2a81431bf81848a974e7045dcfb78009d989bf6067aa2139cda78f7f82cb"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainVK_Pacing.h",
+      "bytes": 1248,
+      "sha256": "64a738a9bd630056be705663afed4a20852725306c1fcc278203ff10372a039d"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainVK_UiComposition.cpp",
+      "bytes": 39570,
+      "sha256": "89ba4bbc01790be9a5d998c060df308d57f62b5b1d64f89983b825f2660f48e6"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainVK_UiComposition.h",
+      "bytes": 1846,
+      "sha256": "c6e0748243b6dc1d481e53d02232d8e7be24a5e3d65b5306817107ffd7944092"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/ffx_vk.cpp",
+      "bytes": 236781,
+      "sha256": "97b1bf1be3ac9e7c78a27c4591b5f8f802f2e2fe2a6fdb77ad7a3dfeda26b931"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/frameinterpolation/ffx_frameinterpolation_compute_game_vector_field_inpainting_pyramid_pass.glsl",
+      "bytes": 4080,
+      "sha256": "0637a0d5ecf54a5e1b4161dc48db334c1cdf33a6cdd475b5262254d74d8dd506"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/frameinterpolation/ffx_frameinterpolation_compute_inpainting_pyramid_pass.glsl",
+      "bytes": 3828,
+      "sha256": "0641760d7ccc676c4cfbc8a5b958435933eb523bb736fcdd42d270d05e5cc180"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/frameinterpolation/ffx_frameinterpolation_debug_view_pass.glsl",
+      "bytes": 3422,
+      "sha256": "a4bc6277a40c00b847ad9b3dbea2114344ddec7caa1b976d83777735d3fab19f"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/frameinterpolation/ffx_frameinterpolation_disocclusion_mask_pass.glsl",
+      "bytes": 3179,
+      "sha256": "5e8a4eafecc3c4c72ba076e2c45ea066f9abf083f962a55bd62b3a4bdbdec9d1"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/frameinterpolation/ffx_frameinterpolation_game_motion_vector_field_pass.glsl",
+      "bytes": 3100,
+      "sha256": "30ba7806d9451d89f6568b670eee6f1c6cc0f3fb5d98a89f6fafb75f51595b37"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/frameinterpolation/ffx_frameinterpolation_inpainting_pass.glsl",
+      "bytes": 3012,
+      "sha256": "0e9e87f6f323c1e7284ea3dd86022035be1db37953a9b988feee57a45d4ffb38"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/frameinterpolation/ffx_frameinterpolation_optical_flow_vector_field_pass.glsl",
+      "bytes": 3111,
+      "sha256": "30279e09bba6c44051fd0e7d5c7e5e0606ff472c168985fba8250ab1eb6a874e"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/frameinterpolation/ffx_frameinterpolation_pass.glsl",
+      "bytes": 3415,
+      "sha256": "d7787ed6241e4f5f3951997abf6a35389dd9f215923306c81e8c4b3977c6cd0f"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/frameinterpolation/ffx_frameinterpolation_reconstruct_and_dilate_pass.glsl",
+      "bytes": 2912,
+      "sha256": "4728c67aeaf2b480668e2a54a5c0acd2780303ccfe86f3056c150bc97a7f52d7"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/frameinterpolation/ffx_frameinterpolation_reconstruct_previous_depth_pass.glsl",
+      "bytes": 2943,
+      "sha256": "b5fc5291656ed9770e22216fd90dddd354f17891b4ec84d300642c0584556cb5"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/frameinterpolation/ffx_frameinterpolation_setup_pass.glsl",
+      "bytes": 3094,
+      "sha256": "23f1bd8bb68060c2a5f95cd0261bbc42dce74054690e884bdda33a3aea7aa57e"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/fsr3upscaler/ffx_fsr3upscaler_accumulate_pass.glsl",
+      "bytes": 3592,
+      "sha256": "73b5be6db479475559d2374957b2854aa6d7f7ddadba76ef5e4ed7f248ea9564"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/fsr3upscaler/ffx_fsr3upscaler_autogen_reactive_pass.glsl",
+      "bytes": 4087,
+      "sha256": "95991f97c70409cd2783ce7b6866d1fd318e8751c774e1aef6b55f3e470bd81f"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/fsr3upscaler/ffx_fsr3upscaler_debug_view_pass.glsl",
+      "bytes": 2778,
+      "sha256": "2ed1674f3f42316b1603111155aa042096158a646cb59117d38b6b0ec130c78b"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/fsr3upscaler/ffx_fsr3upscaler_luma_instability_pass.glsl",
+      "bytes": 2992,
+      "sha256": "423345d36c811237af7a41ef5e6220638f5159952e90fa084aa952ddd267581b"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/fsr3upscaler/ffx_fsr3upscaler_luma_pyramid_pass.glsl",
+      "bytes": 3140,
+      "sha256": "3e637a702c2cc6b6a222df4327a4ed565f731c6190e958e0ffec5b43741f7ea4"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/fsr3upscaler/ffx_fsr3upscaler_prepare_inputs_pass.glsl",
+      "bytes": 2962,
+      "sha256": "bdf3b1ca0fdce968afb79f55d667960382139926eccdfdec46e08dbae3982657"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/fsr3upscaler/ffx_fsr3upscaler_prepare_reactivity_pass.glsl",
+      "bytes": 3321,
+      "sha256": "176f6aa5f2f437487222c7fc057ce858795a6677d6ac3e937a1ce36521c6ddfc"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/fsr3upscaler/ffx_fsr3upscaler_rcas_pass.glsl",
+      "bytes": 2684,
+      "sha256": "110b409d5e10b16e5a237c13932a707c1c07932bf790e814f1a9d76f02569ad7"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/fsr3upscaler/ffx_fsr3upscaler_shading_change_pass.glsl",
+      "bytes": 2506,
+      "sha256": "246d24b76e292b7c8c5ba39dfc3a4dff1486701f5fccc6482284afac5a7daaf9"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/fsr3upscaler/ffx_fsr3upscaler_shading_change_pyramid_pass.glsl",
+      "bytes": 3238,
+      "sha256": "ce34582f454925499523d30d2619e19aefd8f1c091545c37d4ebd8feea91cf55"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/opticalflow/ffx_opticalflow_compute_luminance_pyramid_pass.glsl",
+      "bytes": 2952,
+      "sha256": "09c878c33ddac648cff4669a8544016e233a5d6784f9ab08fb39085f23a26d3d"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/opticalflow/ffx_opticalflow_compute_optical_flow_advanced_pass_v5.glsl",
+      "bytes": 2935,
+      "sha256": "43adca846366f513cd65f818de14147cca58f0534fc8f1513b7db2c3f0611bcf"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/opticalflow/ffx_opticalflow_compute_scd_divergence_pass.glsl",
+      "bytes": 2894,
+      "sha256": "cb01c895ac97f986bcff9174574b2e7a37a913333f505f80f3d161b719a6bbfa"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/opticalflow/ffx_opticalflow_filter_optical_flow_pass_v5.glsl",
+      "bytes": 2611,
+      "sha256": "a313c2174790efc245ee722c2899f3743fef96ede28709ab636626930b66d4b5"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/opticalflow/ffx_opticalflow_generate_scd_histogram_pass.glsl",
+      "bytes": 2730,
+      "sha256": "aa831f7f27d7f49ed2da9476b2ad9e0daad79ea6ed59a5166c9ca5ba3ebc2d97"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/opticalflow/ffx_opticalflow_prepare_luma_pass.glsl",
+      "bytes": 2496,
+      "sha256": "4ce523b2c9596565f836cc1975404aedca0f3341f62d16316ddf9e4e4260218d"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/backends/vk/shaders/opticalflow/ffx_opticalflow_scale_optical_flow_advanced_pass_v5.glsl",
+      "bytes": 2852,
+      "sha256": "82637bbf53fe960034e972fc00d0621dfbca84d91f608c737e2a6d74252fdf77"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/components/frameinterpolation/ffx_frameinterpolation.cpp",
+      "bytes": 79479,
+      "sha256": "16d8089ebaf1e7c61c69451fb34d46d0fada91c734d7f5cc51c7e59ee8d0cb8c"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/components/frameinterpolation/ffx_frameinterpolation_private.h",
+      "bytes": 6255,
+      "sha256": "454fbf97319c311066e62389f38246345fb5a6e483b7bf97ef33ac3171057c7a"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/components/fsr3/ffx_fsr3.cpp",
+      "bytes": 35230,
+      "sha256": "72eebc7446f10ebad49134730cb4531aa2d0f206d1fa48378924534b659352a0"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/components/fsr3/ffx_fsr3_private.h",
+      "bytes": 3401,
+      "sha256": "fa480ee17109aaac9f65c632fcfe44d49f3472eb83ab2682424cc75d31b26412"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/components/fsr3upscaler/ffx_fsr3upscaler.cpp",
+      "bytes": 92056,
+      "sha256": "d918bb116f2b96deb4fc548da3e39f9566f24db1ca1827a494f1ec83caa25bfd"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/components/fsr3upscaler/ffx_fsr3upscaler_private.h",
+      "bytes": 6422,
+      "sha256": "a3a922fbd3b1da4f6097496edb298829851578fe486ac566f2836f5d528442fc"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/components/opticalflow/ffx_opticalflow.cpp",
+      "bytes": 68004,
+      "sha256": "45e8b5a75e18043c526f967d40dd66294d66a4baebc5c26682d3c7225f0aa165"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/components/opticalflow/ffx_opticalflow_private.h",
+      "bytes": 4500,
+      "sha256": "6c1372928f03ae0f30e184112b81eb1d2535ad701b372c91f683f9e64eee8ef2"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/shared/ffx_assert.cpp",
+      "bytes": 2671,
+      "sha256": "c84efb3fe942e3c80b6a595cc68e580154d2380717a88f2ac37939e156b27952"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/shared/ffx_breadcrumbs_list.cpp",
+      "bytes": 1884,
+      "sha256": "fbe34fcdda7db272b7cdb97619ba4d800829fcbabd42cac6e9862d7f898de14a"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/shared/ffx_breadcrumbs_list.h",
+      "bytes": 9634,
+      "sha256": "06c6a58888cbb0d9a74b330682adf3ad0a50d4aea8bce8e69e52c2e5b9c724e6"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/shared/ffx_message.cpp",
+      "bytes": 2288,
+      "sha256": "96c5a2d576f0688aa77249bf9a85ff8ce3e85c874ccc3d7d4201693f95818811"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/shared/ffx_object_management.cpp",
+      "bytes": 2307,
+      "sha256": "11ca7e4dad1ec08490599da7cdef862cb373999bec918c3c8503a34e3a26c24a"
+    },
+    {
+      "path": "third_party/ffx-sdk/src/shared/ffx_object_management.h",
+      "bytes": 1792,
+      "sha256": "e388d1af28f4d3f7388e524257b9692be867884cff720414031d9768995bf223"
+    },
+    {
+      "path": "third_party/fsr2/LICENSE.txt",
+      "bytes": 1165,
+      "sha256": "6a12d0fdb5410839473f80b5395cf9493e8c007f76faed9f3fa41ab2f273803e"
+    },
+    {
+      "path": "third_party/fsr2/README.md",
+      "bytes": 1463,
+      "sha256": "1cff2755b3157844c521496f6e87934dc85d0986dffa2e08e582a07467a9466c"
+    },
+    {
+      "path": "third_party/fsr2/ffx_assert.cpp",
+      "bytes": 2713,
+      "sha256": "25ef32fd2c4a6d2491792891b6b23bbba7167aa2331adedd03d8c29d87056b0a"
+    },
+    {
+      "path": "third_party/fsr2/ffx_assert.h",
+      "bytes": 5013,
+      "sha256": "5f6d3b91a3a91140612ee7abe913c7a1a573c46367c02e784a05af842eb3d49d"
+    },
+    {
+      "path": "third_party/fsr2/ffx_error.h",
+      "bytes": 4094,
+      "sha256": "62d57608160128e51f4b6e0154e3423b3e10ce5c494ab24d56f9987f6a7a7c84"
+    },
+    {
+      "path": "third_party/fsr2/ffx_fsr2.cpp",
+      "bytes": 75928,
+      "sha256": "3889c98a2dc8004db5ef7277240659b235589823e2e201035f249ebb155511d8"
+    },
+    {
+      "path": "third_party/fsr2/ffx_fsr2.h",
+      "bytes": 26898,
+      "sha256": "8f21d66c916b04c41775963c34511bc9aa5f25b297699549ba0d629dbff734bb"
+    },
+    {
+      "path": "third_party/fsr2/ffx_fsr2_interface.h",
+      "bytes": 19314,
+      "sha256": "e4a06c446fbea473f872d38fdfd83ae7eef0a01731fdf2a7049a3156247ef830"
+    },
+    {
+      "path": "third_party/fsr2/ffx_fsr2_maximum_bias.h",
+      "bytes": 3260,
+      "sha256": "d962801b9f335dfeb5a304db7bc6a8894f7895667fdac4097e16d5b826bb6e67"
+    },
+    {
+      "path": "third_party/fsr2/ffx_fsr2_private.h",
+      "bytes": 3912,
+      "sha256": "9c0ea95f85eac6fca3f158b29d949ff52ba3dc745396eb6dc7acbb04a4781ee5"
+    },
+    {
+      "path": "third_party/fsr2/ffx_types.h",
+      "bytes": 20403,
+      "sha256": "3919f20e6c1f1a7cbf6e36d3030b5b2cf6aed883a746c9aa63b1769fa36b3b55"
+    },
+    {
+      "path": "third_party/fsr2/ffx_util.h",
+      "bytes": 3224,
+      "sha256": "f2254f1ea4133f8b9631abcd517446af54c5912de6bf014b8f5fe9ad80beaf64"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_common_types.h",
+      "bytes": 13110,
+      "sha256": "d3df5c07c2fe5a4a7fbf2c0f94104efbc6d6d41f746bbdd74a50676587ad67e8"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_core.h",
+      "bytes": 1942,
+      "sha256": "e6c540d1f58849c00edfcec54f660d9a0de2575a6814c0d6c6c316821c8741a6"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_core_cpu.h",
+      "bytes": 15221,
+      "sha256": "4e16859289556e6536aa58f34aa257e4f195eec6342cb18e4bc5da0cf7789736"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_core_glsl.h",
+      "bytes": 53140,
+      "sha256": "04f0160149b92773660a941cebf13cf6f19dc9270f547329bd21f79134865ffd"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_core_gpu_common.h",
+      "bytes": 88008,
+      "sha256": "c0fd763863a47ab798ab2aa80626f0cd0d2bff67bcd2cadfa8c3d169cc6fd8af"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_core_gpu_common_half.h",
+      "bytes": 97548,
+      "sha256": "5fa3d56f2c0cb573b97875fa334b6f8cc3b46376347332fdefea47a43a613588"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_core_hlsl.h",
+      "bytes": 50064,
+      "sha256": "70833745b4df6e9cd1732c92987f4b7cba757a385c6d1cecfc0129f533f21d7b"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_core_portability.h",
+      "bytes": 1713,
+      "sha256": "539f1f036bfbd951fc0226b75396b7fa0ace29bfa457eac1607e58b87bf75bbe"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr1.h",
+      "bytes": 66353,
+      "sha256": "afdc5b77abb998f201e6848c86233828b7323c8e49e98cc7c32da143b215a338"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_accumulate.h",
+      "bytes": 13093,
+      "sha256": "e178ec34a6b20a3a3952e38c138480a258a0f1272eae8b99211e64d24676a77e"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_accumulate_pass.glsl",
+      "bytes": 4005,
+      "sha256": "9d1dddc7b04edf701aa68db080e05dac1c56105ce64b0deec8b427e421e648b0"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_autogen_reactive_pass.glsl",
+      "bytes": 4173,
+      "sha256": "b70d2ace860317fbc869923ee295cdb0c3997783deddfa91c8f956a3b7cb695f"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_callbacks_glsl.h",
+      "bytes": 22383,
+      "sha256": "dc5cafe18f3db80fc0f325428a3061a3a514330972d624de12eb55f208f4a3ba"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_callbacks_hlsl.h",
+      "bytes": 36550,
+      "sha256": "b9b8edd4dc5a5e5f13998a0f3ec7d8497677753671b8261a8b74af3eb13f857b"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_common.h",
+      "bytes": 18791,
+      "sha256": "e1fbdb6210f8bac6b5b4f20a8d3a0fa6e35ea8bd80789e260a83abfef9696c13"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_compute_luminance_pyramid.h",
+      "bytes": 6020,
+      "sha256": "3a27f920b94ecbbf3dfd418e9592a7aaa3e345185868ec0eeb9bfdb871a65c39"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_compute_luminance_pyramid_pass.glsl",
+      "bytes": 4171,
+      "sha256": "252acabb8fc36921e111e646d4e4a284aed3e4d4bfa8a3078ebd9406b4bcc99c"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_depth_clip.h",
+      "bytes": 11398,
+      "sha256": "bcce211e0ed0eecba97ff4942c43b8dadff31b0b4ed3735d768b6092eb250293"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_depth_clip_pass.glsl",
+      "bytes": 3074,
+      "sha256": "e02493a1f49cd2c2eb98fd9099b94222cad98522edbaa11574bec9437436cfae"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_lock.h",
+      "bytes": 3708,
+      "sha256": "c9a1f633fa9c3e854a1fdc54ebc292c360e0a430118d494a9f78bccd618cff5f"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_lock_pass.glsl",
+      "bytes": 2520,
+      "sha256": "cc2f24c934383818125d2c130a00ffcacb1d4a0f5ede4ff2f0ba20f023c61b3f"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_postprocess_lock_status.h",
+      "bytes": 4693,
+      "sha256": "f27250780b248ef991c7fffd35a4094f67e63537794a7ef0f8dd9cb9446027b8"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_rcas.h",
+      "bytes": 2347,
+      "sha256": "e584dd15627f133aae492a5e5782b8cf8c4b0d2dcd8a56e80c12b66c4542565f"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_rcas_pass.glsl",
+      "bytes": 2888,
+      "sha256": "6c72c1f3620cf9651d520ce47a13f312b66341adf20ca253bed5e8cfc526f1ec"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_reconstruct_dilated_velocity_and_previous_depth.h",
+      "bytes": 5497,
+      "sha256": "3580ddb521eb0e50dac8cafe5f55d29e8760285cfd80590543514efe27d7cb02"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_reconstruct_previous_depth_pass.glsl",
+      "bytes": 3003,
+      "sha256": "6176cd0dc41f0151ebe05144208e4b5eddcaff568d11e1e36b5e66e31f58787b"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_reproject.h",
+      "bytes": 5369,
+      "sha256": "fbbf4a12aa401f2c0e597324b8a93610a0981ccf259d5d03d8f37be474505396"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_resources.h",
+      "bytes": 7884,
+      "sha256": "7a25271fa48e470bf362122b22934b09199a139e42077ad970d91bb80ea526cf"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_sample.h",
+      "bytes": 27132,
+      "sha256": "bd15f15182c04c082c3f5331b6fff22514a8443ed5fdb888aa76d90bcabd5e47"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_tcr_autogen.h",
+      "bytes": 10742,
+      "sha256": "f316d05a0941ef10083272a34baa3fb3089ecbcc2ae1cf005597559043953a27"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_tcr_autogen_pass.glsl",
+      "bytes": 4980,
+      "sha256": "959922eb81bd949512a396a23c9f4a55ce9497baf79b77606b528d4308e1af26"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_fsr2_upsample.h",
+      "bytes": 9177,
+      "sha256": "0da2583177f381acd6d07b0743569c1578f20090c023951dcb9a3d876961c6d4"
+    },
+    {
+      "path": "third_party/fsr2/shaders/ffx_spd.h",
+      "bytes": 37953,
+      "sha256": "ab745880de2647c1b1ab94ad9c1cd9fc4361b6d55126bcdc23de419fde4d5fac"
+    },
+    {
+      "path": "third_party/fsr2/vk/ffx_fsr2_vk.cpp",
+      "bytes": 92352,
+      "sha256": "df8ce702ae6d78002d37b531c504640ac2a11cd37abb1c5d9b52032113e7fe8b"
+    },
+    {
+      "path": "third_party/fsr2/vk/ffx_fsr2_vk.h",
+      "bytes": 7061,
+      "sha256": "386c2a4d7c5d04fa9a16716babe0af7314f709a0be6f644e517d90f0fb664f03"
+    },
+    {
+      "path": "third_party/fsr2/vk/shaders/ffx_fsr2_shaders_vk.h",
+      "bytes": 3532,
+      "sha256": "04099c2198c7e89bde7889956cd8f23f87e779a5f21bc42123725d6fbafcbb1b"
+    },
+    {
+      "path": "third_party/stb/stb_image.h",
+      "bytes": 262439,
+      "sha256": "a74098ac8320a2837306e686c03204e8c37f8394e4e0bb1c1845f8c8b877a7ef"
+    },
+    {
+      "path": "third_party/vma/vk_mem_alloc.h",
+      "bytes": 752307,
+      "sha256": "90ce12fc4a2466235a09ae02905dd0c13aee80c1bbf11b331ab61230c2ceb112"
+    },
+    {
+      "path": "tools/cache-warm.cpp",
+      "bytes": 3714,
+      "sha256": "8f59f1203bf5187a2d9e5aeef5d788ef2f1491a6b0c06feefa698e56f497875d"
+    },
+    {
+      "path": "tools/gen_ffx_shaders.py",
+      "bytes": 11340,
+      "sha256": "d86462d169f097db73ac2b2c4aebf0223319b36ea49cea17f4bbf2f492afa630"
+    },
+    {
+      "path": "tools/gen_fsr2_shaders.py",
+      "bytes": 6793,
+      "sha256": "9378a198e17595fa8c03c67fc841c811242bfdca41207e3df2b8f32931b6b9db"
     }
-  ],
-  "excluded_prefixes": [
-    "SoundRework/",
-    "build/"
-  ],
-  "notes": "Frozen renderer source. App/resource pins are committed separately to avoid circular integrity pins."
+  ]
 }

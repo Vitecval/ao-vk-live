@@ -61,7 +61,9 @@ function Wait-AoSetupHelper($Process, [string]$OutputLog, [string]$ErrorLog, [st
         $Process.WaitForExit()
         if ($Process.ExitCode -ne 0) {
             $errorText = if ($ErrorLog -and (Test-Path -LiteralPath $ErrorLog)) { (Get-Content -LiteralPath $ErrorLog -Tail 12) -join "`n" } else { '' }
-            throw "$Label failed ($($Process.ExitCode)). $errorText See $OutputLog."
+            if (!$errorText) { $errorText = "Last reported step: $message." }
+            $exitStatus = if ($Process.ExitCode -lt 0) { ' Windows status 0x{0:X8}.' -f $Process.ExitCode } else { '' }
+            throw "$Label failed ($($Process.ExitCode)).$exitStatus $errorText See $OutputLog."
         }
     } finally {
         if ($reader) { $reader.Dispose() }

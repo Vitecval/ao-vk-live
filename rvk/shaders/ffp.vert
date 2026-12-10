@@ -313,6 +313,11 @@ vec4 TexCoord(uint stage, uint fvf, vec3 posV, vec3 normalV)
 
 void main()
 {
+#ifndef RVK_LEAF
+    // The fixed-function path also draws point lists. Vulkan requires the
+    // vertex shader to write PointSize when maintenance5 is not enabled.
+    gl_PointSize = 1.0;
+#endif
     gRecord = uint(gl_InstanceIndex);            // the draw sets firstInstance to its record index (M3)
     vRecord = gRecord;
 #ifdef RVK_LEAF

@@ -419,7 +419,7 @@ public:
     Device& operator=(const Device&) = delete;
 
     // window may be null (headless: no swapchain, screenshots still work).
-    bool Init(HWND window, uint32_t width, uint32_t height, std::string* error);
+    bool Init(HWND window, uint32_t width, uint32_t height, std::string* error,const char* preferredGpu=nullptr);
     bool Resize(uint32_t width, uint32_t height);        // main target size; call outside a frame
     static void SetFixedClock(double step);              // tests: the clock steps `step` s a frame (0 = real time)
     bool SetWindow(HWND window);                         // attach (or change) the presentation window later
@@ -3896,6 +3896,7 @@ private:
     VmaAllocator_T* m_allocator = nullptr;
     VkPhysicalDeviceProperties m_props{};
     DeviceInfo m_info;
+    std::string m_gpuPreference;
     std::array<bool, size_t(Format::Count)> m_formatSupported{};
 
     HWND m_window = nullptr;

@@ -6,12 +6,13 @@ using System.Runtime.InteropServices;
 
 namespace Horizon {
  public sealed class DisplayPreferences {
-  public string Mode="Game",Monitor="";public int Width,Height;
+  public string Mode="Game",Monitor="",GPU="";public int Width,Height;
   public static DisplayPreferences Read(SettingsStore store){
    var values=store.ReadSection("Display");string text;int width,height;
    var p=new DisplayPreferences();
    if(values.TryGetValue("Mode",out text))p.Mode=new[]{"Game","Windowed","Borderless"}.FirstOrDefault(x=>x.Equals(text,StringComparison.OrdinalIgnoreCase))??"Game";
    if(values.TryGetValue("Monitor",out text))p.Monitor=text;
+   if(values.TryGetValue("GPU",out text)&&GpuDiscovery.ValidId(text))p.GPU=text;
    if(values.TryGetValue("Width",out text)&&int.TryParse(text,NumberStyles.Integer,CultureInfo.InvariantCulture,out width))p.Width=width;
    if(values.TryGetValue("Height",out text)&&int.TryParse(text,NumberStyles.Integer,CultureInfo.InvariantCulture,out height))p.Height=height;
    if(p.Width<0||p.Height<0||p.Width>16384||p.Height>16384||(p.Width==0)!=(p.Height==0))p.Width=p.Height=0;
@@ -19,10 +20,11 @@ namespace Horizon {
   }
   public void Validate(){
    if(Mode!="Game"&&Mode!="Windowed"&&Mode!="Borderless")throw new ArgumentException("Choose a listed display mode.");
+   if(!GpuDiscovery.ValidId(GPU))throw new ArgumentException("Choose a listed graphics card.");
    if(Width<0||Height<0||Width>16384||Height>16384||(Width==0)!=(Height==0)||(Width!=0&&(Width<320||Height<200)))throw new ArgumentException("Choose a supported resolution or Use game setting.");
    if((Monitor??"").Length>128||(Monitor??"").Any(c=>char.IsControl(c)))throw new ArgumentException("Choose a listed monitor.");
   }
-  public Dictionary<string,string> Values(){return new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){{"Mode",Mode},{"Width",Width.ToString(CultureInfo.InvariantCulture)},{"Height",Height.ToString(CultureInfo.InvariantCulture)},{"Monitor",Monitor??""}};}
+  public Dictionary<string,string> Values(){return new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){{"Mode",Mode},{"Width",Width.ToString(CultureInfo.InvariantCulture)},{"Height",Height.ToString(CultureInfo.InvariantCulture)},{"Monitor",Monitor??""},{"GPU",GPU}};}
  }
  public sealed class DisplaySize {
   public int Width,Height;public bool Available=true;public string Label;

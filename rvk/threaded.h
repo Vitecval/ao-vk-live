@@ -42,7 +42,7 @@ public:
     ThreadedDevice& operator=(const ThreadedDevice&) = delete;
 
     // threaded = false: records execute immediately on the calling thread (for comparison / fallback).
-    bool Init(HWND window, uint32_t width, uint32_t height, std::string* error, bool threaded = true);
+    bool Init(HWND window, uint32_t width, uint32_t height, std::string* error, bool threaded = true,const char* preferredGpu=nullptr);
     bool Threaded() const { return m_thread != nullptr; }
     bool Resize(uint32_t width, uint32_t height);
     bool SetWindow(HWND window);

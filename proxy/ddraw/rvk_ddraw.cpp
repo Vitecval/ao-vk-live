@@ -197,7 +197,11 @@ bool RvkState::EnsureDevice(uint32_t width, uint32_t height)
     std::string error;
     char threaded[8] = "1";
     GetEnvironmentVariableA("RANDYVK_THREADED", threaded, sizeof(threaded));
-    if (!device->Init(window, width, height, &error, threaded[0] != '0')) {
+    char preferredGpu[64]{};
+    wchar_t gpuText[64]{};const auto iniPath=rvk::display::Widen(rvk_settings::IniPath());
+    GetPrivateProfileStringW(L"Display",L"GPU",L"",gpuText,64,iniPath.c_str());
+    for(unsigned i=0;i<63&&gpuText[i];++i)preferredGpu[i]=gpuText[i]<128?char(gpuText[i]):'?';
+    if (!device->Init(window, width, height, &error, threaded[0] != '0',preferredGpu)) {
         RvkLog("rvk device creation failed: %s", error.c_str());
         delete device;
         device = nullptr;

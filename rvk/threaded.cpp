@@ -114,9 +114,9 @@ void ThreadedDevice::StopPresentation()
     m_device.StopPresentation();
 }
 
-bool ThreadedDevice::Init(HWND window, uint32_t width, uint32_t height, std::string* error, bool threaded)
+bool ThreadedDevice::Init(HWND window, uint32_t width, uint32_t height, std::string* error, bool threaded,const char* preferredGpu)
 {
-    if (!m_device.Init(window, width, height, error))
+    if (!m_device.Init(window, width, height, error,preferredGpu))
         return false;
     m_window = window;
     m_width = width;

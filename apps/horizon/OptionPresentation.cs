@@ -19,6 +19,8 @@ namespace Horizon {
   static Choice[] Names(int first,params string[] names){return names.Select((name,index)=>new Choice{Value=first+index,Label=name}).ToArray();}
   static readonly Dictionary<string,Choice[]> named=new Dictionary<string,Choice[]>{
    {"RVK_VisualStyle",Names(0,"Horizon","Cyberpunk")},
+   {"RVK_UiStyle",Names(0,"Stock","Cyberpunk")},
+   {"RVK_Aniso",new[]{new Choice{Value=1,Label="Off"},new Choice{Value=2,Label="Basic clarity"},new Choice{Value=4,Label="Clear"},new Choice{Value=8,Label="Sharper"},new Choice{Value=16,Label="Sharpest"}}},
    {"RVK_DayCycle",new[]{new Choice{Value=0,Label="Original"},new Choice{Value=2,Label="Enhanced Daylight (happier)"}}},
    {"RVK_TerraBlend",Names(0,"Original","Shared Ground","SharedGround+")},
    {"RVK_WaterQual",Names(1,"Low","Medium","High")},{"RVK_SmokeQual",Names(1,"Low","Medium","High")},

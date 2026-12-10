@@ -8,6 +8,7 @@
 #include "presentation_policy.h"
 #include "swapchain_policy.h"
 #include "display_color_win32.h"
+#include "gpu_selection_policy.h"
 
 #include <algorithm>
 #include <chrono>
@@ -323,8 +324,10 @@ void Device::StopPresentation()
 // ---------------------------------------------------------------------------------------------------
 // Initialisation
 
-bool Device::Init(HWND window, uint32_t width, uint32_t height, std::string* error)
+bool Device::Init(HWND window, uint32_t width, uint32_t height, std::string* error,const char* preferredGpu)
 {
+    m_gpuPreference=preferredGpu?preferredGpu:"";
+    if(!gpu::Valid(m_gpuPreference)){Log("Invalid GPU preference; using Automatic");m_gpuPreference.clear();}
     startup::Begin(window != nullptr);
     m_window = window;
     FgInitDispatcher(window);
@@ -605,9 +608,14 @@ bool Device::PickDevice(std::string* error)
                 Log("GPU candidate %s skipped: %s",p.deviceName,unsupported.c_str());
                 break;
             }
-            const int score=p.deviceType==VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU?3:
+            const int automaticScore=p.deviceType==VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU?3:
                 p.deviceType==VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU?2:
                 p.deviceType==VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU?1:0;
+            VkPhysicalDeviceIDProperties id{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
+            VkPhysicalDeviceProperties2 props{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};props.pNext=&id;
+            vk::vkGetPhysicalDeviceProperties2(devices[i],&props);
+            const int score=gpu::Score(automaticScore,m_gpuPreference,gpu::Identity(id.deviceUUID));
+            Log("GPU candidate %s: id %s%s",p.deviceName,gpu::Identity(id.deviceUUID).c_str(),score>=100?" (selected by player)":"");
             if (best < 0 || score>bestScore) {
                 best = static_cast<int>(i);
                 bestScore=score;
@@ -622,6 +630,7 @@ bool Device::PickDevice(std::string* error)
         return false;
     }
     m_physical = devices[best];
+    if(!m_gpuPreference.empty()&&bestScore<100)Log("Selected GPU unavailable or incompatible; using Automatic");
     vkGetPhysicalDeviceProperties(m_physical, &m_props);
     m_info.gpu = m_props.deviceName;
     m_info.apiVersion = m_props.apiVersion;
@@ -1368,6 +1377,15 @@ bool Device::CreatePipelines(std::string* error)
     static const VkPrimitiveTopology kClassTopology[3] = {VK_PRIMITIVE_TOPOLOGY_POINT_LIST,
                                                           VK_PRIMITIVE_TOPOLOGY_LINE_LIST,
                                                           VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST};
+    static const char* const kClassName[] = {"points", "lines", "triangles"};
+    auto createScenePipeline = [&](const VkGraphicsPipelineCreateInfo& ci, VkPipeline* dst,
+                                    int set, int noCut, const char* primitive) {
+        char label[128];
+        std::snprintf(label, sizeof(label), "Compiling graphics pipeline (%s, %s, %s)",
+                      set ? "HDR" : "SDR", primitive, noCut ? "opaque" : "alpha test");
+        startup::Stage(label);
+        return Check(startup::GraphicsPipelines(m_device, m_pipelineCache, 1, &ci, nullptr, dst), label, error);
+    };
     bool ok = true;
     startup::Stage("Preparing mandatory graphics pipelines");
     // One set for the 8-bit targets, one for the HDR scene (float); each also as a no-discard variant (early-Z for
@@ -1394,8 +1412,7 @@ bool Device::CreatePipelines(std::string* error)
         ci.layout = m_pipelineLayout;
         VkPipeline* dst = set ? (nc ? &m_pipelinesHdrNoCut[c] : &m_pipelinesHdr[c])
                               : (nc ? &m_pipelinesNoCut[c] : &m_pipelines[c]);
-        ok = Check(startup::GraphicsPipelines(m_device, m_pipelineCache, 1, &ci, nullptr, dst),
-                   "vkCreateGraphicsPipelines", error);
+        ok = createScenePipeline(ci, dst, set, nc, kClassName[c]);
     }
     // Characters' Phong tessellation: triangles as 3-point patches, through ffp.tesc / ffp.tese (both targets).
     VkShaderModule tesc = VK_NULL_HANDLE, tese = VK_NULL_HANDLE;
@@ -1433,8 +1450,7 @@ bool Device::CreatePipelines(std::string* error)
             ci.pDynamicState = &ds;
             ci.layout = m_pipelineLayout;
             VkPipeline* dst = nc ? &m_tessPipelinesNoCut[set] : &m_tessPipelines[set];
-            ok = Check(startup::GraphicsPipelines(m_device, m_pipelineCache, 1, &ci, nullptr, dst),
-                       "tessellation pipeline", error);
+            ok = createScenePipeline(ci, dst, set, nc, "tessellation");
         }
     }
     if (tesc) vkDestroyShaderModule(m_device, tesc, nullptr);

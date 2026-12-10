@@ -14,7 +14,7 @@ using Microsoft.Win32;
 
 namespace Horizon {
  public static class SetupService {
-  public const string Version="0.8.8";
+  public const string Version="0.8.9";
   public static string PackageRoot=Path.Combine(App.StateRoot,"packages");
   static JavaScriptSerializer Json(){return new JavaScriptSerializer{MaxJsonLength=32000000};}
   public static string ExePath{get{return Assembly.GetExecutingAssembly().Location;}}
@@ -97,6 +97,19 @@ namespace Horizon {
     try{var path=new StringBuilder(32768);int size=path.Capacity;if(QueryFullProcessImageName(handle,0,path,ref size)&&UsesSelectedFolder(client,path.ToString()))throw new IOException("Close the game and launcher for "+client+", then try again. Other AO installations can stay open.");}finally{CloseHandle(handle);}
    }
   }
+  static void CheckFirstInstallWrapper(string client,string edition){
+   // The installer owns journal recovery and verifies managed installs itself.
+   if(File.Exists(Path.Combine(client,".ao-vk-setup-transaction.json"))||File.Exists(Path.Combine(client,"ao-vk-live.install.json")))return;
+   string wrapper=GuardUnder(client,Path.Combine(client,"ddraw.dll"));
+   if(!File.Exists(wrapper))return;
+   string actual=Hash(wrapper);
+   var manifest=Json().Deserialize<Dictionary<string,object>>(App.ResourceText(edition+"-manifest.json"));
+   if(Map(manifest["addon"]).TryGetValue("ddraw.dll",out object current)&&StringComparer.OrdinalIgnoreCase.Equals((string)current,actual))return;
+   if(manifest.TryGetValue("previousAddons",out object earlier))
+    foreach(var entry in (System.Collections.IEnumerable)earlier)
+     if(Map(entry).TryGetValue("ddraw.dll",out object hash)&&StringComparer.OrdinalIgnoreCase.Equals((string)hash,actual))return;
+   throw new IOException("Another graphics mod uses "+wrapper+". dgVoodoo2 and other third-party DirectDraw wrappers are not supported with Horizon. Please uninstall the existing wrapper from this Anarchy Online folder and try again, or choose a separate game folder to keep using both mods.");
+  }
   public static async Task Run(string action,string client,string edition,Action<string,int> progress,bool skipMemoryChange=false){
    if(!new[]{"Install","Update","Update existing","Repair","Uninstall","Reset settings"}.Contains(action))throw new ArgumentException("Unknown setup action.");
    if(edition!="lite"&&edition!="full")throw new ArgumentException("Choose Lite or Full HD.");
@@ -110,6 +123,7 @@ namespace Horizon {
     preparation("Checking saved setup files…",-1);
     AssertSelectedClientClosed(client);
     if(action=="Update existing"&&UpdateService.InstalledGraphicsEdition(client)!=edition)throw new IOException("The existing graphics installation changed or was removed. Nothing was installed.");
+    if(action=="Install"||action=="Update"||action=="Repair")CheckFirstInstallWrapper(client,edition);
     string core=EnsureCore(preparation),taskRoot=Path.Combine(App.StateRoot,"tasks");Directory.CreateDirectory(taskRoot);
     string task=GuardUnder(taskRoot,Path.Combine(taskRoot,Guid.NewGuid().ToString("N")));Directory.CreateDirectory(task);
     CheckDirectorySafety(PackageRoot);Directory.CreateDirectory(PackageRoot);

@@ -12,17 +12,19 @@ using System.Windows.Threading;
 [assembly: AssemblyTitle("Rubi-Ka Horizon")]
 [assembly: AssemblyProduct("Rubi-Ka Horizon")]
 [assembly: AssemblyVersion("0.7.0.0")]
-[assembly: AssemblyFileVersion("0.8.8.0")]
+[assembly: AssemblyFileVersion("0.8.9.0")]
 namespace Horizon {
  public partial class App:Application {
   public static string StateRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"RubiKaHorizon");
   public static string ClientArgument="";
   public static bool RenderingPreview;
+  public static bool LocalPreview;
   public static string UpdateTicket="";
   public static bool AppUpdateComplete;
   SingleInstance instance;
   protected override void OnStartup(StartupEventArgs e){
    base.OnStartup(e);
+   LocalPreview=Array.IndexOf(e.Args,"--preview-app")>=0;
    // A static companion should not compete with the game's GPU.
    RenderOptions.ProcessRenderMode=RenderMode.SoftwareOnly;
    for(int i=0;i<e.Args.Length;i++){
@@ -53,14 +55,16 @@ namespace Horizon {
      // product-wide lock; ordinary duplicate launches only activate the owner.
      if(UpdateTicket.Length>0)UpdateService.WaitForParent(UpdateService.ReadHandoff(UpdateTicket));
      int wait=Array.IndexOf(e.Args,"--wait-horizon-parent");if(wait>=0){if(wait+2>=e.Args.Length)throw new IOException("Incomplete Horizon restart handoff.");UpdateService.WaitForParent(new System.Collections.Generic.Dictionary<string,object>{{"parentPid",int.Parse(e.Args[wait+1])},{"parentStartUtc",long.Parse(e.Args[wait+2])}});}
-     instance=new SingleInstance(SingleInstance.ProductKey);
+     string previewScope="";if(LocalPreview)using(var hash=System.Security.Cryptography.SHA256.Create())previewScope="-preview-"+BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(StateRoot.ToUpperInvariant()))).Replace("-","").Substring(0,16);
+     instance=new SingleInstance(SingleInstance.ProductKey+previewScope);
      if(!instance.Enter()){instance.Signal();instance.Dispose();instance=null;Shutdown(0);return;}
-     if(SingleInstance.ActivateLegacy()){if(UpdateTicket.Length>0)MessageBox.Show("Another Horizon window is still open. Close the other copy, then retry the update. Your graphics have not changed.","Close the other Horizon copy");instance.Dispose();instance=null;Shutdown(0);return;}
+     if(!LocalPreview&&SingleInstance.ActivateLegacy()){if(UpdateTicket.Length>0)MessageBox.Show("Another Horizon window is still open. Close the other copy, then retry the update. Your graphics have not changed.","Close the other Horizon copy");instance.Dispose();instance=null;Shutdown(0);return;}
     }catch(Exception ex){if(instance!=null){instance.Dispose();instance=null;}MessageBox.Show(ex.Message,"Horizon startup");Shutdown(1);return;}
    }
    Trace("Opening main window");var w=new MainWindow();MainWindow=w;Trace("Main window constructed");
    if(instance!=null)instance.Listen(()=>Dispatcher.BeginInvoke(new Action(()=>{if(Dispatcher.HasShutdownStarted||!w.IsLoaded)return;if(w.WindowState==WindowState.Minimized)w.WindowState=WindowState.Normal;w.Show();w.Activate();})));
    int page=Array.IndexOf(e.Args,"--page");if(page>=0&&page+1<e.Args.Length)w.PreviewPage(e.Args[page+1]);
+   int category=Array.IndexOf(e.Args,"--category");if(category>=0&&category+1<e.Args.Length)w.PreviewCategory(e.Args[category+1]);
    if(RenderingPreview&&Array.IndexOf(e.Args,"--preview-busy")>=0)w.PreviewBusy();
    if(render>=0&&render+1<e.Args.Length){string output=e.Args[render+1];w.Dispatcher.BeginInvoke(new Action(async()=>{
     try{await w.PreviewInstalled();if(Array.IndexOf(e.Args,"--preview-report")>=0)w.PreviewReport();if(Array.IndexOf(e.Args,"--preview-setup-activity")>=0)w.PreviewSetupActivity();if(Array.IndexOf(e.Args,"--preview-keybinds")>=0)w.PreviewKeybinds();var root=(FrameworkElement)w.Content;root.Measure(new Size(w.Width,w.Height));root.Arrange(new Rect(0,0,w.Width,w.Height));root.UpdateLayout();var bmp=new RenderTargetBitmap((int)w.Width,(int)w.Height,96,96,PixelFormats.Pbgra32);bmp.Render(root);var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bmp));using(var f=File.Create(output))enc.Save(f);Shutdown(0);}catch(Exception ex){File.WriteAllText(output+".error",ex.ToString());Shutdown(1);}

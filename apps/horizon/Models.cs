@@ -23,7 +23,7 @@ namespace Horizon {
     // Keep every option reachable even if future metadata contains a parent cycle.
     foreach(var remaining in visible.Where(s=>s.Category==category))add(remaining,0);
    }
-   return rows;
+   foreach(var row in rows){Setting owner;row.ParentTitle=!string.IsNullOrEmpty(row.OptionParent)&&byKey.TryGetValue(row.OptionParent,out owner)?owner.Title:"";}return rows;
   }
   public void UpdateOptionGuides(List<Setting> shown){
    var indices=shown.Select((setting,index)=>new{setting.key,index}).ToDictionary(x=>x.key,x=>x.index);
@@ -49,7 +49,7 @@ namespace Horizon {
   public bool NeedsReview{get{return needsReview;}set{if(needsReview==value)return;needsReview=value;Notify("NeedsReview");}}
   public double Value{get{return current;}set{if(Math.Abs(current-value)<.00000001)return;current=value;Notify("Value");Notify("DisplayValue");}}
   public string DisplayValue{get{return type==4?((int)Value).ToString("X6"):Value.ToString("0.###",CultureInfo.InvariantCulture);}}
-  public string Title{get{string v;return OptionPresentation.Title(key)??(Titles.TryGetValue(key,out v)?v:label);}}
+  public string Title{get{string v;return SettingText.Title(this,OptionPresentation.Title(key)??(Titles.TryGetValue(key,out v)?v:label));}}
   public string Description{get{return Titles.ContainsKey(key)&&!string.Equals(label,Title,StringComparison.OrdinalIgnoreCase)?label:"";}}
   public bool Quick{get{return Titles.ContainsKey(key);}}
   public bool hidden{get;set;}
@@ -59,6 +59,7 @@ namespace Horizon {
   [ScriptIgnore] public string DisplayHelp{get{return OptionPresentation.Help(this);}}
   [ScriptIgnore] public bool UsesDropdown{get{return type==3||OptionPresentation.Named(key);}}
   [ScriptIgnore] public int OptionDepth{get;internal set;}
+  [ScriptIgnore] public string ParentTitle{get;internal set;}
   List<OptionGuide> optionGuides=new List<OptionGuide>();
   [ScriptIgnore] public List<OptionGuide> OptionGuides{get{return optionGuides;}internal set{optionGuides=value;Notify("OptionGuides");}}
   public List<Choice> Options(){

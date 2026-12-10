@@ -90,6 +90,13 @@ namespace Horizon {
    if(lite.ContainsKey("nativeAudio"))foreach(Dictionary<string,object> sound in (System.Collections.IEnumerable)lite["nativeAudio"]){string relative=Path.Combine("cd_image","sound",((string)sound["path"]).Replace('/',Path.DirectorySeparatorChar));string source=SetupService.GuardUnder(stock,Path.Combine(stock,relative));if(SetupService.Hash(source)!=(string)sound["originalSha256"])throw new Exception("Stock audio fixture differs: "+relative);string target=SetupService.GuardUnder(client,Path.Combine(client,relative));Directory.CreateDirectory(Path.GetDirectoryName(target));File.Copy(source,target,true);}
    File.WriteAllText(Path.Combine(client,"AnarchyOnline.exe"),"dummy never executed");File.WriteAllText(Path.Combine(client,"Anarchy.exe"),"dummy never executed");File.WriteAllText(Path.Combine(client,"randy-vk.ini"),"Personal=73");File.WriteAllText(Path.Combine(client,"personal.txt"),"preserve");
    Action<string,int> report=(m,p)=>File.AppendAllText(Path.Combine(root,"setup-test.log"),m+Environment.NewLine);
+   string wrapper=Path.Combine(client,"ddraw.dll");File.WriteAllText(wrapper,"fixture third-party graphics wrapper");
+   bool conflict=false;
+   try{await SetupService.Run("Install",client,"lite",report,true);}
+   catch(IOException ex){conflict=ex.Message.Contains("dgVoodoo2")&&ex.Message.Contains("uninstall the existing wrapper");}
+   if(!conflict||Directory.Exists(Path.Combine(root,"engine"))||File.ReadAllText(wrapper)!="fixture third-party graphics wrapper")
+    throw new Exception("The installer failed to preserve the other mod or stopped too late.");
+   File.Delete(wrapper);
    string litePackage=Path.Combine(SetupService.PackageRoot,"Rubi-Ka Horizon r59 lite"),cachedScript=Path.Combine(litePackage,"install-live.ps1");
    foreach(string action in new[]{"Install","Update","Repair","Uninstall"}){
     if(action=="Update")File.WriteAllText(cachedScript,"old cached installer fixture; never execute");

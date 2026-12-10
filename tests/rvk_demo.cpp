@@ -6543,6 +6543,7 @@ int main(int argc, char** argv)
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
     bool windowed = false, stress = false, threaded = false, pixelLighting = false, lightingDebug = false, lightOverride = false, shadows = false, shadowTest = false, pointShadowTest = false, pointShadowSun = false;
     int cacheTest = 0, frameMs = 0;
+    std::string selectedGpu;
     bool particleTest = false, particlesOff = false;
     int particleEnd = -1, particleEffects = 1;
     uint32_t pointShadows = 4;
@@ -6604,6 +6605,7 @@ int main(int argc, char** argv)
         else if (a == "--point-shadow-slab") g_slabTest = pointShadowTest = pointShadowSun = shadows = true;
         else if (a == "--point-shadow-sun") pointShadowTest = pointShadowSun = shadows = true;
         else if (a == "--frame-ms" && i + 1 < argc) frameMs = std::atoi(argv[++i]);
+        else if (a == "--gpu" && i + 1 < argc) selectedGpu=argv[++i];
         else if (a == "--size" && i + 2 < argc) { g_width = uint32_t(std::atoi(argv[++i])); g_height = uint32_t(std::atoi(argv[++i])); }
         else if (a == "--clouds") { g_clouds = true; hdr = true; }
         else if (a == "--mesh-ids" && i + 1 < argc) g_meshIds = argv[++i];
@@ -7198,7 +7200,7 @@ int main(int argc, char** argv)
     std::string error;
     // The threaded publication fixture owns its device; avoid two complete
     // Vulkan contexts in a 32-bit test process.
-    if (!g_materialPublicationTest && !dev.Init(hwnd, g_width, g_height, &error)) {
+    if (!g_materialPublicationTest && !dev.Init(hwnd, g_width, g_height, &error,selectedGpu.c_str())) {
         std::printf("rvk init failed: %s\n", error.c_str());
         return 1;
     }

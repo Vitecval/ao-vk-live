@@ -51,12 +51,15 @@ Assert-AoSetupManifest $manifest
 if (!$Uninstall -and $manifest.version -ceq '0.6.0-preview.24' -and $manifest.edition -ceq 'lite') {
     $treeCache = $manifest.preparedMaterials -and $manifest.preparedMaterials.catalog -ceq 'randy-vk/cache/materials/tree-recipes.tsv'
     $otherAssets = @($manifest.assets.PSObject.Properties | Where-Object {
-        $_.Name -match '^randy-vk/(packs|materials|cache)/' -and
-        (!$treeCache -or $_.Name -cnotmatch '^randy-vk/(packs/ao-trees-083-preview/|cache/materials/([a-f0-9]{16}\.rvkm|tree-recipes\.tsv)$)')
+        if ($_.Name -match '^randy-vk/(packs|materials|cache)/') {
+            $bundledPack = $_.Name -cmatch '^randy-vk/packs/(ao-trees-083-preview|tree-bark-preview|fractured-rocks-preview)/'
+            $preparedTree = $treeCache -and $_.Name -cmatch '^randy-vk/cache/materials/([a-f0-9]{16}\.rvkm|tree-recipes\.tsv)$'
+            !((Test-AoSetupAssetPath $_.Name) -and ($bundledPack -or $preparedTree))
+        }
     })
     if ($manifest.materialParts -or $manifest.materialDownload -or $manifest.optionalTexturePack -or
         ($manifest.preparedMaterials -and !$treeCache) -or $otherAssets.Count) {
-        throw 'Lite permits only the bundled tree artwork and its prepared cache, without separate texture downloads.'
+        throw 'Lite permits only bundled tree and rock artwork and the prepared tree cache, without separate texture downloads.'
     }
 }
 if (!$Uninstall -and $manifest.assets) {
@@ -365,18 +368,26 @@ foreach ($name in @('ddraw.dll', 'ao-vk.dll')) {
 }
 foreach ($target in $targets) {
     if (Test-Path -LiteralPath $target) {
-        if (!$Upgrade -and !$fileSpecs[$target].special) { throw "$target already exists. Use -Upgrade for a recognized earlier AO-VK package." }
+        $spec = $fileSpecs[$target]
         $name = Split-Path -Leaf $target
-        $hash = $fileSpecs[$target].observedHash
-        $owned = Test-OwnedHash $target $hash
+        $owned = Test-OwnedHash $target $spec.observedHash
         if (!$owned) {
-            if ($fileSpecs[$target].retire) {
-                $fileSpecs[$target].preserve=$true
+            if ($spec.retire) {
+                $spec.preserve=$true
                 Write-Warning "Left modified retired asset unchanged: $target"
                 continue
             }
-            if ($fileSpecs[$target].asset) { throw "Refusing to replace an unrecognized existing asset: $target. Its contents were preserved." }
-            throw "Refusing to replace unrecognized graphics wrapper $target."
+            if ($spec.asset) { throw "Refusing to replace an unrecognized existing asset: $target. Its contents were preserved." }
+            if ($name -ieq 'ddraw.dll') {
+                throw "An unrecognized graphics wrapper already exists at $target. dgVoodoo2 and other third-party DirectDraw wrappers are not supported with Horizon. Please uninstall the existing wrapper from this Anarchy Online folder and try again, or choose a separate game folder to keep using both mods."
+            }
+            throw "Refusing to replace unrecognized graphics wrapper $target. Choose a separate Anarchy Online folder."
+        }
+        if (!$Upgrade -and !$spec.special) {
+            # A manually installed wrapper can be adopted only when its bytes
+            # match the current package or one of its pinned earlier builds.
+            $canAdopt = !$receipt -and (!$spec.asset -or $spec.unchanged)
+            if (!$canAdopt) { throw "$target already exists. Use -Upgrade for a recognized earlier AO-VK package." }
         }
     }
 }
@@ -414,8 +425,8 @@ if ($manifest.cacheWarmup) {
     if ($warm.helper -ne 'ao-vk-cache-warm.exe' -or $warm.relativeCache -ne $expectedCache) { throw 'Invalid cache preparation descriptor.' }
     $helper = Join-Path $package $warm.helper
     if ((Get-AoSetupHash $helper) -ine $warm.sha256) { throw 'Cache preparation helper integrity failed.' }
-    Write-Output 'Preparing this release on your graphics card. This may take one or two minutes; AO is not started.'
-    if ($ProgressCallback) { & $ProgressCallback 'Preparing your graphics card (one or two minutes on first use)...' -1 }
+    Write-Output 'Preparing this release on your graphics card. The first run can take several minutes.'
+    if ($ProgressCallback) { & $ProgressCallback 'Preparing your graphics card. The first run can take several minutes.' -1 }
     Assert-AoClientClosed
     $cacheArgument = if ($warm.relativeCache -eq 'auto') { 'auto' } else { Join-Path $client $warm.relativeCache }
     . (Join-Path $PSScriptRoot 'setup-progress.ps1')

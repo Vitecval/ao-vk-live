@@ -29,7 +29,11 @@ namespace Horizon {
     bool gap=f.Length>head+tail;if(gap)f.Seek(-tail,SeekOrigin.End);b=new byte[tail];n=f.Read(b,0,b.Length);return first+(gap?"\n[... middle of long log omitted ...]\n":"")+Encoding.UTF8.GetString(b,0,n);
    }
   }
-  public static IssueReport Prepare(string client,string title,string description,bool logs){
+  internal static string SetupGpuLog(string error){
+   string folder=Path.Combine(Path.GetTempPath(),"AO-VK-Setup-Logs")+Path.DirectorySeparatorChar;
+   return Regex.Match(error,Regex.Escape(folder)+@"(gpu-[a-f0-9]{32}\.log)(?![\w-]|\.[\w-])",RegexOptions.IgnoreCase).Groups[1].Value;
+  }
+  public static IssueReport Prepare(string client,string title,string description,bool logs,string setupGpuLog=null){
    var files=new Dictionary<string,string>();var notices=new List<string>();
    if(logs){
     if(!string.IsNullOrEmpty(client)&&Directory.Exists(client)){
@@ -38,10 +42,16 @@ namespace Horizon {
      if(latest!=null)files["renderer.log"]=latest.FullName;else notices.Add("No renderer log was found in the selected AO folder.");
     }
     foreach(var pair in new[]{new[]{"last-setup.log","horizon-setup.log"},new[]{"app-errors.log","horizon-errors.log"},new[]{"startup.log","horizon-startup.log"}}){string path=Path.Combine(App.StateRoot,pair[0]);if(File.Exists(path))files[pair[1]]=path;}
+    if(!string.IsNullOrEmpty(setupGpuLog)&&Regex.IsMatch(setupGpuLog,@"\Agpu-[a-f0-9]{32}\.log\z",RegexOptions.IgnoreCase)){
+     string folder=Path.Combine(Path.GetTempPath(),"AO-VK-Setup-Logs");
+     string output=Path.Combine(folder,setupGpuLog),errors=Path.ChangeExtension(output,".error.log");
+     if(File.Exists(output))files["graphics-preparation.log"]=output;
+     if(File.Exists(errors))files["graphics-preparation-errors.log"]=errors;
+    }
    }
    string id=Guid.NewGuid().ToString("N");var text=new StringBuilder();text.AppendLine("Report: "+id).AppendLine("Horizon: "+SetupService.Version).AppendLine("Windows: "+Environment.OSVersion.Version+"; "+(Environment.Is64BitOperatingSystem?"64-bit":"32-bit")).AppendLine().AppendLine("What happened:").AppendLine(Scrub(string.IsNullOrWhiteSpace(description)?"Latest diagnostics submitted from Horizon.":description.Trim(),client));
    foreach(var notice in notices)text.AppendLine(notice);
-   var excerpts=new Dictionary<string,string>();foreach(var file in files){try{excerpts[file.Key]="Log modified (UTC): "+File.GetLastWriteTimeUtc(file.Value).ToString("o")+"\n"+Scrub(Excerpt(file.Value,file.Key=="renderer.log"?3*1024*1024:131072),client);}catch(Exception ex)when(ex is IOException||ex is UnauthorizedAccessException){notices.Add(file.Key+": could not read this log.");}}
+   var excerpts=new Dictionary<string,string>();foreach(var file in files){try{string content=Scrub(Excerpt(file.Value,file.Key=="renderer.log"?3*1024*1024:131072),client);if(content.Length>0)excerpts[file.Key]="Log modified (UTC): "+File.GetLastWriteTimeUtc(file.Value).ToString("o")+"\n"+content;}catch(Exception ex)when(ex is IOException||ex is UnauthorizedAccessException){notices.Add(file.Key+": could not read this log.");}}
    foreach(var item in excerpts){text.AppendLine().AppendLine("--- "+item.Key+" ---").AppendLine(item.Value);}
    foreach(var notice in notices)if(!text.ToString().Contains(notice))text.AppendLine(notice);
    string root=Path.Combine(App.StateRoot,"reports");SetupService.CheckDirectorySafety(root);Directory.CreateDirectory(root);string directory=SetupService.GuardUnder(root,Path.Combine(root,DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N").Substring(0,8)));Directory.CreateDirectory(directory);

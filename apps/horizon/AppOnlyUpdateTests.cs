@@ -35,7 +35,7 @@ namespace Horizon {
   }
   static MainWindow AppUpdateWindow(string clientPath,string ticket,bool completed){
    App.ClientArgument=clientPath;App.UpdateTicket=ticket;App.AppUpdateComplete=completed;
-   var window=new MainWindow{Left=-3000,Top=-3000,ShowActivated=false,ShowInTaskbar=false};
+   var window=new MainWindow{Left=-3000,Top=-3000,ShowActivated=false,ShowInTaskbar=false,ConfirmSetupReport=message=>false};
    window.saveTimer.Stop();window.refreshTimer.Stop();window.activityTimer.Stop();return window;
   }
   static void AppUpdateEnd(MainWindow window){if(window==null)return;window.saveTimer.Stop();window.refreshTimer.Stop();window.activityTimer.Stop();window.pending.Clear();bool preview=App.RenderingPreview;App.RenderingPreview=true;try{window.Close();}finally{App.RenderingPreview=preview;}}

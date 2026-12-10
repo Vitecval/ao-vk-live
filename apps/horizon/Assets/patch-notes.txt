@@ -1,3 +1,8 @@
+Rubi-Ka Horizon 0.8.10
+
+- When installation, repair or an update fails, Horizon offers to prepare an issue report.
+- Review the report and choose whether to include logs before sending. Graphics preparation logs are included when available.
+
 Rubi-Ka Horizon 0.8.9
 
 - Redesigned the launcher with more room for graphics settings, simpler installation and update pages, and a fuller About page.

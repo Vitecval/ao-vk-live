@@ -238,6 +238,44 @@ namespace Horizon {
     window.ReportSender=(report,cancel)=>{requests++;firstRetryId=report.Id;throw new IOException("Test service unavailable");};sendReport.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Task.Delay(20);
     Check(sendReport.IsEnabled&&title.IsEnabled&&description.Text.Contains("failed request")&&message.Text.Contains("unavailable")&&Convert.ToString(sendReport.Content)=="Send report","Failed send keeps the form and permits retry instead of showing success",checks);
     window.ReportSender=(report,cancel)=>{Check(report.Id==firstRetryId&&report.Id!=reportId,"Retry retains the prepared ID while a new report gets a fresh ID",checks);return Task.FromResult("Report accepted.");};sendReport.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Task.Delay(20);
+    sendReport.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    description.Text="Existing unsent details.";
+    var reportPreview=(TextBox)window.FindName("ReportPreview");
+    string setupFolder=Path.Combine(Path.GetTempPath(),"AO-VK-Setup-Logs");
+    Directory.CreateDirectory(setupFolder);
+    string gpuLog=Path.Combine(setupFolder,"gpu-"+Guid.NewGuid().ToString("N")+".log");
+    string gpuErrors=Path.ChangeExtension(gpuLog,".error.log");
+    try{
+     File.WriteAllText(gpuLog,"GPU candidate fixture was skipped\npassword=private-fixture-value");
+     File.WriteAllText(gpuErrors,"Missing Vulkan extension fixture");
+     int prompts=0,setupSends=0;
+     window.ReportSender=(report,cancel)=>{setupSends++;return Task.FromResult("Report accepted.");};
+     window.ClientClosedCheck=path=>{};
+     window.GraphicsSetupRunner=(action,path,edition,progress,skip)=>{throw new IOException("Fixture graphics preparation failed. See "+gpuLog+".");};
+     window.ConfirmSetupReport=text=>{prompts++;return false;};
+     ((RadioButton)window.FindName("LiteChoice")).IsChecked=true;
+     int reportCount=Directory.GetDirectories(Path.Combine(root,"reports")).Length;
+     await window.Operation("Repair");
+     Check(prompts==1&&setupSends==0&&description.Text=="Existing unsent details."&&Directory.GetDirectories(Path.Combine(root,"reports")).Length==reportCount,
+       "Declining a setup report preserves the existing draft and creates no report",checks);
+     window.ConfirmSetupReport=text=>{prompts++;return text.Contains("review an issue report");};
+     await window.Operation("Repair");
+     Check(prompts==2&&setupSends==0&&sendReport.IsEnabled&&reportPreview.Text.Contains("Setup action: Repair")&&reportPreview.Text.Contains("Existing unsent details."),
+       "Accepting a setup report opens the existing review with the failure details and sends nothing",checks);
+     Check(reportPreview.Text.Contains("GPU candidate fixture was skipped")&&reportPreview.Text.Contains("Missing Vulkan extension fixture")&&!reportPreview.Text.Contains("private-fixture-value"),
+       "The setup report includes redacted excerpts from both GPU preparation logs",checks);
+     Check(IssueReports.SetupGpuLog("See "+Path.Combine(root,Path.GetFileName(gpuLog))+".").Length==0,
+       "Setup reports disregard matching filenames outside the setup log folder",checks);
+     logs.IsChecked=false;
+     sendReport.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+     Check(setupSends==0,"Changing the log option requires review again",checks);
+     prepareReport.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+     Check(!reportPreview.Text.Contains("Missing Vulkan extension fixture"),"Setup reports can be sent without diagnostic excerpts",checks);
+     sendReport.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+     Check(setupSends==1,"Only Send report submits the reviewed setup report",checks);
+    }finally{
+     File.Delete(gpuLog);File.Delete(gpuErrors);
+    }
     window.PreviewPage("Graphics");filter.SelectedItem="All settings";window.Width=920;window.Height=610;Capture(window,Path.Combine(root,"graphics-minimum.png"));
     var trayOption=(System.Windows.Controls.CheckBox)window.FindName("MinimizeToTrayOption");trayOption.IsChecked=true;trayOption.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
     Check(window.MinimizeToTrayEnabled,"Feature fixture explicitly opts into tray minimization through its real control",checks);

@@ -28,7 +28,9 @@ namespace Horizon {
   readonly Dictionary<string,Button> nav=new Dictionary<string,Button>();
   string client="";bool busy,ready;
   bool checkingUpdate,downloadingUpdate,graphicsUpdate,sendingReport,reportAccepted;HorizonRelease availableUpdate;string downloadedUpdate="";IssueReport preparedReport;
+  string reportSetupClient,reportSetupGpuLog;
   internal Func<IssueReport,CancellationToken,Task<string>> ReportSender=IssueReports.Send;
+  internal Func<string,bool> ConfirmSetupReport;
   internal Func<string> AppInstaller=SetupService.InstallApp;
   internal Action<string> ClientClosedCheck=SetupService.AssertSelectedClientClosed;
   internal Func<string,string,string,Action<string,int>,bool,Task> GraphicsSetupRunner=SetupService.Run;
@@ -42,7 +44,9 @@ namespace Horizon {
   bool MemoryChanged{get{return memoryEdited&&(detected==null||!detected.MemoryEnabled.HasValue||detected.MemoryEnabled.Value!=(MemoryOption.IsChecked==true));}}
   readonly string preferences=Path.Combine(App.StateRoot,"preferences.json");
   public MainWindow(){
-   InitializeComponent();UpdateWindowCloser=Close;App.Trace("Interface loaded");catalog=Catalog.Load();optionRows=catalog.OptionsInHierarchy();App.Trace("Settings catalogue loaded");
+   InitializeComponent();UpdateWindowCloser=Close;
+   ConfirmSetupReport=message=>MessageBox.Show(this,message,"Horizon setup",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
+   App.Trace("Interface loaded");catalog=Catalog.Load();optionRows=catalog.OptionsInHierarchy();App.Trace("Settings catalogue loaded");
    foreach(var s in catalog.settings)s.Value=s.defaultValue;
    AddNav("Graphics","\uE713");AddNav("Display","\uE7F4","Display Settings");AddNav("Installation","\uE896");AddNav("Updates","\uE895");AddNav("Patch notes","\uE8A5");AddNav("Suggestions","\uE82F");AddNav("Report issue","\uE90A");AddNav("About","\uE946");
    SidebarVersion.Text=SetupService.Version+(App.LocalPreview?" · Preview":"");AboutVersion.Text="Version "+SetupService.Version+(App.LocalPreview?" · Local preview":"");CurrentVersionText.Text="Horizon "+SetupService.Version;
@@ -191,7 +195,7 @@ namespace Horizon {
   void Refresh_Click(object s,RoutedEventArgs e){if(store==null||busy)return;if(SavePending()){RefreshSettings(true);Status("Settings refreshed.","Changes made in the game are shown here too.");}}
   void Preset_Click(object s,RoutedEventArgs e){ApplySelectedPreset();}
   void Undo_Click(object s,RoutedEventArgs e){if(store==null||busy||!SavePending())return;try{store.Undo();RefreshSettings(true);if(presets?.ActiveCustom(client)!=null)presets.RecordEdits(client,catalog.settings.Where(x=>!x.NeedsReview).ToDictionary(x=>x.key,x=>x.Value));RefreshPresetReview();Status("Previous settings restored.","AO will pick up the restored values automatically.");UpdateState();}catch(Exception ex){Status("Undo paused to preserve newer settings.",ex.Message);}}
-  async Task Operation(string action,string existingEdition=null){
+  internal async Task Operation(string action,string existingEdition=null){
    if(busy)return;if(store==null){Status("Choose an AO folder first.","Use Change folder or Browse on the Installation page.");return;}if(!SavePending())return;
    if((action=="Install"||action=="Update"||action=="Repair")&&LiteChoice.IsChecked!=true&&FullChoice.IsChecked!=true){ShowPage("Installation");Status("Choose Lite or Full HD first.","Lite keeps most original textures. Full HD installs extra artwork.");return;}
    try{ClientClosedCheck(client);}catch(Exception ex){Status("Close this AO client before setup.",ex.Message);return;}
@@ -205,7 +209,7 @@ namespace Horizon {
     await GraphicsSetupRunner(action,client,existingEdition??(FullChoice.IsChecked==true?"full":"lite"),(message,percent)=>Dispatcher.BeginInvoke(new Action(()=>ReportSetupActivity(message,percent))),MemoryOption.IsChecked!=true);
     OperationText.Text=action=="Uninstall"?"Graphics removed. Your preferences and personal files were preserved.":action=="Reset settings"?"Settings reset. Defaults will be created when AO starts again.":"Installation finished. You can launch AO from the sidebar.";
     if(action=="Reset settings")store=new SettingsStore(client,catalog.settings);RefreshSettings(true);Status("Finished.",OperationText.Text);
-   }catch(Exception ex){OperationText.Text=ex.Message;StopSetupActivity();Status("Setup did not finish.","Your installation remains protected by the existing recovery checks. See the setup log for details.");MessageBox.Show(this,ex.Message,"Horizon setup",MessageBoxButton.OK,MessageBoxImage.Information);}
+   }catch(Exception ex){OperationText.Text=ex.Message;StopSetupActivity();Status("Setup did not finish.","See the setup log for details.");OfferSetupReport(action,ex.Message);}
    finally{StopSetupActivity();busy=false;memoryEdited=false;await RefreshInstalled(true);UpdateState();}
   }
   async void Install_Click(object s,RoutedEventArgs e){await RefreshInstalled(true);if(detected!=null&&detected.GraphicsCurrent&&!MemoryChanged){await InstallAppOnly();return;}await Operation(File.Exists(Path.Combine(client,"ao-vk-live.install.json"))?"Update":"Install");await RefreshInstalled(true);}
@@ -216,7 +220,7 @@ namespace Horizon {
   }
   async void Repair_Click(object s,RoutedEventArgs e){await Operation("Repair");}async void Reset_Click(object s,RoutedEventArgs e){await Operation("Reset settings");}async void Uninstall_Click(object s,RoutedEventArgs e){await Operation("Uninstall");}
   async void InstallApp_Click(object s,RoutedEventArgs e){await InstallAppOnly();}
-  async Task InstallAppOnly(){if(busy)return;busy=true;UpdateState();try{SavePreferences();var target=await Task.Run(AppInstaller);Status("Horizon installed in your Start menu.",target);}catch(Exception ex){Status("The app could not be installed.",ex.Message);}finally{busy=false;await RefreshInstalled(true);UpdateState();}}
+  async Task InstallAppOnly(){if(busy)return;busy=true;UpdateState();try{SavePreferences();var target=await Task.Run(AppInstaller);Status("Horizon installed in your Start menu.",target);}catch(Exception ex){Status("The app could not be installed.",ex.Message);OfferSetupReport("Install Horizon app",ex.Message);}finally{busy=false;await RefreshInstalled(true);UpdateState();}}
   void Launch_Click(object s,RoutedEventArgs e){if(store==null||busy)return;if(!SavePending()){RestoreFromTray();return;}try{Process.Start(new ProcessStartInfo(Path.Combine(client,"Anarchy.exe")){WorkingDirectory=client,UseShellExecute=true});}catch(Exception ex){RestoreFromTray();Status("AO could not be launched.",ex.Message);}}
   void OpenData_Click(object s,RoutedEventArgs e){Process.Start(new ProcessStartInfo("explorer.exe","\""+App.StateRoot+"\""){UseShellExecute=true});}
   void SavePreferences(){File.WriteAllText(preferences,new JavaScriptSerializer().Serialize(new Dictionary<string,string>{{"client",client},{"work",SetupService.PackageRoot},{"autoUpdates",AutoUpdates.IsChecked==true?"true":"false"},{"minimizeToTray",MinimizeToTrayEnabled?"true":"false"}}));}
@@ -300,7 +304,7 @@ namespace Horizon {
    ShowPage("Updates");busy=true;StartSetupActivity("Applying the verified Horizon update…");UpdateState();UpdateProgress.Visibility=Visibility.Visible;UpdateProgress.IsIndeterminate=true;UpdateMessage.Text="Applying the verified Horizon update…";
    try{
     var ticket=await Task.Run(()=>UpdateService.ReadHandoff(App.UpdateTicket));await CompleteAppUpdate(ticket);
-   }catch(Exception ex){ReportSetupActivity(ex.Message,-1);UpdateMessage.Text="The app update could not finish.";UpdateDetail.Text=ex.Message;App.Trace("Update failed: "+ex.Message);}
+   }catch(Exception ex){ReportSetupActivity(ex.Message,-1);UpdateMessage.Text="The app update could not finish.";UpdateDetail.Text=ex.Message;App.Trace("Update failed: "+ex.Message);OfferSetupReport("Update Horizon",ex.Message);}
    finally{StopSetupActivity();busy=false;UpdateProgress.IsIndeterminate=false;UpdateProgress.Visibility=Visibility.Collapsed;UpdateState();}
    if(!appUpdateExit&&client.Length>0)await RefreshInstalled(true);
   }
@@ -334,8 +338,22 @@ namespace Horizon {
    if(target.Length>0)args+=" --client \""+target+"\"";
    appUpdateExit=true;try{UpdatedProcessStarter(installed,args);busy=false;UpdateWindowCloser();}catch{appUpdateExit=false;throw;}
   }
+  void OfferSetupReport(string action,string error){
+   string details=error.Length>1400?error.Substring(0,1400)+"…":error;
+   if(sendingReport){MessageBox.Show(this,details,"Horizon setup",MessageBoxButton.OK,MessageBoxImage.Information);return;}
+   if(!ConfirmSetupReport(details+"\n\nWould you like to review an issue report? You can choose whether to include logs before sending."))return;
+   ResetReport(reportAccepted);
+   reportSetupClient=client;
+   reportSetupGpuLog=IssueReports.SetupGpuLog(error);
+   if(string.IsNullOrWhiteSpace(IssueTitle.Text)||IssueTitle.Text=="Horizon issue")IssueTitle.Text="Horizon setup failed";
+   string summary="Setup action: "+action+"\n\n"+IssueReports.Scrub(details,client);
+   string draft=IssueDescription.Text.Trim();
+   IssueDescription.Text=(draft.Length==0?summary:draft+"\n\n"+summary);
+   ShowPage("Report issue");
+   PrepareReport_Click(null,null);
+  }
   void PrepareReport_Click(object s,RoutedEventArgs e){
-   if(sendingReport||reportAccepted)return;SetReportAccepted(false);try{preparedReport=IssueReports.Prepare(client,IssueTitle.Text,IssueDescription.Text,IncludeLogs.IsChecked==true);ReportPreview.Text=preparedReport.Body;ReportReviewBlock.Visibility=Visibility.Visible;SendReportButton.IsEnabled=true;OpenReportButton.IsEnabled=true;ReportMessage.Text="Review the report below. Send report emails these excerpts to dev@asyncstuff.com through asyncstuff.com. A ZIP is also saved locally.";}
+   if(sendingReport||reportAccepted)return;SetReportAccepted(false);try{preparedReport=IssueReports.Prepare(reportSetupClient??client,IssueTitle.Text,IssueDescription.Text,IncludeLogs.IsChecked==true,reportSetupGpuLog);ReportPreview.Text=preparedReport.Body;ReportReviewBlock.Visibility=Visibility.Visible;SendReportButton.IsEnabled=true;OpenReportButton.IsEnabled=true;ReportMessage.Text="Review the report below. Send report emails these excerpts to dev@asyncstuff.com through asyncstuff.com. A ZIP is also saved locally.";}
    catch(Exception ex){ReportMessage.Text=ex.Message;preparedReport=null;ReportReviewBlock.Visibility=Visibility.Collapsed;SendReportButton.IsEnabled=false;OpenReportButton.IsEnabled=false;}
   }
   void SetReportAccepted(bool accepted){
@@ -346,7 +364,7 @@ namespace Horizon {
   }
   void ResetReport(bool clearFields){
    preparedReport=null;SetReportAccepted(false);SendReportButton.IsEnabled=OpenReportButton.IsEnabled=false;ReportPreview.Clear();ReportReviewBlock.Visibility=Visibility.Collapsed;ReportMessage.Text="";
-   if(clearFields){IssueTitle.Clear();IssueDescription.Clear();IncludeLogs.IsChecked=true;IssueTitle.Focus();}
+   if(clearFields){reportSetupClient=null;reportSetupGpuLog=null;IssueTitle.Clear();IssueDescription.Clear();IncludeLogs.IsChecked=true;IssueTitle.Focus();}
   }
   async void SendReport_Click(object s,RoutedEventArgs e){
    if(sendingReport)return;if(reportAccepted){ResetReport(true);return;}if(preparedReport==null)return;

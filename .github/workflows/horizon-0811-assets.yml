@@ -1,0 +1,60 @@
+name: Assemble verified Horizon 0.8.11 assets
+on:
+  push:
+    branches: [codex/horizon-0811-assets]
+permissions:
+  contents: write
+concurrency:
+  group: horizon-0811-draft-assets
+  cancel-in-progress: false
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: Vitecval/ao-vk-live
+      EXPECTED_COMMIT: e60620cb90f10b85cb2f2b9dff8cbf3807c4fef2
+    steps:
+      - name: Check the unpublished release and source tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/releases/477540569 --jq '.draft')" = true
+          test "$(gh api repos/$GH_REPO/releases/477540569 --jq '.target_commitish')" = "$EXPECTED_COMMIT"
+          tag_object="$(gh api repos/$GH_REPO/git/ref/tags/v0.8.11 --jq '.object.sha')"
+          test "$(gh api repos/$GH_REPO/git/tags/$tag_object --jq '.object.sha')" = "$EXPECTED_COMMIT"
+      - name: Fetch verified inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release download v0.8.11 --pattern 'horizon-0811-transfer.part-*' --dir parts
+          cat parts/horizon-0811-transfer.part-* > horizon-0811-transfer.zip
+          echo 'e97e5e2c4813e1e86e89a3b248290017163f6be2d217d64df04807fe6acd5a60  horizon-0811-transfer.zip' | sha256sum --check
+          gh release download v0.8.10 --pattern ao-vk-live-0.6.0-preview.24-windows-x86-full-setup.zip --pattern ao-vk-live-0.6.0-preview.24-windows-x86-lite.zip --dir base
+      - name: Assemble exact locally tested bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -c "import zipfile; from pathlib import Path; z=zipfile.ZipFile('horizon-0811-transfer.zip'); Path('assemble.py').write_bytes(z.read('assemble.py'))"
+          python3 assemble.py
+          cd assembled
+          sha256sum --check SHA256SUMS.txt
+      - name: Upload assets to the draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/releases/477540569 --jq '.draft')" = true
+          release=$(gh api repos/$GH_REPO/releases/477540569)
+          for file in assembled/*; do
+            name=$(basename "$file")
+            if [ "$name" = ASSEMBLED.json ]; then continue; fi
+            sha=$(sha256sum "$file" | cut -d ' ' -f 1)
+            remote=$(jq -r --arg name "$name" '.assets[] | select(.name == $name) | .digest' <<< "$release")
+            if [ -n "$remote" ]; then
+              test "$remote" = "sha256:$sha"
+            else
+              gh release upload v0.8.11 "$file"
+            fi
+          done
+          gh api repos/$GH_REPO/releases/477540569 --jq '{draft, assets: [.assets[] | {name,size,state,digest}]}'

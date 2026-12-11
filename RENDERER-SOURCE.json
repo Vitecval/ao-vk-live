@@ -5,8 +5,8 @@
   "files": [
     {
       "path": "CMakeLists.txt",
-      "bytes": 35071,
-      "sha256": "4f52a75b8fe4032a9af07ae72a7de604488f29292714919d3cec7a6625e7d612"
+      "bytes": 35221,
+      "sha256": "e05be28e6b809658b94f97a0bbdb500eeeff3efd8bf97d26674957f87bbd682d"
     },
     {
       "path": "cmake/embed_file.cmake",
@@ -3300,8 +3300,8 @@
     },
     {
       "path": "tools/cache-warm.cpp",
-      "bytes": 3714,
-      "sha256": "8f59f1203bf5187a2d9e5aeef5d788ef2f1491a6b0c06feefa698e56f497875d"
+      "bytes": 4462,
+      "sha256": "25a54428b0ae97940866b697f1dc8f67c49597b6daa671eb7ad4ba37a23c4359"
     }
   ]
 }

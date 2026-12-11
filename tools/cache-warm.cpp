@@ -6,6 +6,21 @@
 #include <fstream>
 #include <filesystem>
 #include <string>
+
+static void LogHostMemory(const char* stage)
+{
+    MEMORYSTATUSEX memory{};
+    memory.dwLength = sizeof(memory);
+    if (GlobalMemoryStatusEx(&memory)) {
+        constexpr unsigned long long mib = 1ull << 20;
+        std::printf("setup helper memory (%s): %llu MiB free of %llu MiB virtual address space; "
+                    "%llu MiB available process commit, %llu MiB available physical memory\n",
+                    stage, memory.ullAvailVirtual / mib, memory.ullTotalVirtual / mib,
+                    memory.ullAvailPageFile / mib, memory.ullAvailPhys / mib);
+        std::fflush(stdout);
+    }
+}
+
 int wmain(int argc,wchar_t** argv) {
     if(argc!=3 || std::wstring(argv[1])!=L"--cache") {std::fprintf(stderr,"Usage: ao-vk-cache-warm --cache <file>\n");return 2;}
     rvk::SetLogSink([](const char* line){std::printf("%s\n",line);std::fflush(stdout);});
@@ -16,10 +31,15 @@ int wmain(int argc,wchar_t** argv) {
     // game/debug override (including "off") must not redirect the installer.
     if(_wputenv_s(L"RANDYVK_PIPELINE_CACHE",L"")!=0){std::fprintf(stderr,"Cannot select the requested cache destination.\n");return 2;}
     rvk::SetPipelineCachePath(automatic ? "" : requested.c_str());
+    LogHostMemory("before Vulkan setup");
     std::string cachePath;
     {
         rvk::Device device;std::string error;
-        if(!device.Init(nullptr,320,240,&error)){std::fprintf(stderr,"Cache preparation failed: %s\n",error.c_str());return 1;}
+        if (!device.Init(nullptr, 320, 240, &error)) {
+            LogHostMemory("after Vulkan setup failed");
+            std::fprintf(stderr, "Cache preparation failed: %s\n", error.c_str());
+            return 1;
+        }
         cachePath=device.PipelineCacheFilePath();
         using namespace rvk::d3d;
         device.SetHdr(true);device.SetShadows(true);device.SetKnob(rvk::Knob::WindowDepth,2);

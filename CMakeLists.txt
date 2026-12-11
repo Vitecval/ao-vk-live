@@ -221,6 +221,8 @@ add_executable(ao_vk_cache_warm tools/cache-warm.cpp proxy/native/stb_image.cpp)
 set_target_properties(ao_vk_cache_warm PROPERTIES OUTPUT_NAME "ao-vk-cache-warm")
 target_link_libraries(ao_vk_cache_warm PRIVATE rvk user32)
 target_include_directories(ao_vk_cache_warm PRIVATE third_party)
+# Driver shader compilation takes place inside this x86 process, before AO starts.
+target_link_options(ao_vk_cache_warm PRIVATE "/LARGEADDRESSAWARE")
 
 add_executable(ao_vk_prepare_materials tools/prepare-materials.cpp proxy/native/stb_image.cpp)
 set_target_properties(ao_vk_prepare_materials PROPERTIES OUTPUT_NAME "ao-vk-prepare-materials")

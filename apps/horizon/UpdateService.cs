@@ -21,17 +21,18 @@ namespace Horizon {
   public HorizonRelease Release;public string File="";
  }
  public static class UpdateService {
-  public const string VersionTag="v0.8.11";
+  public const string VersionTag="v0.8.11.2";
   public const string Repository="https://github.com/Vitecval/ao-vk-live";
   public const string DownloadName="Rubi-Ka-Horizon-Setup.exe";
   public const string PermanentDownload=Repository+"/releases/latest/download/"+DownloadName;
   const string Api="https://api.github.com/repos/Vitecval/ao-vk-live/releases/latest";
   static JavaScriptSerializer Json(){return new JavaScriptSerializer{MaxJsonLength=4000000};}
   internal static bool TryVersion(string tag,out Version version,out int preview){
-   version=null;preview=0;var m=Regex.Match(tag??"",@"^v?(\d+)\.(\d+)\.(\d+)(?:-preview\.(\d+))?$");if(!m.Success)return false;
-   if(!Version.TryParse(m.Groups[1]+"."+m.Groups[2]+"."+m.Groups[3],out version))return false;
-   if(m.Groups[4].Success){if(!int.TryParse(m.Groups[4].Value,out preview))return false;}else preview=int.MaxValue;
-   return version>=new Version(0,7,0);
+   version=null;preview=0;var m=Regex.Match(tag??"",@"^v?(\d+\.\d+\.\d+(?:\.\d+)?)(?:-preview\.(\d+))?$");if(!m.Success)return false;
+   if(!Version.TryParse(m.Groups[1].Value,out version))return false;
+   if(version.Revision<0)version=new Version(version.Major,version.Minor,version.Build,0);
+   if(m.Groups[2].Success){if(!int.TryParse(m.Groups[2].Value,out preview))return false;}else preview=int.MaxValue;
+   return version>=new Version(0,7,0,0);
   }
   internal static int Compare(string a,string b){Version av,bv;int ap,bp;if(!TryVersion(a,out av,out ap)||!TryVersion(b,out bv,out bp))throw new IOException("Unsupported Horizon release version.");int c=av.CompareTo(bv);return c!=0?c:ap.CompareTo(bp);}
   internal static HorizonRelease Select(string json){

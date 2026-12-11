@@ -27,6 +27,8 @@ namespace Horizon {
   public static async Task Run(string root){
    var json=new JavaScriptSerializer{MaxJsonLength=32000000};var cancel=CancellationToken.None;
    Check(UpdateService.Compare("v0.7.0","v0.7.0-preview.9")>0&&UpdateService.Compare("v0.7.10","v0.7.9")>0,"Semantic release comparison handles stable versions and multi-digit updates");
+   Check(UpdateService.Compare("v0.8.11","v0.8.11.0")==0&&UpdateService.Compare("v0.8.11.2","v0.8.11")>0&&UpdateService.Compare("v0.8.12","v0.8.11.2")>0,"Release comparison handles four-part versions");
+   Check(UpdateService.Select(json.Serialize(new[]{Release("v0.8.11"),Release("v0.8.11.2"),Release("v0.8.11.3",true)})).Tag=="v0.8.11.2","Update checks recognize a published four-part release");
    var releases=new[]{Release("v0.7.0"),Release("v0.8.0",false,true),Release("v0.7.1",true),Release("v0.7.2")};
    Check(UpdateService.Select(json.Serialize(releases)).Tag=="v0.7.2","Checks choose a complete stable release and ignore previews/drafts");
    var firstRelease=UpdateService.Select(json.Serialize(new[]{Release("v9.0.1")}));var newest=UpdateService.Select(json.Serialize(new[]{Release("v9.0.3")}));

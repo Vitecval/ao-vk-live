@@ -1,12 +1,12 @@
 {
   "format": 1,
   "normalization": "LF for text",
-  "rendererSha256": "096b8813692d14ad7fa463aefe9f0c058bf6f80162736239775e7575c38cfefd",
+  "rendererSha256": "2ae747e122fda6d98192a02f290bad3b439ae2eef92b2fd1c469151e776ed340",
   "files": [
     {
       "path": "CMakeLists.txt",
-      "bytes": 35016,
-      "sha256": "fa169d284fa418248a3fd6802e4a2637b5c1e844a01ca793d1efbcc5e416e379"
+      "bytes": 35071,
+      "sha256": "4f52a75b8fe4032a9af07ae72a7de604488f29292714919d3cec7a6625e7d612"
     },
     {
       "path": "cmake/embed_file.cmake",
@@ -1075,8 +1075,8 @@
     },
     {
       "path": "rvk/device.cpp",
-      "bytes": 134548,
-      "sha256": "efaa50299aec594a5b9b317d59562d05232e18069e4c5361441c821a380a17b1"
+      "bytes": 135982,
+      "sha256": "c6f497be74e04d448b1eb25a30b83b068a48aad0782fdfb568f4378253e36309"
     },
     {
       "path": "rvk/diag.cpp",
@@ -1090,8 +1090,8 @@
     },
     {
       "path": "rvk/draw.cpp",
-      "bytes": 287695,
-      "sha256": "77c0d6b28513a6ec20ccc62e884472d8d94613862cacda98a69e2371d06586af"
+      "bytes": 289528,
+      "sha256": "c523fb7e02ae6c9f567c00d7519d64df41357ac796d7e69b0c10e2abaa5dc24f"
     },
     {
       "path": "rvk/environment_materials.h",
@@ -1205,8 +1205,8 @@
     },
     {
       "path": "rvk/internal.h",
-      "bytes": 23244,
-      "sha256": "471d57070f7f8005bdb76fc11ecee3b56513767b44c6dbb61e408e72f5f28d7f"
+      "bytes": 24699,
+      "sha256": "4d9f07234f8d240a3a24b18ac312ea06d8e83720a161ac2465277197f07dbaaa"
     },
     {
       "path": "rvk/knobs.cpp",
@@ -1220,8 +1220,8 @@
     },
     {
       "path": "rvk/leaves.cpp",
-      "bytes": 45317,
-      "sha256": "6e755549d994029c1e4549d7b8b569bbf6b8597b7b956e0dc9f889aadc613aa8"
+      "bytes": 45420,
+      "sha256": "f08822f918ef60327bc36d83c46c9f1045a62508a42dc12ef932064ca7b0b88b"
     },
     {
       "path": "rvk/lightning_policy.h",
@@ -1315,8 +1315,8 @@
     },
     {
       "path": "rvk/prepass.cpp",
-      "bytes": 30373,
-      "sha256": "393763417b6bb41be7dd50ba26122fccd05a072604aad821d904393a62be13fd"
+      "bytes": 31265,
+      "sha256": "559f0fd559e3664801e8cd6b75fa6229b5dea31dbc7f4e1b5f8ede6e110781d3"
     },
     {
       "path": "rvk/presentation_policy.h",
@@ -1375,8 +1375,8 @@
     },
     {
       "path": "rvk/rvk.h",
-      "bytes": 303632,
-      "sha256": "f31a1c8b9d141a8893d409165a6782030ed0629c6ea53c179fe2ffb6ad5bfec2"
+      "bytes": 303862,
+      "sha256": "b6cf5b1434ecf413f6718d68288cb42d51b31854e879a35a14de4667f67efa14"
     },
     {
       "path": "rvk/sand_map.cpp",
@@ -1615,8 +1615,8 @@
     },
     {
       "path": "rvk/shaders/ffp.vert",
-      "bytes": 30291,
-      "sha256": "08782593fbc1425a57951f5498d4ca7a37830656468345e3a7d2f5065e31e548"
+      "bytes": 31052,
+      "sha256": "8f00a6773d908f141ae98445ef7e812aa63b0aba9f7b2a03cdf76a38d778ab4b"
     },
     {
       "path": "rvk/shaders/ffp_glow.frag",
@@ -2005,8 +2005,8 @@
     },
     {
       "path": "rvk/shadow.cpp",
-      "bytes": 113722,
-      "sha256": "2215b97bade8d376ffc47227dc0eab48aefa25b6293af4c375c68da8807911b4"
+      "bytes": 114871,
+      "sha256": "df225951d671ea431bc729e1892c10deede9b81200cd329e8d15528b359fb828"
     },
     {
       "path": "rvk/shadow_camera.h",
@@ -2140,8 +2140,8 @@
     },
     {
       "path": "rvk/vk.h",
-      "bytes": 5225,
-      "sha256": "b7c7b0f9fa66a8cba4bc8e89abda93eb2d36eb4040d44c533dcdc130f168eaac"
+      "bytes": 5258,
+      "sha256": "866ae822d2c79660e0bca9a3e6afa7066a515dcb401eca6614bc1aeae07d03e4"
     },
     {
       "path": "rvk/vma.cpp",
@@ -3302,16 +3302,6 @@
       "path": "tools/cache-warm.cpp",
       "bytes": 3714,
       "sha256": "8f59f1203bf5187a2d9e5aeef5d788ef2f1491a6b0c06feefa698e56f497875d"
-    },
-    {
-      "path": "tools/gen_ffx_shaders.py",
-      "bytes": 11340,
-      "sha256": "d86462d169f097db73ac2b2c4aebf0223319b36ea49cea17f4bbf2f492afa630"
-    },
-    {
-      "path": "tools/gen_fsr2_shaders.py",
-      "bytes": 6793,
-      "sha256": "9378a198e17595fa8c03c67fc841c811242bfdca41207e3df2b8f32931b6b9db"
     }
   ]
 }

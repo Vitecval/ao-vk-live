@@ -36,7 +36,17 @@ namespace Horizon {
   public static List<Choice> Choices(string key){Choice[] values;return named.TryGetValue(key,out values)?values.Select(c=>new Choice{Value=c.Value,Label=c.Label}).ToList():null;}
   public static string Category(Setting setting){return setting.key=="RVK_DayCycle"||setting.key=="RVK_InstantTime"?"Sunlight":shared.ContainsKey(setting.key)||setting.key=="RVK_TerraBlend"?"Terrain":setting.section;}
   public static string Parent(Setting setting){return shared.ContainsKey(setting.key)?setting.key=="RVK_CliffRock"?"RVK_CliffTex":"RVK_TerraBlend":setting.parent;}
-  public static string Title(string key){string name;if(shared.TryGetValue(key,out name))return "SharedGround+ "+name;if(key=="RVK_DayCycle")return "Sunlight";return key=="RVK_TerraBlend"?"Terrain rendering":null;}
+  public static string Title(string key){
+   string name;
+   if(shared.TryGetValue(key,out name))return "SharedGround+ "+name;
+   switch(key){
+    case "RVK_DayCycle":return "Sunlight";
+    case "RVK_TerraBlend":return "Terrain rendering";
+    case "RVK_ViewRange":return "View distance";
+    case "RVK_DetailRange":return "Rock and shrub distance";
+    default:return null;
+   }
+  }
   public static string Help(Setting setting){
    if(setting.key=="RVK_DayCycle")return "Original sunlight or the brighter Enhanced Daylight look. The normal day and night clock continues; existing custom clock preferences are retained.";
    if(setting.key=="RVK_TerraBlend")return "Choose Original, Shared Ground or SharedGround+. Shared terrain uses AnarchyHD world textures. Choosing a mode replaces the legacy Enhanced Ground override; other terrain preferences are kept.";

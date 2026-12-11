@@ -22,6 +22,9 @@ namespace Horizon {
    {"RVK_LeafDensity",new[]{C(.5,"Light foliage"),C(1,"Natural foliage"),C(1.5,"Full foliage"),C(2,"Dense foliage")}}
   };
   static readonly Dictionary<string,string> descriptions=new Dictionary<string,string>{
+   {"RVK_ViewRange","Scales how far you can see. At 1×, AO uses its original view distance."},
+   {"RVK_DetailRange","Scales how far away AO shows rocks and shrubs. Higher values can cost performance."},
+   {"RVK_SceneryDist","Extends scenery within loaded areas. Buildings and trees reach up to 3×, and rocks and shrubs up to 2×."},
    {"RVK_VisualStyle","Horizon keeps Rubi-Ka's natural mood. Cyberpunk adds stronger city lighting, neon and atmosphere."},
    {"RVK_StylePower","How strongly the selected world style changes the lighting, colours and reflections."},
    {"RVK_Darkness","How much detail remains visible at night and in dim interiors. Brighter settings are easier to see; darker settings feel moodier."},
@@ -95,13 +98,44 @@ namespace Horizon {
    if(t.Contains("duration")||t.Contains("length"))return Tuple.Create("Shorter","Longer");
    return Tuple.Create("Less","More");
   }
-  public static string Value(Setting s){if(s.type==4)return "#"+s.DisplayValue;var n=s.Value.ToString("0.##",CultureInfo.InvariantCulture);if(s.key=="RVK_RenderScale")return n+"%";
-   if(s.min==0&&Math.Abs(s.max-1)<.00001)return (s.Value*100).ToString("0.##",CultureInfo.InvariantCulture)+"%";
-   string title=s.Title.ToLowerInvariant();if(title.Contains("distance")||title.Contains("range")&&s.max>20||title.Contains("height"))return n+" m";
-   if(title.Contains("angle"))return n+"°";return n;
+  static readonly HashSet<string> multipliers=new HashSet<string>{
+   "RVK_DetailRange","RVK_ViewRange","RVK_SceneryDist","RVK_WaterWaves",
+   "RVK_DepthSteps","RVK_NormalStr","RVK_GrassBright","RVK_LeafSize","RVK_LeafDensity",
+   "RVK_SmokeThick","RVK_SmokeLife","RVK_SkyBright","RVK_StarBright","RVK_Galaxy","RVK_Meteors",
+   "RVK_Aurora","RVK_Rainbow","RVK_CloudMorph","RVK_CloudNight","RVK_CloudLow","RVK_CloudSheet",
+   "RVK_HeatFlash","RVK_WindStorm","RVK_StormDebris","RVK_StormBolt","RVK_RainWet",
+   "RVK_StormDark","RVK_RainVeils","RVK_RainFog","RVK_Lightning","RVK_SandHaze","RVK_SandBlow",
+   "RVK_DarkFloor","RVK_TimeSpeed"
+  };
+  static readonly HashSet<string> distances=new HashSet<string>{
+   "RVK_GrassDist","RVK_GrassHeight","RVK_LeafDist","RVK_FolDither","RVK_FoliageLod","RVK_SunDist",
+   "RVK_HazeStart","RVK_HazeEnd","RVK_FogRange","RVK_FogClear","RVK_DofFocus","RVK_TessDist",
+   "RVK_AoRadius","RVK_GiRadius","RVK_MBlurNear","RVK_PartAbsSize","RVK_PartScale"
+  };
+  static bool IsFraction(Setting s){return s.min==0&&Math.Abs(s.max-1)<.00001;}
+  static string Unit(Setting s){
+   if(multipliers.Contains(s.key))return "×";
+   if(distances.Contains(s.key))return " m";
+   if(s.key=="RVK_WakeSpeed")return " m/s";
+   return s.key=="RVK_RenderScale"||IsFraction(s)?"%":"";
   }
-  public static string ExactText(Setting s){if(s.type==4)return s.DisplayValue;return s.min==0&&Math.Abs(s.max-1)<.00001?(s.Value*100).ToString("0.#######",CultureInfo.InvariantCulture)+"%":s.Value.ToString("0.#########",CultureInfo.InvariantCulture);}
-  public static double ParseExact(Setting s,string text){if(s.min==0&&Math.Abs(s.max-1)<.00001&&text.Trim().EndsWith("%"))return double.Parse(text.Trim().TrimEnd('%'),CultureInfo.InvariantCulture)/100;return s.Parse(text);}
+  static string Formatted(Setting s,double value,string format){
+   string unit=Unit(s);
+   if(unit=="%"&&IsFraction(s))value*=100;
+   return value.ToString(format,CultureInfo.InvariantCulture)+unit;
+  }
+  public static string Value(Setting s){return s.type==4?"#"+s.DisplayValue:Formatted(s,s.Value,"0.##");}
+  public static string ExactText(Setting s){return ExactText(s,s.Value);}
+  public static string ExactText(Setting s,double value){return s.type==4?((int)value).ToString("X6",CultureInfo.InvariantCulture):Formatted(s,value,"0.#########");}
+  public static double ParseExact(Setting s,string text){
+   text=text.Trim();
+   if(s.type==4)return s.Parse(text);
+   string unit=Unit(s).Trim();
+   if(unit=="×"&&text.EndsWith("x",StringComparison.OrdinalIgnoreCase))return s.Parse(text.Substring(0,text.Length-1));
+   if(unit.Length==0||!text.EndsWith(unit,StringComparison.OrdinalIgnoreCase))return s.Parse(text);
+   double value=s.Parse(text.Substring(0,text.Length-unit.Length));
+   return unit=="%"&&IsFraction(s)?value/100:value;
+  }
  }
 
  // Small teaching diagrams, never presented as actual AO screenshots.

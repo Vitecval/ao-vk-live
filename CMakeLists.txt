@@ -112,7 +112,7 @@ foreach(shader ffp.vert ffp.tesc ffp.tese ffp.frag ffp_glow.frag ffp_nocut.frag 
 endforeach()
 
 # Variants built from another shader with a define: output name, source, define.
-foreach(entry "leaf.vert|ffp.vert|RVK_LEAF" "leaf_shadow.vert|shadow.vert|RVK_LEAF" "smoke_half.frag|smoke.frag|RVK_SMOKE_HALF" "cloud_half.frag|cloud.frag|RVK_CLOUD_HALF" "cloud_layer_shadow.frag|cloud_layer.frag|RVK_CLOUD_SHADOW" "cloud_layer_sunray.frag|cloud_layer.frag|RVK_CLOUD_SUNRAY" "rain_near.frag|rain.frag|RVK_RAIN_NEAR")
+foreach(entry "leaf.vert|ffp.vert|RVK_LEAF" "ffp_fixed_input.vert|ffp.vert|RVK_FIXED_VERTEX_INPUT" "leaf_shadow.vert|shadow.vert|RVK_LEAF" "smoke_half.frag|smoke.frag|RVK_SMOKE_HALF" "cloud_half.frag|cloud.frag|RVK_CLOUD_HALF" "cloud_layer_shadow.frag|cloud_layer.frag|RVK_CLOUD_SHADOW" "cloud_layer_sunray.frag|cloud_layer.frag|RVK_CLOUD_SUNRAY" "rain_near.frag|rain.frag|RVK_RAIN_NEAR")
     string(REPLACE "|" ";" variant "${entry}")
     list(GET variant 0 name)
     list(GET variant 1 shader)

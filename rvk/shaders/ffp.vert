@@ -5,7 +5,22 @@
 float PointShadow(Light l, vec3 posW, vec3 normalW, float nl) { return 1.0; }
 #include "lighting.glsl"
 
-#ifndef RVK_LEAF
+#if defined(RVK_FIXED_VERTEX_INPUT)
+layout(location = 0) in vec3 fixedPosition;
+layout(location = 1) in float fixedPositionW;
+layout(location = 2) in vec3 inNormal;
+layout(location = 3) in vec4 inDiffuse;
+layout(location = 4) in vec4 inSpecular;
+layout(location = 5) in float tex0X;
+layout(location = 6) in float tex0Y;
+layout(location = 7) in float tex0Z;
+layout(location = 8) in float tex0W;
+layout(location = 9) in float tex1X;
+layout(location = 10) in float tex1Y;
+layout(location = 11) in float tex1Z;
+layout(location = 12) in float tex1W;
+vec4 inPos, inTex0, inTex1;
+#elif !defined(RVK_LEAF)
 layout(location = 0) in vec4 inPos;
 layout(location = 1) in vec3 inNormal;
 layout(location = 2) in vec4 inDiffuse;
@@ -313,6 +328,11 @@ vec4 TexCoord(uint stage, uint fvf, vec3 posV, vec3 normalV)
 
 void main()
 {
+#ifdef RVK_FIXED_VERTEX_INPUT
+    inPos = vec4(fixedPosition, fixedPositionW);
+    inTex0 = vec4(tex0X, tex0Y, tex0Z, tex0W);
+    inTex1 = vec4(tex1X, tex1Y, tex1Z, tex1W);
+#endif
 #ifndef RVK_LEAF
     // The fixed-function path also draws point lists. Vulkan requires the
     // vertex shader to write PointSize when maintenance5 is not enabled.

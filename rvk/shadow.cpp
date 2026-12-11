@@ -373,10 +373,13 @@ bool Device::CreateShadowResources(std::string* error)
         {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_FRAGMENT_BIT, frag, "main", nullptr},
     };
     VkDynamicState dynamic[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_PRIMITIVE_TOPOLOGY,
-                                VK_DYNAMIC_STATE_VERTEX_INPUT_EXT, VK_DYNAMIC_STATE_DEPTH_BIAS};
+                                VK_DYNAMIC_STATE_DEPTH_BIAS, m_dynamicVertexInput ? VK_DYNAMIC_STATE_VERTEX_INPUT_EXT
+                                                                                : VK_DYNAMIC_STATE_VERTEX_INPUT_BINDING_STRIDE};
     VkPipelineDynamicStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
     ds.dynamicStateCount = sizeof(dynamic) / sizeof(dynamic[0]);
     ds.pDynamicStates = dynamic;
+    const detail::FixedVertexInput fixedInput(kFixedShadowVertexFormats);
+    const auto vertexInput = fixedInput.State();
     VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
     ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
     VkPipelineViewportStateCreateInfo vp{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
@@ -400,6 +403,7 @@ bool Device::CreateShadowResources(std::string* error)
         gi.pNext = &rendering;
         gi.stageCount = alphaTest ? 2 : 1;
         gi.pStages = stages;
+        gi.pVertexInputState = m_dynamicVertexInput ? nullptr : &vertexInput;
         gi.pInputAssemblyState = &ia;
         gi.pViewportState = &vp;
         gi.pRasterizationState = &rs;
@@ -424,6 +428,11 @@ bool Device::CreateShadowResources(std::string* error)
         gi.pNext = &rendering;
         gi.stageCount = 2;
         gi.pStages = lstages;
+        const VkPipelineVertexInputStateCreateInfo emptyInput{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+        if (!m_dynamicVertexInput) {
+            --ds.dynamicStateCount;
+            gi.pVertexInputState = &emptyInput;
+        }
         gi.pInputAssemblyState = &ia;
         gi.pViewportState = &vp;
         gi.pRasterizationState = &rs;
@@ -1441,7 +1450,8 @@ void Device::BindShadowItem(VkCommandBuffer cmd, ShadowBind& bind, const ShadowI
         vkCmdSetPrimitiveTopology(cmd, TopologyOf(item.primitive));
         bind.primitive = item.primitive;
     }
-    if (item.stride != bind.stride || item.texOffset != bind.texOffset) {
+    const bool layoutChanged = item.stride != bind.stride || item.texOffset != bind.texOffset;
+    if (m_dynamicVertexInput && layoutChanged) {
         VkVertexInputBindingDescription2EXT vbind[2] = {
             {VK_STRUCTURE_TYPE_VERTEX_INPUT_BINDING_DESCRIPTION_2_EXT, nullptr, 0, item.stride, VK_VERTEX_INPUT_RATE_VERTEX, 1},
             {VK_STRUCTURE_TYPE_VERTEX_INPUT_BINDING_DESCRIPTION_2_EXT, nullptr, 1, 0, VK_VERTEX_INPUT_RATE_VERTEX, 1},
@@ -1452,8 +1462,6 @@ void Device::BindShadowItem(VkCommandBuffer cmd, ShadowBind& bind, const ShadowI
         };
         if (item.texOffset >= 0) { attrs[1].binding = 0; attrs[1].offset = uint32_t(item.texOffset); }
         vkCmdSetVertexInputEXT(cmd, 2, vbind, 2, attrs);
-        bind.stride = item.stride;
-        bind.texOffset = item.texOffset;
     }
     // Every caster binds a texture: the vertex shader may read it (sway.glsl); casters without one get a stand-in.
     Texture* texture = item.texture ? (item.texture->m_albedoMap && m_pbr.albedoMaps && !item.texture->m_preserveAlbedoAlpha
@@ -1470,12 +1478,21 @@ void Device::BindShadowItem(VkCommandBuffer cmd, ShadowBind& bind, const ShadowI
     }
     // Ring casters address their data inside the ring bound at offset 0; cached ones have their own buffer.
     VkBuffer vb = item.buffer ? item.buffer : m_frames[m_frameIndex].ring;
-    if (vb != bind.vb) {
+    if (!m_dynamicVertexInput && (vb != bind.vb || layoutChanged)) {
+        const bool hasTexCoord = item.texOffset >= 0;
+        const VkBuffer buffers[] = {vb, hasTexCoord ? vb : m_nullBuffer};
+        const VkDeviceSize offsets[] = {0, hasTexCoord ? VkDeviceSize(item.texOffset) : 0};
+        const VkDeviceSize strides[] = {item.stride, hasTexCoord ? item.stride : 0};
+        vkCmdBindVertexBuffers2(cmd, 0, 2, buffers, offsets, nullptr, strides);
+        bind.vb = vb;
+    } else if (vb != bind.vb) {
         VkBuffer buffers[2] = {vb, m_nullBuffer};
         VkDeviceSize offsets[2] = {0, 0};
         vkCmdBindVertexBuffers(cmd, 0, 2, buffers, offsets);
         bind.vb = vb;
     }
+    bind.stride = item.stride;
+    bind.texOffset = item.texOffset;
     if (item.indexCount) {
         bool cached = item.buffer && !item.ibBuffer;
         VkBuffer ib = item.ibBuffer ? item.ibBuffer : vb;

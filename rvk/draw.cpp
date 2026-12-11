@@ -2199,6 +2199,33 @@ void Device::SetVertexInput(VkCommandBuffer cmd, uint32_t fvf, uint32_t stride)
     vkCmdSetVertexInputEXT(cmd, 2, bindings, 6, attrs);
 }
 
+void Device::BindFixedVertexInput(VkCommandBuffer cmd, VkBuffer vb, uint32_t fvf, uint32_t stride) const
+{
+    const FvfLayout layout = DecodeFvf(fvf);
+    constexpr size_t count = kFixedSceneVertexFormats.size();
+    VkBuffer buffers[count] = {};
+    VkDeviceSize offsets[count] = {}, strides[count] = {};
+    const auto bind = [&](size_t slot, int offset, VkDeviceSize missing = 0) {
+        buffers[slot] = offset >= 0 ? vb : m_nullBuffer;
+        offsets[slot] = offset >= 0 ? VkDeviceSize(offset) : missing;
+        strides[slot] = offset >= 0 ? stride : 0;
+    };
+    bind(0, layout.offset[0]);
+    bind(1, layout.format[0] == VK_FORMAT_R32G32B32A32_SFLOAT ? 12 : -1, kVertexDefaultOne);
+    bind(2, layout.offset[1]);
+    bind(3, layout.offset[2]);
+    bind(4, layout.offset[3]);
+    // Short float vectors have implicit (0, 0, 0, 1) components. An absent texture coordinate is all zeros.
+    constexpr int components[] = {2, 3, 4, 1};  // D3D TEXCOORDSIZE encodings
+    for (unsigned tex = 0; tex < 2; ++tex) {
+        const int offset = layout.offset[4 + tex];
+        const int size = offset >= 0 ? components[(fvf >> (16 + 2 * tex)) & 3] : 0;
+        for (int part = 0; part < 4; ++part)
+            bind(5 + 4 * tex + part, part < size ? offset + part * 4 : -1, size && part == 3 ? kVertexDefaultOne : 0);
+    }
+    vkCmdBindVertexBuffers2(cmd, 0, uint32_t(count), buffers, offsets, nullptr, strides);
+}
+
 void Device::ApplyDynamicState(uint32_t primitive, uint32_t fvf, uint32_t stride, bool windowGlow)
 {
     VkCommandBuffer cmd = m_frames[m_frameIndex].main;
@@ -2455,16 +2482,22 @@ void Device::ApplyDynamicState(uint32_t primitive, uint32_t fvf, uint32_t stride
         }
     }
 
-    if (c.fvf != fvf) {
+    if (m_dynamicVertexInput && (c.fvf != fvf || c.stride != stride)) {
         SetVertexInput(cmd, fvf, stride);
         c.fvf = fvf;
+        c.stride = stride;
     }
 }
 
-void Device::BindGeometry(VkCommandBuffer cmd, VkBuffer vb, VkBuffer ib)
+void Device::BindGeometry(VkCommandBuffer cmd, VkBuffer vb, VkBuffer ib, uint32_t fvf, uint32_t stride)
 {
     StateCache& c = m_cache;
-    if (c.vb != vb) {
+    if (!m_dynamicVertexInput && (c.vb != vb || c.fvf != fvf || c.stride != stride)) {
+        BindFixedVertexInput(cmd, vb, fvf, stride);
+        c.vb = vb;
+        c.fvf = fvf;
+        c.stride = stride;
+    } else if (c.vb != vb) {
         VkBuffer buffers[2] = {vb, m_nullBuffer};
         VkDeviceSize offsets[2] = {0, 0};
         vkCmdBindVertexBuffers(cmd, 0, 2, buffers, offsets);
@@ -2592,7 +2625,7 @@ void Device::FlushEdges()
         for (int i = 0; i < 7; ++i) m_rs[keys[i]] = values[i];
         m_viewport = e.viewport;
         ApplyDynamicState(e.primitive, e.fvf, e.stride);
-        BindGeometry(cmd, e.vb, e.ib);
+        BindGeometry(cmd, e.vb, e.ib, e.fvf, e.stride);
         BindSceneArena(cmd);
         PushDrawSet(cmd, e.frameLights, e.prevBuffer, e.prevOffset, e.prevBytes, e.smoothBuffer, e.smoothOffset,
                     e.smoothBytes);
@@ -4616,13 +4649,13 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
     // The draw's buffers: the particles' own, a static snapshot's arena chunk (its indices retained there or in the
     // ring), a skinned piece's arena and mesh, or the ring.
     if (m_external)
-        BindGeometry(cmd, m_external->vertices, m_external->indices);
+        BindGeometry(cmd, m_external->vertices, m_external->indices, fvf, layout.stride);
     else if (m_drawStaticBuffer)
-        BindGeometry(cmd, m_drawStaticBuffer, indices ? (staticIb ? staticIb : f.ring) : VK_NULL_HANDLE);
+        BindGeometry(cmd, m_drawStaticBuffer, indices ? (staticIb ? staticIb : f.ring) : VK_NULL_HANDLE, fvf, layout.stride);
     else if (m_drawGpu)
-        BindGeometry(cmd, m_frames[m_frameIndex].skinArena, m_drawGpu->mesh->buffer);
+        BindGeometry(cmd, m_frames[m_frameIndex].skinArena, m_drawGpu->mesh->buffer, fvf, layout.stride);
     else
-        BindGeometry(cmd, f.ring, f.ring);
+        BindGeometry(cmd, f.ring, f.ring, fvf, layout.stride);
     BindSceneArena(cmd);
     PushDrawSet(cmd, frameLightsOffset, prevPositionsBuffer, prevPositionsOffset, prevPositionsBytes, smoothBuffer,
                 smoothOffset, smoothBytes);

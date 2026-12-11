@@ -1182,6 +1182,7 @@ private:
     struct StateCache {
         bool valid = false;
         uint32_t topologyClass = ~0u, topology = ~0u, fvf = ~0u;
+        uint32_t stride = 0;
         uint32_t cull = ~0u, depthTest = ~0u, depthWrite = ~0u, depthOp = ~0u, blendEnable = ~0u, src = ~0u, dst = ~0u;
         uint32_t depthBounds = ~0u;              // the bounds test on (the backdrop cull)
         float depthBoundsZ = -1.0f;              // ... at [z, z] for this z
@@ -1235,7 +1236,7 @@ private:
     void ApplyDynamicState(uint32_t primitive, uint32_t fvf, uint32_t stride, bool windowGlow = false);
     // The draw's vertex buffer (slot 0; slot 1 is the null buffer) and index buffer (null: leave it), each bound only
     // when it differs from what is (StateCache): every bind is a call into the driver (through Wine's 32/64-bit thunk).
-    void BindGeometry(VkCommandBuffer cmd, VkBuffer vb, VkBuffer ib);
+    void BindGeometry(VkCommandBuffer cmd, VkBuffer vb, VkBuffer ib, uint32_t fvf, uint32_t stride);
     StateCache m_cache;
     // The big constant block is reused while nothing that feeds it changes (m_constantsDirty) and the ring
     // it lives in hasn't been restarted (m_ringGeneration counts restarts).
@@ -2247,6 +2248,7 @@ private:
         bool bound = false;                      // pipeline, front face, depth state, arrays, set 1
         int pipeline = -1;                       // bound: 0 the plain pipeline, 1 the cut-out one
         uint32_t topology = ~0u, cull = ~0u, fvf = ~0u;
+        uint32_t stride = 0;
         VkViewport viewport{};
         VkRect2D scissor{};
         VkBuffer vb = VK_NULL_HANDLE, ib = VK_NULL_HANDLE;
@@ -2291,6 +2293,7 @@ private:
     void ViewportState(VkViewport* vp, VkRect2D* scissor) const;
     Rect SceneRect(const Rect& r) const;         // back-buffer pixels -> the scene's (RVK_RenderScale)
     static void SetVertexInput(VkCommandBuffer cmd, uint32_t fvf, uint32_t stride);
+    void BindFixedVertexInput(VkCommandBuffer cmd, VkBuffer vb, uint32_t fvf, uint32_t stride) const;
     Texture* m_contactTex[2] = {};               // half resolution: contact shadow (1 = lit), view depth (ping-pong)
     VkPipeline m_contactPipeline = VK_NULL_HANDLE;
     bool RenderContactShadows(VkCommandBuffer cmd);
@@ -3413,6 +3416,7 @@ private:
                         uint32_t& vertexCount, const uint16_t*& indices, uint32_t& indexCount);
     float m_drawSway[4] = {};                    // the current draw's sway (for its shadow caster)
     bool m_dynamicWriteMask = false;             // per-draw colour write masks (extended dynamic state 3)
+    bool m_dynamicVertexInput = false;
     void FrameLightMask(uint32_t fvf, uint32_t stride, const void* vertices, uint32_t vertexCount, uint32_t out[4]);
     struct LightSphere { float x, y, z, r2; };
     std::vector<LightSphere> m_frameLightSpheres;  // the frame lights' spheres in FrameLights order (light masks)

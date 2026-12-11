@@ -103,6 +103,7 @@
     X(vkCmdPipelineBarrier2) \
     X(vkCmdBindPipeline) \
     X(vkCmdBindVertexBuffers) \
+    X(vkCmdBindVertexBuffers2) \
     X(vkCmdBindIndexBuffer) \
     X(vkCmdPushDescriptorSetKHR) \
     X(vkCreateQueryPool) \

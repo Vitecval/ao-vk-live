@@ -241,6 +241,34 @@ struct FvfLayout {
 };
 FvfLayout DecodeFvf(uint32_t fvf);
 
+// With fixed vertex input, each shader attribute has its own binding. The D3D layout supplies
+// the starting offset and stride when the buffer is bound.
+template<size_t N>
+struct FixedVertexInput {
+    explicit FixedVertexInput(const std::array<VkFormat, N>& formats)
+    {
+        for (uint32_t i = 0; i < N; ++i) {
+            bindings[i] = {i, 0, VK_VERTEX_INPUT_RATE_VERTEX};
+            attributes[i] = {i, i, formats[i], 0};
+        }
+    }
+    VkPipelineVertexInputStateCreateInfo State() const
+    {
+        return {VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO, nullptr, 0,
+                uint32_t(N), bindings.data(), uint32_t(N), attributes.data()};
+    }
+    std::array<VkVertexInputBindingDescription, N> bindings{};
+    std::array<VkVertexInputAttributeDescription, N> attributes{};
+};
+// Locations in ffp_fixed_input.vert and shadow.vert.
+inline constexpr std::array kFixedSceneVertexFormats{
+    VK_FORMAT_R32G32B32_SFLOAT, VK_FORMAT_R32_SFLOAT, VK_FORMAT_R32G32B32_SFLOAT,
+    VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_B8G8R8A8_UNORM,
+    VK_FORMAT_R32_SFLOAT, VK_FORMAT_R32_SFLOAT, VK_FORMAT_R32_SFLOAT, VK_FORMAT_R32_SFLOAT,
+    VK_FORMAT_R32_SFLOAT, VK_FORMAT_R32_SFLOAT, VK_FORMAT_R32_SFLOAT, VK_FORMAT_R32_SFLOAT};
+inline constexpr std::array kFixedShadowVertexFormats{VK_FORMAT_R32G32B32_SFLOAT, VK_FORMAT_R32G32_SFLOAT};
+inline constexpr VkDeviceSize kVertexDefaultOne = 64;  // following the null buffer's 64 zero bytes
+
 // A ground chunk's texture coordinates fitted to the world (terrain.cpp; TerrainFit in rvk.h).
 TerrainFit FitTerrain(const void* vertices, uint32_t vertexCount, const FvfLayout& layout, const uint16_t* indices,
                       uint32_t indexCount);

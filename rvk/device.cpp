@@ -93,6 +93,9 @@ namespace {
 const uint32_t kVertSpirv[] = {
 #include "ffp.vert.inc"
 };
+const uint32_t kFixedVertSpirv[] = {
+#include "ffp_fixed_input.vert.inc"
+};
 const uint32_t kLeafVertSpirv[] = {             // ffp.vert built with RVK_LEAF: a canopy's leaves (leaves.cpp)
 #include "leaf.vert.inc"
 };
@@ -547,16 +550,15 @@ std::string RequiredDeviceSupport(VkPhysicalDevice gpu,const VkPhysicalDevicePro
     if(vk::vkEnumerateDeviceExtensionProperties(gpu,nullptr,&count,extensions.data())!=VK_SUCCESS)return "cannot query device extensions";
     const auto has=[&](const char* name){return std::any_of(extensions.begin(),extensions.end(),[&](const auto& e){return std::strcmp(e.extensionName,name)==0;});};
     for(const char* name:{VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME,VK_EXT_EXTENDED_DYNAMIC_STATE_3_EXTENSION_NAME,
-                         VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME,VK_EXT_ROBUSTNESS_2_EXTENSION_NAME})
+                         VK_EXT_ROBUSTNESS_2_EXTENSION_NAME})
         if(!has(name))return std::string("device extension missing: ")+name;
     if(present&&!has(VK_KHR_SWAPCHAIN_EXTENSION_NAME))return "device extension missing: " VK_KHR_SWAPCHAIN_EXTENSION_NAME;
-    VkPhysicalDeviceVertexInputDynamicStateFeaturesEXT vertex{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VERTEX_INPUT_DYNAMIC_STATE_FEATURES_EXT};
     VkPhysicalDeviceExtendedDynamicState3FeaturesEXT blend{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_3_FEATURES_EXT};
     VkPhysicalDeviceRobustness2FeaturesEXT robust{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT};
     VkPhysicalDeviceDescriptorIndexingFeatures indexing{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES};
     VkPhysicalDeviceVulkan13Features v13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
     VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
-    features.pNext=&v13;v13.pNext=&indexing;indexing.pNext=&robust;robust.pNext=&blend;blend.pNext=&vertex;
+    features.pNext=&v13;v13.pNext=&indexing;indexing.pNext=&robust;robust.pNext=&blend;
     vk::vkGetPhysicalDeviceFeatures2(gpu,&features);
     VkPhysicalDeviceVulkan11Properties p11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_PROPERTIES};
     VkPhysicalDeviceVulkan12Properties p12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES};
@@ -564,7 +566,7 @@ std::string RequiredDeviceSupport(VkPhysicalDevice gpu,const VkPhysicalDevicePro
     vk::vkGetPhysicalDeviceProperties2(gpu,&p2);
     if(!v13.dynamicRendering||!v13.synchronization2||!v13.shaderDemoteToHelperInvocation||
        !blend.extendedDynamicState3ColorBlendEnable||!blend.extendedDynamicState3ColorBlendEquation||
-       !vertex.vertexInputDynamicState||!features.features.imageCubeArray||
+       !features.features.imageCubeArray||
        !(p11.subgroupSupportedStages&VK_SHADER_STAGE_FRAGMENT_BIT)||!(p11.subgroupSupportedOperations&VK_SUBGROUP_FEATURE_QUAD_BIT))
         return "required Vulkan rendering features missing";
     if(!features.features.independentBlend)return "required Vulkan feature missing (independent attachment blending)";
@@ -664,7 +666,6 @@ bool Device::CreateLogicalDevice(std::string* error)
     };
     std::vector<const char*> extensions = {VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME,
                                            VK_EXT_EXTENDED_DYNAMIC_STATE_3_EXTENSION_NAME,
-                                           VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME,
                                            VK_EXT_ROBUSTNESS_2_EXTENSION_NAME};   // nullDescriptor: empty bindless slots
     // The driver's own usage and budget per memory heap (the GPU memory report, diag.cpp GpuMemoryReport).
     m_memoryBudget = has(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
@@ -698,9 +699,16 @@ bool Device::CreateLogicalDevice(std::string* error)
     v13.pNext = &descIdx;
     descIdx.pNext = &rob2;
     rob2.pNext = &eds3;
-    eds3.pNext = &vertexInput;
+    eds3.pNext = &timeline;
     vertexInput.pNext = &timeline;
+    char fixedInput[8] = "";
+    if (has(VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME) &&
+        !(GetEnvironmentVariableA("RANDYVK_FIXED_VERTEX_INPUT", fixedInput, sizeof(fixedInput)) && fixedInput[0] == '1'))
+        eds3.pNext = &vertexInput;
     vkGetPhysicalDeviceFeatures2(m_physical, &features);
+    m_dynamicVertexInput = vertexInput.vertexInputDynamicState == VK_TRUE;
+    if (m_dynamicVertexInput) extensions.push_back(VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME);
+    Log("vertex input: %s", m_dynamicVertexInput ? "dynamic attributes" : "fixed attributes with dynamic strides");
     // Quad operations in fragment shaders (ffp_main.glsl: a 2x2 block of cut-out pixels stops before the lighting).
     VkPhysicalDeviceVulkan11Properties p11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_PROPERTIES};
     VkPhysicalDeviceVulkan12Properties p12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES};
@@ -711,9 +719,9 @@ bool Device::CreateLogicalDevice(std::string* error)
     bool quad = (p11.subgroupSupportedStages & VK_SHADER_STAGE_FRAGMENT_BIT) &&
                 (p11.subgroupSupportedOperations & VK_SUBGROUP_FEATURE_QUAD_BIT);
     if (!quad || !v13.dynamicRendering || !v13.synchronization2 || !eds3.extendedDynamicState3ColorBlendEnable ||
-        !eds3.extendedDynamicState3ColorBlendEquation || !vertexInput.vertexInputDynamicState ||
+        !eds3.extendedDynamicState3ColorBlendEquation ||
         !v13.shaderDemoteToHelperInvocation || !features.features.imageCubeArray) {
-        if (error) *error = "required Vulkan features missing (dynamic rendering, sync2, dynamic blend/vertex input, "
+        if (error) *error = "required Vulkan features missing (dynamic rendering, sync2, dynamic blend, "
                           "fragment quad operations)";
         return false;
     }
@@ -770,9 +778,8 @@ bool Device::CreateLogicalDevice(std::string* error)
     // Enable only what is used.
     VkPhysicalDeviceVertexInputDynamicStateFeaturesEXT enVertexInput{
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VERTEX_INPUT_DYNAMIC_STATE_FEATURES_EXT};
-    enVertexInput.vertexInputDynamicState = VK_TRUE;
+    enVertexInput.vertexInputDynamicState = m_dynamicVertexInput;
     VkPhysicalDeviceExtendedDynamicState3FeaturesEXT enEds3{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_3_FEATURES_EXT};
-    enEds3.pNext = &enVertexInput;
     enEds3.extendedDynamicState3ColorBlendEnable = VK_TRUE;
     enEds3.extendedDynamicState3ColorBlendEquation = VK_TRUE;
     // Write masks per draw (optional): attachments a draw leaves as they are aren't read and written back.
@@ -793,6 +800,7 @@ bool Device::CreateLogicalDevice(std::string* error)
     enTimeline.timelineSemaphore = timeline.timelineSemaphore;
     m_timelineSemaphores = timeline.timelineSemaphore == VK_TRUE;
     enVertexInput.pNext = &enTimeline;
+    enEds3.pNext = m_dynamicVertexInput ? static_cast<void*>(&enVertexInput) : &enTimeline;
     VkPhysicalDeviceShaderFloat16Int8Features enFp16{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES};
     enFp16.shaderFloat16=fp16.shaderFloat16;
     enTimeline.pNext=&enFp16;
@@ -1324,7 +1332,9 @@ bool Device::CreatePipelines(std::string* error)
     };
     startup::Stage("Loading embedded SPIR-V shader modules");
     VkShaderModule vert=VK_NULL_HANDLE,frag=VK_NULL_HANDLE,fragGlow=VK_NULL_HANDLE,fragNoCut=VK_NULL_HANDLE,fragGlowNoCut=VK_NULL_HANDLE;
-    if (!module(kVertSpirv, sizeof(kVertSpirv), &vert) || !module(kFragSpirv, sizeof(kFragSpirv), &frag) ||
+    const uint32_t* sceneVert = m_dynamicVertexInput ? kVertSpirv : kFixedVertSpirv;
+    const size_t sceneVertSize = m_dynamicVertexInput ? sizeof(kVertSpirv) : sizeof(kFixedVertSpirv);
+    if (!module(sceneVert, sceneVertSize, &vert) || !module(kFragSpirv, sizeof(kFragSpirv), &frag) ||
         !module(kFragGlowSpirv, sizeof(kFragGlowSpirv), &fragGlow) ||
         !module(kFragNoCutSpirv, sizeof(kFragNoCutSpirv), &fragNoCut) ||
         !module(kFragGlowNoCutSpirv, sizeof(kFragGlowNoCutSpirv), &fragGlowNoCut)) {
@@ -1341,7 +1351,7 @@ bool Device::CreatePipelines(std::string* error)
     VkDynamicState dynamic[] = {
         VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_CULL_MODE, VK_DYNAMIC_STATE_FRONT_FACE,
         VK_DYNAMIC_STATE_PRIMITIVE_TOPOLOGY, VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE, VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE,
-        VK_DYNAMIC_STATE_DEPTH_COMPARE_OP, VK_DYNAMIC_STATE_VERTEX_INPUT_EXT, VK_DYNAMIC_STATE_COLOR_BLEND_ENABLE_EXT,
+        VK_DYNAMIC_STATE_DEPTH_COMPARE_OP, VK_DYNAMIC_STATE_COLOR_BLEND_ENABLE_EXT,
         VK_DYNAMIC_STATE_COLOR_BLEND_EQUATION_EXT};
     std::vector<VkDynamicState> dynamicStates(dynamic, dynamic + sizeof(dynamic) / sizeof(dynamic[0]));
     if (m_dynamicWriteMask) dynamicStates.push_back(VK_DYNAMIC_STATE_COLOR_WRITE_MASK_EXT);
@@ -1349,9 +1359,13 @@ bool Device::CreatePipelines(std::string* error)
         dynamicStates.push_back(VK_DYNAMIC_STATE_DEPTH_BOUNDS_TEST_ENABLE);
         dynamicStates.push_back(VK_DYNAMIC_STATE_DEPTH_BOUNDS);
     }
+    dynamicStates.push_back(m_dynamicVertexInput ? VK_DYNAMIC_STATE_VERTEX_INPUT_EXT
+                                                : VK_DYNAMIC_STATE_VERTEX_INPUT_BINDING_STRIDE);
     VkPipelineDynamicStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
     ds.dynamicStateCount = uint32_t(dynamicStates.size());
     ds.pDynamicStates = dynamicStates.data();
+    const detail::FixedVertexInput fixedInput(kFixedSceneVertexFormats);
+    const auto vertexInput = fixedInput.State();
     VkPipelineViewportStateCreateInfo vp{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
     vp.viewportCount = vp.scissorCount = 1;
     VkPipelineRasterizationStateCreateInfo rs{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
@@ -1402,6 +1416,7 @@ bool Device::CreatePipelines(std::string* error)
         ci.pNext = &rendering;
         ci.stageCount = 2;
         ci.pStages = stages;
+        ci.pVertexInputState = m_dynamicVertexInput ? nullptr : &vertexInput;
         ci.pInputAssemblyState = &ia;
         ci.pViewportState = &vp;
         ci.pRasterizationState = &rs;
@@ -1440,6 +1455,7 @@ bool Device::CreatePipelines(std::string* error)
             ci.pNext = &rendering;
             ci.stageCount = 4;
             ci.pStages = tstages;
+            ci.pVertexInputState = m_dynamicVertexInput ? nullptr : &vertexInput;
             ci.pInputAssemblyState = &ia;
             ci.pTessellationState = &ts;
             ci.pViewportState = &vp;
@@ -1458,6 +1474,9 @@ bool Device::CreatePipelines(std::string* error)
     // A canopy's leaves (leaves.cpp): triangles through leaf.vert, cut out (both targets). Not fatal.
     VkShaderModule leafVert = VK_NULL_HANDLE;
     if (ok && module(kLeafVertSpirv, sizeof(kLeafVertSpirv), &leafVert)) {
+        VkPipelineDynamicStateCreateInfo leafDynamic = ds;
+        if (!m_dynamicVertexInput) --leafDynamic.dynamicStateCount;
+        const VkPipelineVertexInputStateCreateInfo emptyInput{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
         VkPipelineShaderStageCreateInfo lstages[2] = {stages[0], stages[1]};
         lstages[0].module = leafVert;
         for (int set = 0; set < 2; ++set) {
@@ -1470,13 +1489,14 @@ bool Device::CreatePipelines(std::string* error)
             ci.pNext = &rendering;
             ci.stageCount = 2;
             ci.pStages = lstages;
+            ci.pVertexInputState = m_dynamicVertexInput ? nullptr : &emptyInput;
             ci.pInputAssemblyState = &ia;
             ci.pViewportState = &vp;
             ci.pRasterizationState = &rs;
             ci.pMultisampleState = &ms;
             ci.pDepthStencilState = &dss;
             ci.pColorBlendState = &cb;
-            ci.pDynamicState = &ds;
+            ci.pDynamicState = &leafDynamic;
             ci.layout = m_pipelineLayout;
             std::string leafError;
             if (!Check(startup::GraphicsPipelines(m_device, m_pipelineCache, 1, &ci, nullptr, &m_leafPipelines[set]),
@@ -1537,9 +1557,9 @@ bool Device::CreatePipelines(std::string* error)
     if (GetEnvironmentVariableA("RANDYVK_STATIC_GPU", staticGpu, sizeof(staticGpu)) && staticGpu[0] == '0')
         m_staticResident = false;
 
-    // Zero vertex data for attributes a format doesn't have (bound with stride 0).
+    // Zero vertex data for missing attributes, followed by a one for short float vectors.
     VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-    bi.size = 64;
+    bi.size = kVertexDefaultOne + sizeof(float);
     bi.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
     VmaAllocationCreateInfo ac{};
     ac.usage = VMA_MEMORY_USAGE_AUTO;
@@ -1547,8 +1567,10 @@ bool Device::CreatePipelines(std::string* error)
     VmaAllocationInfo info;
     if (!Check(vmaCreateBuffer(m_allocator, &bi, &ac, &m_nullBuffer, &m_nullAllocation, &info), "null buffer", error))
         return false;
-    std::memset(info.pMappedData, 0, 64);
-    vmaFlushAllocation(m_allocator, m_nullAllocation, 0, 64);
+    std::memset(info.pMappedData, 0, kVertexDefaultOne);
+    constexpr float one = 1.0f;
+    std::memcpy(static_cast<char*>(info.pMappedData) + kVertexDefaultOne, &one, sizeof(one));
+    vmaFlushAllocation(m_allocator, m_nullAllocation, 0, bi.size);
     return true;
 }
 

@@ -31,10 +31,13 @@ bool Device::CreatePrepassPipeline(VkShaderModule vert, VkShaderModule leafVert)
     VkDynamicState dynamic[] = {
         VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_CULL_MODE, VK_DYNAMIC_STATE_FRONT_FACE,
         VK_DYNAMIC_STATE_PRIMITIVE_TOPOLOGY, VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE, VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE,
-        VK_DYNAMIC_STATE_DEPTH_COMPARE_OP, VK_DYNAMIC_STATE_VERTEX_INPUT_EXT};
+        VK_DYNAMIC_STATE_DEPTH_COMPARE_OP, m_dynamicVertexInput ? VK_DYNAMIC_STATE_VERTEX_INPUT_EXT
+                                                               : VK_DYNAMIC_STATE_VERTEX_INPUT_BINDING_STRIDE};
     VkPipelineDynamicStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
     ds.dynamicStateCount = uint32_t(sizeof(dynamic) / sizeof(dynamic[0]));
     ds.pDynamicStates = dynamic;
+    const detail::FixedVertexInput fixedInput(kFixedSceneVertexFormats);
+    const auto vertexInput = fixedInput.State();
     VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
     ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
     VkPipelineViewportStateCreateInfo vp{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
@@ -52,6 +55,7 @@ bool Device::CreatePrepassPipeline(VkShaderModule vert, VkShaderModule leafVert)
     ci.pNext = &rendering;
     ci.stageCount = 1;
     ci.pStages = &stage;
+    ci.pVertexInputState = m_dynamicVertexInput ? nullptr : &vertexInput;
     ci.pInputAssemblyState = &ia;
     ci.pViewportState = &vp;
     ci.pRasterizationState = &rs;
@@ -99,6 +103,11 @@ bool Device::CreatePrepassPipeline(VkShaderModule vert, VkShaderModule leafVert)
     // nearest layer of a dense crown instead of every layer.
     if (leafVert && m_prepassCutoutPipeline) {
         stages[0].module = leafVert;
+        const VkPipelineVertexInputStateCreateInfo emptyInput{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+        if (!m_dynamicVertexInput) {
+            --ds.dynamicStateCount;
+            ci.pVertexInputState = &emptyInput;
+        }
         if (startup::GraphicsPipelines(m_device, m_pipelineCache, 1, &ci, nullptr, &m_leafPrepassPipeline) != VK_SUCCESS)
             m_leafPrepassPipeline = VK_NULL_HANDLE;
     }
@@ -405,18 +414,24 @@ void Device::PrepassDraw(uint32_t primitive, uint32_t fvf, uint32_t stride, uint
                               : cull == d3d::CULL_CW ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_NONE);
         c.cull = cull;
     }
-    if (c.fvf != fvf) {
+    const bool layoutChanged = c.fvf != fvf || c.stride != stride;
+    if (m_dynamicVertexInput && layoutChanged) {
         FlushPrepassGroup();
         SetVertexInput(cmd, fvf, stride);
-        c.fvf = fvf;
     }
-    if (c.vb != vb) {
+    if (!m_dynamicVertexInput && (c.vb != vb || layoutChanged)) {
+        FlushPrepassGroup();
+        BindFixedVertexInput(cmd, vb, fvf, stride);
+        c.vb = vb;
+    } else if (c.vb != vb) {
         FlushPrepassGroup();
         VkBuffer buffers[2] = {vb, m_nullBuffer};
         VkDeviceSize offsets[2] = {0, 0};
         vkCmdBindVertexBuffers(cmd, 0, 2, buffers, offsets);
         c.vb = vb;
     }
+    c.fvf = fvf;
+    c.stride = stride;
     if (indexCount && c.ib != ib) {
         FlushPrepassGroup();
         vkCmdBindIndexBuffer(cmd, ib, 0, VK_INDEX_TYPE_UINT16);
@@ -502,7 +517,7 @@ bool Device::PrepassLeaves(uint32_t recordIndex, uint32_t first, uint32_t count,
     c.scissor = scissor;
     vkCmdSetCullMode(cmd, VK_CULL_MODE_NONE);
     c.cull = ~0u;
-    vkCmdSetVertexInputEXT(cmd, 0, nullptr, 0, nullptr);
+    if (m_dynamicVertexInput) vkCmdSetVertexInputEXT(cmd, 0, nullptr, 0, nullptr);
     c.fvf = ~0u;
     VkDescriptorBufferInfo frameLights{f.ring, frameLightsOffset, sizeof(FrameLights)};
     VkDescriptorBufferInfo prev{prevBuffer, prevOffset, prevBytes ? prevBytes : 16};

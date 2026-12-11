@@ -789,6 +789,7 @@ void Device::DrawLeaves(VkCommandBuffer cmd, uint32_t recordIndex, uint32_t prim
     c.topology = ~0u;
     c.cull = ~0u;
     ApplyDynamicState(primitive, fvf, stride);
+    if (!m_dynamicVertexInput) BindFixedVertexInput(cmd, c.vb, fvf, stride);
     PushDrawSet(cmd, frameLightsOffset, prevBuffer, prevOffset, prevBytes, smoothBuffer, smoothOffset, smoothBytes);
 }
 
@@ -822,7 +823,7 @@ void Device::DrawLeafShadows(VkCommandBuffer cmd)
         if (!bound) {
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_leafShadowPipeline);
             vkCmdSetPrimitiveTopology(cmd, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
-            vkCmdSetVertexInputEXT(cmd, 0, nullptr, 0, nullptr);
+            if (m_dynamicVertexInput) vkCmdSetVertexInputEXT(cmd, 0, nullptr, 0, nullptr);
             VkDescriptorBufferInfo pool{m_leafPool, 0, VkDeviceSize(m_leafPoolLeaves) * sizeof(LeafRecord)};
             VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
             w.dstBinding = 2;

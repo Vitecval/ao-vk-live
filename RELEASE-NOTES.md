@@ -1,4 +1,3 @@
-Rubi-Ka Horizon 0.8.11.2
+Rubi-Ka Horizon 0.8.12
 
-- Increased the 32-bit graphics setup helper's address space from 2 GB to 4 GB on 64-bit Windows. A Radeon RX 580 report showed that graphics setup reached pipeline compilation before the Vulkan driver reported a host-memory allocation failure.
-- Added memory information to graphics setup reports and support for four-part versions in Horizon's update checks.
+- Makes the graphics setup fix from 0.8.11.2 available through Updates for players on 0.8.11 and earlier. The setup helper has up to 4 GB of address space on 64-bit Windows and includes memory details in graphics setup reports.

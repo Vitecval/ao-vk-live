@@ -169,7 +169,7 @@
   "randy-vk/packs/ao-reworked-characters/SOURCE-ART-INVENTORY.json": "cee07add8ac1b89861a9bcd059bb3b1103e1914a32afcb2273a9dc0653d8bde4",
   "randy-vk/packs/ao-reworked-characters/manifest.json": "4015ec0eaa209515c67ad9a2b6050bd438478a89a9266e1658720fb47f9cb135",
   "randy-vk/packs/ao-reworked-characters/prompts.json": "52ed643b7479eb5b0eb92468c5784de5a753a7cf4c24d8876e702c6a141c3965",
-  "reset-settings.ps1": "8dc707728368ea6f36737b11ce19a81370ba597a5a4d3a29759bdda0047d62f3",
+  "reset-settings.ps1": "f1415d4d21c6a7ed36e0ee1399da5ff87bba9f554bca26a0ab8b28703996a035",
   "setup-live.ps1": "5451ad699fd9055518af859ee0ec2a0face756d070aabf213a27d281efdc81d3",
   "startup-report.ps1": "fc009d5c0f0210e4c1d5f47f80f79e093df51dd207a6c46df743009772823f4c",
   "docs/distant-grass-081.md": "14d323bfa6d6785fd3c00852312a5994631be4f1e1a277d484e60c21fe8a7e69",
@@ -695,5 +695,5 @@
   "setup-progress.ps1": "54651e2c887148bb09614b21d4112bbe167b2e84294f593f41ebce7236c38339",
   "ao-vk.dll": "7d1ec13760f27d2ab131427eff44fd9076a5cf6e94c3440fe7336a8bdfc95dd7",
   "ao-vk-cache-warm.exe": "575e5c570dc3f00cf983b82779ceaa9fe0c3335e3614d405802fd328371f7354",
-  "manifest.json": "c43070fb78429421053ddcc7c37eb9e9c70bb9ae91e7e5cf1bd9580be3e9b084"
+  "manifest.json": "e3365de8e11e4e61fd6351940649dd6a30e3b573dca62b4a202e40fa6b334ee0"
 }

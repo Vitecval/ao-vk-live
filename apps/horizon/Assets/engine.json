@@ -1,8 +1,8 @@
 {
   "revision": 88,
   "version": "0.8.16",
-  "fullSetupBytes": 348855003,
-  "fullSetupSha256": "ee53b7d1a122c92e3044a1daaafbcaf3114a6e4a649e3b5c562be7a8b836f07e",
+  "fullSetupBytes": 348855005,
+  "fullSetupSha256": "aae2694aeec1d442890e919727f3f5d19c0a09e3a6125d736cacd0a5d3013b32",
   "rendererSha256": "7d1ec13760f27d2ab131427eff44fd9076a5cf6e94c3440fe7336a8bdfc95dd7",
   "cacheWarmSha256": "575e5c570dc3f00cf983b82779ceaa9fe0c3335e3614d405802fd328371f7354"
 }

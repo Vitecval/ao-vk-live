@@ -689,11 +689,11 @@
   "install-live.ps1": "6e0af0d60d0d05fe88d70aa6409ffb975fb14324a0d8be979a2642cff4ea6bea",
   "setup-safety.ps1": "95526c56591bfe59384cc82e5e56e8af413b2b06953d02c26575a27b39bace9b",
   "asset-index.ps1": "561c580f3703faa630e3d186f7b226c340cc682fc0fdfe643a6a9e62d38c4f9a",
-  "material-parts.ps1": "860220ab72f1fd89b09703ab16ad4c8c650e11f03c9ecd9fd0fe838024955475",
+  "material-parts.ps1": "8931d1edd152c3126000648f2be10b86a186ec088a007be05b054f8c2f31f885",
   "material-download.ps1": "93a708af65d0803d09d7948d6978420295d0fbd67402f99073be146f64ca33df",
   "material-cache.ps1": "5cc01cfa598ce56023039a2a61a21a5431b2dbaa739912e59020b651895b0bb0",
   "setup-progress.ps1": "54651e2c887148bb09614b21d4112bbe167b2e84294f593f41ebce7236c38339",
-  "ao-vk.dll": "b6b10ba164f8a5611afea3e8d5b01ca1a6a7ceba97881c08cc32e7a16714db0d",
-  "ao-vk-cache-warm.exe": "44440f4445e19459fb40cf19f122abd259caaf6ade87988cb223e411814faeac",
-  "manifest.json": "6898844c2be8cae2cde0ba1ce41a28c447f2432167fde8c9fae0b186b2c86837"
+  "ao-vk.dll": "c089bb210e1cbf0fff89c0c0af21fb546b907fcef9dc7a2a4c8f769a36034936",
+  "ao-vk-cache-warm.exe": "5bb61385aa7a3b6f1f1c74e96694b593b247124f33e76015fab70f5bae332b28",
+  "manifest.json": "12ab7144be76ba0e64dca12c1f1fec1bc0aa4157c824d542735ec5c2c955e791"
 }

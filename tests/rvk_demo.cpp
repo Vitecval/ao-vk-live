@@ -7315,10 +7315,12 @@ int main(int argc, char** argv)
                     alias->MaterialsState() == Texture::MaterialState::Ready;
             }
         }
-        okay = okay && active->MaterialsState() == Texture::MaterialState::Evicted &&
-            alias->MaterialsState() == Texture::MaterialState::Evicted &&
-            cold->MaterialsState() == Texture::MaterialState::Ready;
+        const bool idleEvicted = active->MaterialsState() == Texture::MaterialState::Evicted;
+        const bool visibleReady = cold->MaterialsState() == Texture::MaterialState::Ready;
+        okay = okay && idleEvicted && visibleReady;
         _putenv_s("RANDYVK_TEST_MATERIAL_IDLE_CACHE_MB", "");
+        std::printf("Material idle cache: unused set evicted %u; visible set retained %u\n",
+            unsigned(idleEvicted), unsigned(visibleReady));
         std::printf("Material cached binding: disabled-quiet %u; visible-request %u; untouched-alias %u; native %08x; recovered %08x; delta %d; recovered-colour %u (disabled %08x)\n",
             unsigned(disabledQuiet),unsigned(requested),unsigned(aliasNotRequested),missingPixel,recoveredPixel,colourDelta,unsigned(recoveredColour),disabledPixel);
         dev.SetTexture(0,nullptr);

@@ -99,7 +99,7 @@ def main():
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(archive.read(entry))
     roles = json.loads((assets / 'graphics-versions.json').read_text(encoding='utf-8-sig'))
-    roles[pin['rendererSha256']] = f'Rubi-Ka Horizon {args.release_tag.removeprefix("v")}'
+    roles[pin['rendererSha256']] = f'r{args.revision} (Horizon {args.release_tag.removeprefix("v")})'
     (assets / 'graphics-versions.json').write_text(json.dumps(roles, indent=2) + '\n')
 
 

@@ -1,0 +1,58 @@
+name: Assemble Horizon 0.8.13 installers
+on:
+  push:
+    branches: [codex/horizon-0813-bootstrap]
+permissions:
+  contents: write
+concurrency:
+  group: horizon-0813-draft-bootstrap
+  cancel-in-progress: false
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: Vitecval/ao-vk-live
+      EXPECTED_COMMIT: d5e47cb93375b6d1da49736460b6f35d01087fc0
+    steps:
+      - name: Fetch the verified reconstruction instructions and public baselines
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in assemble-horizon-0813-bootstrap.py horizon-0813-bootstrap.json horizon-0813-lite-manifest.json; do
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/contents/.github/workflows/$name?ref=$GITHUB_SHA" > "$name"
+          done
+          jq -r '.bootstraps[].name' horizon-0813-bootstrap.json | while IFS= read -r name; do
+            gh release download v0.8.12 --pattern "$name" --dir base
+          done
+      - name: Assemble the exact tested installers
+        shell: bash
+        run: |
+          set -euo pipefail
+          name=$(jq -r '.transfer_name' horizon-0813-bootstrap.json)
+          expected=$(jq -r '.transfer_sha' horizon-0813-bootstrap.json)
+          for attempt in $(seq 1 45); do
+            draft=$(gh release view v0.8.13 --json isDraft,targetCommitish,assets)
+            test "$(jq -r '.isDraft' <<< "$draft")" = true
+            test "$(jq -r '.targetCommitish' <<< "$draft")" = "$EXPECTED_COMMIT"
+            actual=$(jq -r --arg name "$name" '.assets[] | select(.name == $name and .state == "uploaded") | .digest' <<< "$draft")
+            if [ "$actual" = "sha256:$expected" ]; then break; fi
+            sleep 12
+          done
+          test "$actual" = "sha256:$expected"
+          gh release download v0.8.13 --pattern "$name" --dir transfer
+          python3 assemble-horizon-0813-bootstrap.py horizon-0813-bootstrap.json base "transfer/$name" outputs
+      - name: Attach installers to the verified draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in outputs/*; do
+            name=$(basename "$file")
+            sha=$(sha256sum "$file" | cut -d ' ' -f 1)
+            draft=$(gh release view v0.8.13 --json isDraft,targetCommitish,assets)
+            test "$(jq -r '.isDraft' <<< "$draft")" = true
+            test "$(jq -r '.targetCommitish' <<< "$draft")" = "$EXPECTED_COMMIT"
+            existing=$(jq -r --arg name "$name" '.assets[] | select(.name == $name) | .digest' <<< "$draft")
+            if [ -z "$existing" ]; then gh release upload v0.8.13 "$file"; else test "$existing" = "sha256:$sha"; fi
+          done

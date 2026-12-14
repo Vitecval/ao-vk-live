@@ -56,6 +56,29 @@ $seconds=$timer.Elapsed.TotalSeconds;$indexed=[AoVk.AssetIndexV1]::Load($client,
 Assert ($indexed.Count -eq 1 -and $indexed.ContainsKey($stable)) 'Large receipt invented verification for nonexistent assets'
 Assert ($seconds -lt 30) 'Full-sized receipt index processing is excessively slow'
 $checks.Add("Full HD-sized receipt index saves in $([Math]::Round($seconds,2)) seconds and retains only verified existing files")
+$stableTarget=Join-Path $client $stable
+$indexFile=Join-Path $client '.ao-vk-asset-index-v1.bin'
+Remove-Item -LiteralPath $indexFile
+$updated=Update
+Assert ($updated.existingArtworkKept -eq 2 -and $updated.assetsReadInFull -eq 0 -and (Hash (Join-Path $client $rel)) -eq $edited) 'An update without an index did not leave existing artwork alone'
+$indexAfter=[AoVk.AssetIndexV1]::Load($client,(Hash $receiptPath))
+Assert ($indexAfter.Count -eq 0) 'A file checked only for presence was added to the verification index'
+$checks.Add('The quick update checks for existing artwork even without an index and preserves edits')
+Remove-Item -LiteralPath $stableTarget
+$updated=Update
+Assert ((Hash $stableTarget) -eq $manifest.assets[$stable]) 'A missing artwork file was not restored by the fast update'
+$checks.Add('A missing artwork file is restored with its checksum verified')
+$refused=$false;try{$null=& $install -ClientDir $client -PackageDir $package -Upgrade -VerifyAllAssets}catch{$refused=$_.Exception.Message -like '*unrecognized existing asset*'}
+Assert ($refused -and (Hash (Join-Path $client $rel)) -eq $edited) 'Repair did not check the edited artwork'
+$checks.Add('Repair still checks file contents and protects modified artwork')
+$wrapper=Join-Path $client 'ddraw.dll';WriteFixture $wrapper 'unrecognized DirectDraw wrapper'
+$refused=$false;try{$null=Update}catch{$refused=$_.Exception.Message -like '*unrecognized graphics wrapper*'}
+Assert ($refused -and (Get-Content -LiteralPath $wrapper -Raw) -eq 'unrecognized DirectDraw wrapper') 'A fast update accepted or replaced a changed wrapper'
+$checks.Add('Routine updates still check ddraw.dll by checksum')
+$removed=@(& $install -ClientDir $client -PackageDir $package -Uninstall) | Where-Object {$_.AoVkSetupResult}
+Assert ($removed.checkedAssetsInBulk -eq 2) 'Uninstall did not hash the existing artwork through the bulk scanner'
+Assert (!(Test-Path -LiteralPath $stableTarget) -and !(Test-Path -LiteralPath $receiptPath) -and (Hash (Join-Path $client $rel)) -eq $edited -and (Test-Path -LiteralPath $wrapper)) 'Uninstall did not preserve modified files and remove owned artwork'
+$checks.Add('Uninstall removes owned artwork and preserves modified artwork and wrappers')
 Assert ((Hash (Join-Path $client 'randy-vk.ini')) -eq $ini) 'Preview updates changed personal settings'
 @{result='passed';checks=@($checks.ToArray());retailClientsChanged=$false;settingsPreserved=$true}|ConvertTo-Json -Depth 6|Set-Content (Join-Path $Output 'RESULTS.json')
 Write-Output "PASS: $($checks.Count) preview-to-release checks; personal settings preserved."

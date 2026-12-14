@@ -51,6 +51,28 @@ namespace AoVk {
    }
    return result;
   }
+  public static Dictionary<string,string> ReadUninstallHashes(string client,string[] relativePaths,Action<int,int> progress) {
+   var result=new Dictionary<string,string>(StringComparer.Ordinal);
+   var existing=Snapshot(client,relativePaths);
+   int checkedFiles=0;
+   using(var hash=SHA256.Create()) {
+    foreach(var candidate in existing) {
+     string path=Path.Combine(client,candidate.Key.Replace('/',Path.DirectorySeparatorChar));
+     try {
+      if(candidate.Value.Same(Stamp(path))) {
+       using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,65536,FileOptions.SequentialScan)) {
+        hash.Initialize();
+        result.Add(candidate.Key,BitConverter.ToString(hash.ComputeHash(stream)).Replace("-","").ToLowerInvariant());
+       }
+      }
+     } catch(IOException) { /* The installer's guarded per-file check handles this path. */ }
+       catch(UnauthorizedAccessException) { }
+     checkedFiles++;
+     if(progress!=null && checkedFiles%250==0) progress(checkedFiles,existing.Count);
+    }
+   }
+   return result;
+  }
   public static Dictionary<string,AssetEntryV1> Empty() { return new Dictionary<string,AssetEntryV1>(StringComparer.Ordinal); }
   public static Dictionary<string,AssetEntryV1> Load(string client,string receiptHash) {
    try {

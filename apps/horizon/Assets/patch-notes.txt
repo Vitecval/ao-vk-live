@@ -1,3 +1,9 @@
+Rubi-Ka Horizon 0.8.14
+
+- Routine updates check for unchanged artwork by presence. Setup still verifies the renderer, DirectDraw wrapper, and files it replaces or removes. Repair checks the full file contents.
+- Full HD downloads and extracted textures are checked while setup writes them, avoiding a separate read of newly written data.
+- Uninstall uses a bulk artwork check, removes the duplicate scan, and keeps the checks that protect modified files.
+
 Rubi-Ka Horizon 0.8.13
 
 - Reordered the graphics presets and added High (Upscaled) and Ultra (Upscaled) with AMD FSR 3.1 at 75% render resolution.

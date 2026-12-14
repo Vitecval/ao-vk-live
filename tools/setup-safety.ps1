@@ -182,7 +182,7 @@ function Repair-AoTransaction($Journal, [string]$Path, [scriptblock]$ProgressCal
                 if ([string]$actual -cne [string]$entry.after) { throw "Completed setup file changed: $($entry.target)" }
                 if ($backup) {
                     if ($backup -cne $entry.before) { throw "Backup changed: $($entry.backup)" }
-                    Remove-Item -LiteralPath $entry.backup
+                    [IO.File]::Delete($entry.backup)
                 }
             } elseif ($backup) {
                 if ($backup -cne $entry.before) { throw "Backup changed: $($entry.backup)" }
@@ -231,8 +231,8 @@ function Invoke-AoSetupTransaction([string]$Client,[string]$Loader,$Entries,[scr
         foreach ($entry in $journal.entries) {
             if ($ProgressCallback -and $i % 128 -eq 0) { & $ProgressCallback "Installing verified files: $i / $($journal.entries.Count)" -1 };$i++
             if ([string](Get-AoSetupHash $entry.target) -cne [string]$entry.before) { throw 'An installation file changed after preflight; the previous installation was preserved.' }
-            if ($entry.before) { Move-Item -LiteralPath $entry.target -Destination $entry.backup }
-            if ($entry.stage) { Move-Item -LiteralPath $entry.stage -Destination $entry.target }
+            if ($entry.before) { [IO.File]::Move($entry.target, $entry.backup) }
+            if ($entry.stage) { [IO.File]::Move($entry.stage, $entry.target) }
         }
         $journal.committed=$true
         Save-AoTransaction $path $journal

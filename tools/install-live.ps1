@@ -155,7 +155,7 @@ foreach ($relative in $assetHashes.Keys) {
         throw "Invalid optional material pack path or hash: $relative."
     }
     if ($preserveMeshIndex -and $relative -ceq $meshRelative) { continue }
-    $target = Join-Path $client $relative
+    $target = [IO.Path]::Combine($client, $relative.Replace('/', '\'))
     $newHash = $newAssetHashes[$relative]
     $oldHash = $oldAssetHashes[$relative]
     if (!$Uninstall -and !$newHash -and $manifest.PSObject.Properties['localMaterialCache'] -and $manifest.localMaterialCache -eq $true -and
@@ -225,9 +225,30 @@ $preservedTargets = New-Object 'Collections.Generic.List[string]'
 $assetIndex = $null
 $assetVerified = $null
 $assetSnapshot = $null
+$uninstallHashes = $null
 $indexHits = 0
+$presenceHits = 0
 $assetReads = 0
-if (!$Uninstall) {
+if ($Uninstall) {
+    try {
+        . (Join-Path $PSScriptRoot 'asset-index.ps1')
+        Initialize-AoAssetIndex
+        $artworkPaths = [Collections.Generic.List[string]]::new()
+        foreach ($target in $targets) {
+            if ($fileSpecs[$target].asset) { $artworkPaths.Add($fileSpecs[$target].relative) }
+        }
+        $onCheck = $null
+        if ($ProgressCallback) {
+            & $ProgressCallback 'Checking artwork before removal...' -1
+            $onCheck = [Action[int,int]]{ param($checked,$total)
+                & $ProgressCallback "Checking artwork before removal: $checked / $total" ([int](100.0*$checked/$total))
+            }
+        }
+        $uninstallHashes = [AoVk.AssetIndexV1]::ReadUninstallHashes($client, $artworkPaths.ToArray(), $onCheck)
+    } catch {
+        Write-Warning 'The bulk artwork check was unavailable. Setup will check files individually.'
+    }
+} else {
     try {
         if ($ProgressCallback) { & $ProgressCallback 'Reading the asset verification index...' -1 }
         . (Join-Path $PSScriptRoot 'asset-index.ps1')
@@ -235,33 +256,35 @@ if (!$Uninstall) {
         $assetVerified = [AoVk.AssetIndexV1]::Empty()
         if ($Upgrade -and !$VerifyAllAssets -and $receiptObserved) {
             $assetIndex = [AoVk.AssetIndexV1]::Load($client, $receiptObserved)
-            if ($null -ne $assetIndex) {
-                if ($ProgressCallback) { & $ProgressCallback 'Checking the asset index and file information...' -1 }
-                $assetSnapshot = [AoVk.AssetIndexV1]::Snapshot($client, [string[]]@($assetHashes.Keys))
-            }
+            if ($ProgressCallback) { & $ProgressCallback 'Checking which installed artwork files are present...' -1 }
+            $assetSnapshot = [AoVk.AssetIndexV1]::Snapshot($client, [string[]]@($assetHashes.Keys))
         }
     } catch {
         # Missing, unreadable, or unsupported indexes only lose acceleration.
         $assetIndex = $null
         $assetVerified = $null
+        $assetSnapshot = $null
         Write-Warning 'The asset index is unavailable. Files will be checked in full.'
     }
 }
 $checkedTargets = 0
 foreach ($target in $targets) {
     $checkedTargets++
-    if ($ProgressCallback -and $checkedTargets % 250 -eq 0) { & $ProgressCallback "Checking existing files: $checkedTargets / $($targets.Count) ($indexHits reused from the asset index)" ([int](100.0*$checkedTargets/$targets.Count)) }
-    $name = Split-Path -Leaf $target
+    if ($ProgressCallback -and $checkedTargets % 250 -eq 0) { & $ProgressCallback "Checking existing files: $checkedTargets / $($targets.Count) ($($indexHits+$presenceHits) unchanged artwork files kept)" ([int](100.0*$checkedTargets/$targets.Count)) }
     try {
         $spec = $fileSpecs[$target]
-        $cached = if ($null -ne $assetIndex) { $assetIndex[$spec.relative] } else { $null }
-        if ($spec.asset -and !$spec.retire -and !$spec.generated -and $spec.hash -and
-            $spec.oldHash -ieq $spec.hash -and $cached -and $cached.Matches($spec.hash, $assetSnapshot[$spec.relative])) {
-            # This hint can only skip an unchanged file. Any replacement,
-            # retirement, uninstall, or Repair always reads the actual bytes.
+        if ($null -ne $assetSnapshot -and $spec.asset -and !$spec.generated -and $spec.hash -and
+            $spec.oldHash -ieq $spec.hash -and $assetSnapshot.ContainsKey($spec.relative)) {
+            # The same artwork is listed in both receipts and setup will leave it alone.
+            # A presence check never authorizes replacement, removal, or a verified index entry.
             $observed = $spec.hash
-            $assetVerified[$spec.relative] = $cached
-            $indexHits++
+            $cached = if ($null -ne $assetIndex) { $assetIndex[$spec.relative] } else { $null }
+            if ($cached -and $cached.Matches($spec.hash, $assetSnapshot[$spec.relative])) {
+                $assetVerified[$spec.relative] = $cached
+                $indexHits++
+            } else { $presenceHits++ }
+        } elseif ($spec.asset -and $null -ne $uninstallHashes -and $uninstallHashes.ContainsKey($spec.relative)) {
+            $observed = $uninstallHashes[$spec.relative]
         } elseif ($spec.asset -and $null -ne $assetVerified) {
             $observed = Get-AoIndexedAssetHash $target $spec.relative $assetVerified
             $assetReads++
@@ -280,7 +303,7 @@ foreach ($target in $targets) {
         $unchangedTargets.Add($target)
     } else { $changingTargets.Add($target) }
 }
-if ($ProgressCallback -and $null -ne $assetVerified) { & $ProgressCallback "Asset check: $indexHits unchanged files reused; $assetReads files checked in full." -1 }
+if ($ProgressCallback -and $null -ne $assetVerified) { & $ProgressCallback "Asset check: $indexHits reused from the index, $presenceHits existing artwork files kept, $assetReads paths checked in full." -1 }
 $changingTargetSet = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
 foreach ($target in $changingTargets) { $null=$changingTargetSet.Add($target) }
 function Assert-AoClientClosed {
@@ -318,16 +341,12 @@ foreach ($name in @('AnarchyOnline', 'Anarchy', 'AnarchyPatcher', 'randy_harness
 Assert-AoClientClosed
 if ($Uninstall) {
     foreach ($target in $targets) {
-        $name = Split-Path -Leaf $target
-        if (Test-Path -LiteralPath $target) {
-            if ($preservedTargets.Contains($target)) { continue }
-            try { $actual = Get-AoSetupHash $target }
-            catch { $preservedTargets.Add($target); Write-Warning "Left unchanged because it could not be verified: $target"; continue }
-            $owned = Test-OwnedHash $target $actual
-            if (!$owned) {
-                $preservedTargets.Add($target)
-                Write-Warning "Left unrecognized or modified file unchanged: $target"
-            }
+        if ($preservedTargets.Contains($target)) { continue }
+        $actual = $fileSpecs[$target].observedHash
+        # The transaction rechecks these bytes immediately before moving an owned file.
+        if ($actual -and !(Test-OwnedHash $target $actual)) {
+            $preservedTargets.Add($target)
+            Write-Warning "Left unrecognized or modified file unchanged: $target"
         }
     }
     $restoreStages = @{}
@@ -356,7 +375,7 @@ if ($Uninstall) {
         }
     }
     Write-Output 'Recognized AO-VK files removed. Unrecognized files and settings were left unchanged.'
-    Write-Output ([pscustomobject]@{ AoVkSetupResult=$true; preservedFiles=@($preservedTargets.ToArray()); memoryStatus=$memoryPlan.status; memoryWarnings=@($memoryPlan.warnings) })
+    Write-Output ([pscustomobject]@{ AoVkSetupResult=$true; preservedFiles=@($preservedTargets.ToArray()); memoryStatus=$memoryPlan.status; memoryWarnings=@($memoryPlan.warnings); checkedAssetsInBulk=$(if ($null -ne $uninstallHashes) { $uninstallHashes.Count } else { 0 }) })
     return
 }
 foreach ($item in $manifest.client.PSObject.Properties) {
@@ -373,6 +392,7 @@ foreach ($name in @('ddraw.dll', 'ao-vk.dll')) {
     }
 }
 foreach ($target in $targets) {
+    if ($Upgrade -and $fileSpecs[$target].unchanged) { continue }
     if (Test-Path -LiteralPath $target) {
         $spec = $fileSpecs[$target]
         $name = Split-Path -Leaf $target
@@ -550,7 +570,7 @@ try {
             if ($ProgressCallback) { & $ProgressCallback 'Updating the asset index for the next quick update...' -1 }
             Save-AoAssetIndex $client (Get-AoSetupHash $receiptPath) $record.assets $assetVerified
         }
-        catch { Write-Warning 'Installation completed. The asset index could not be saved; the next update will check files in full.' }
+        catch { Write-Warning 'Installation completed. The asset verification index could not be saved.' }
     }
 } finally {
     if (!(Test-Path -LiteralPath (Join-Path $client '.ao-vk-setup-transaction.json'))) {
@@ -558,7 +578,7 @@ try {
     }
 }
 Write-Output 'Installed the classic live addon. Start AO with the normal launcher; randy31.dll is unchanged.'
-Write-Output ([pscustomobject]@{ AoVkSetupResult=$true; memoryStatus=$memoryPlan.status; memoryWarnings=@($memoryPlan.warnings); indexedAssetsReused=$indexHits; assetsReadInFull=$assetReads })
+Write-Output ([pscustomobject]@{ AoVkSetupResult=$true; memoryStatus=$memoryPlan.status; memoryWarnings=@($memoryPlan.warnings); indexedAssetsReused=$indexHits; existingArtworkKept=$presenceHits; assetsReadInFull=$assetReads })
 
 } catch {
     $failureLog = Write-AoSetupFailure $_

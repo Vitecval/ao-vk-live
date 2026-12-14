@@ -158,7 +158,7 @@ function Receive-AoMaterialArchiveUnderLock([string]$Cache, $Manifest, $Part, [s
     }
     $lastError = ''
     for ($attempt = 1; $attempt -le 3; $attempt++) {
-        $response = $inputStream = $output = $null
+        $response = $inputStream = $output = $runningHash = $null
         try {
             $offset = if (Test-Path -LiteralPath $partial) { [long](Get-Item -LiteralPath $partial).Length } else { [long]0 }
             if ($offset -ge [long]$Part.bytes) {
@@ -178,6 +178,7 @@ function Receive-AoMaterialArchiveUnderLock([string]$Cache, $Manifest, $Part, [s
                 if ($offset -gt 0) { Write-Host 'Server restarted the download; keeping the same pinned release.' }
                 $offset = [long]0
             } else { throw "Unexpected download response $([int]$response.StatusCode)." }
+            if ($offset -eq 0) { $runningHash = [Security.Cryptography.SHA256]::Create() }
             $output = [IO.File]::Open($partial, $(if ($offset) { [IO.FileMode]::Append } else { [IO.FileMode]::Create }), [IO.FileAccess]::Write, [IO.FileShare]::None)
             $inputStream = $response.GetResponseStream(); $buffer = New-Object byte[] 262144
             $received = $offset; $timer = [Diagnostics.Stopwatch]::StartNew(); $last = -1000
@@ -185,6 +186,7 @@ function Receive-AoMaterialArchiveUnderLock([string]$Cache, $Manifest, $Part, [s
                 $received += $count
                 if ($received -gt [long]$Part.bytes) { throw 'Download exceeded its pinned archive size.' }
                 $output.Write($buffer, 0, $count)
+                if ($runningHash) { $null = $runningHash.TransformBlock($buffer, 0, $count, $buffer, 0) }
                 if ($timer.ElapsedMilliseconds - $last -ge 250) {
                     $percent = [int](100.0 * $received / [long]$Part.bytes)
                     Write-AoMaterialProgress ('{0}: {1:N1} / {2:N1} MiB ({3}%)' -f $Label, ($received / 1MB), ($Part.bytes / 1MB), $percent) $percent $ProgressCallback
@@ -194,8 +196,14 @@ function Receive-AoMaterialArchiveUnderLock([string]$Cache, $Manifest, $Part, [s
             $output.Dispose(); $output = $null
             if ($received -ne [long]$Part.bytes) { throw 'Download interrupted before the complete archive arrived.' }
             Write-AoMaterialProgress ('{0}: {1:N1} / {1:N1} MiB (100%)' -f $Label, ($received / 1MB)) 100 $ProgressCallback
-            Write-AoMaterialProgress "$Label - verifying SHA256..." -1 $ProgressCallback
-            if (!(Test-AoMaterialArchive $partial $Part)) {
+            $verified = if ($runningHash) {
+                $null = $runningHash.TransformFinalBlock([byte[]]::new(0), 0, 0)
+                [BitConverter]::ToString($runningHash.Hash).Replace('-', '') -ieq $Part.sha256
+            } else {
+                Write-AoMaterialProgress "$Label - verifying the resumed archive..." -1 $ProgressCallback
+                Test-AoMaterialArchive $partial $Part
+            }
+            if (!$verified) {
                 Remove-Item -LiteralPath $partial -Force
                 throw 'Downloaded archive failed its pinned SHA256 checksum.'
             }
@@ -218,6 +226,7 @@ function Receive-AoMaterialArchiveUnderLock([string]$Cache, $Manifest, $Part, [s
             if ($output) { $output.Dispose() }
             if ($inputStream) { $inputStream.Dispose() }
             if ($response) { $response.Dispose() }
+            if ($runningHash) { $runningHash.Dispose() }
         }
     }
     throw "Cannot complete the material download. Check internet/proxy access and retry Install.cmd; valid packs and resumable data were saved. $lastError Your existing installation is unchanged."

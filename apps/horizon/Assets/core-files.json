@@ -686,14 +686,14 @@
   "randy-vk/packs/tree-bark-preview/moss/f417c92ab0de7dbf.rvt": "e8ed8f3c2e7a50470977782eeaa41a02f9dd010e8dce3baec5f029877c6834cd",
   "randy-vk/packs/tree-bark-preview/moss/f4f791f5bd61f486.rvt": "db140697b1205fef944008017e761572fe601f681f536e7cb2c6812a0658c929",
   "randy-vk/packs/tree-bark-preview/moss/fa27e1e6638bad5f.rvt": "efb42a110a172fa648ecd15d81cdc0ae9959cbdb51e707548ac011cf307ffaed",
-  "install-live.ps1": "a54ad53e39e05dbeeb6fc05294fd1904e3d627e4614629bb846b6d7cdfbe1e29",
-  "setup-safety.ps1": "46c4f6789f8c36d2b19c6d8cf3a0d1e31848f1029c03d92b770a99120b678eca",
-  "asset-index.ps1": "c28ff3e7998203f58be931c6626958044fb209f1084ffb2d41b08e5ed17450cc",
-  "material-parts.ps1": "7edccbb2f09b0b5ada78db0ef7404d3e51234969fe91f5ee886d66693df9366a",
-  "material-download.ps1": "dcc80bb533e494b53a814196af0a141514e08bbef40a8e796031d82033d191f6",
+  "install-live.ps1": "6e0af0d60d0d05fe88d70aa6409ffb975fb14324a0d8be979a2642cff4ea6bea",
+  "setup-safety.ps1": "95526c56591bfe59384cc82e5e56e8af413b2b06953d02c26575a27b39bace9b",
+  "asset-index.ps1": "561c580f3703faa630e3d186f7b226c340cc682fc0fdfe643a6a9e62d38c4f9a",
+  "material-parts.ps1": "860220ab72f1fd89b09703ab16ad4c8c650e11f03c9ecd9fd0fe838024955475",
+  "material-download.ps1": "93a708af65d0803d09d7948d6978420295d0fbd67402f99073be146f64ca33df",
   "material-cache.ps1": "5cc01cfa598ce56023039a2a61a21a5431b2dbaa739912e59020b651895b0bb0",
   "setup-progress.ps1": "54651e2c887148bb09614b21d4112bbe167b2e84294f593f41ebce7236c38339",
   "ao-vk.dll": "b6b10ba164f8a5611afea3e8d5b01ca1a6a7ceba97881c08cc32e7a16714db0d",
   "ao-vk-cache-warm.exe": "44440f4445e19459fb40cf19f122abd259caaf6ade87988cb223e411814faeac",
-  "manifest.json": "14e68317787a1a29cd790a9353fd86fa9a9eaeedd0afdf7c65f85a23773a4f46"
+  "manifest.json": "6898844c2be8cae2cde0ba1ce41a28c447f2432167fde8c9fae0b186b2c86837"
 }

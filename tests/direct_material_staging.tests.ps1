@@ -74,4 +74,45 @@ SaveManifest $old 'direct-stage-source-only' -SourceOnly
 $updated=Get-Content -LiteralPath $receipt -Raw|ConvertFrom-Json
 if((FileHash $asset) -cne (BytesHash $old) -or (FileHash (Join-Path $client $cacheRelative)) -cne (FileHash $prepared) -or
     $updated.assets.$cacheRelative -cne (FileHash $prepared)){throw 'The source-only upgrade lost artwork or an existing prepared cache.'}
-Write-Output 'PASS: direct art staging, corruption rollback, clean retry, and source-only upgrades that preserve the installed material cache.'
+
+. (Join-Path $root 'tools/material-download.ps1')
+$script:downloadBytes=[byte[]]::new(524291)
+[Random]::new(37).NextBytes($script:downloadBytes)
+$manifest=Get-Content -LiteralPath (Join-Path $package 'manifest.json') -Raw | ConvertFrom-Json
+$part=$manifest.materialParts[0]
+$part.bytes=$script:downloadBytes.Length
+$part.sha256=BytesHash $script:downloadBytes
+$script:checkedArchives=[Collections.Generic.List[string]]::new()
+$script:archiveCheck=(Get-Command Test-AoMaterialArchive).ScriptBlock
+function Test-AoMaterialArchive([string]$Path,$Part) {
+    if ([IO.File]::Exists($Path)) { $script:checkedArchives.Add($Path) }
+    & $script:archiveCheck $Path $Part
+}
+function Open-AoMaterialResponse([string]$Url,[long]$Offset) {
+    $left=[byte[]]::new($script:downloadBytes.Length-$Offset)
+    [Array]::Copy($script:downloadBytes,$Offset,$left,0,$left.Length)
+    $status=if ($Offset) { 206 } else { 200 }
+    $response=[pscustomobject]@{StatusCode=$status;Headers=@{'Content-Range'="bytes $Offset-$($script:downloadBytes.Length-1)/$($script:downloadBytes.Length)"};Body=$left}
+    $response | Add-Member ScriptMethod GetResponseStream { [IO.MemoryStream]::new($this.Body) }
+    $response | Add-Member ScriptMethod Dispose {}
+    return $response
+}
+$downloadCache=Join-Path $Output 'downloads'
+[IO.Directory]::CreateDirectory($downloadCache)|Out-Null
+$file=Receive-AoMaterialArchiveUnderLock $downloadCache $manifest $part 'Fresh download' $null
+if ((FileHash $file) -cne $part.sha256 -or $script:checkedArchives.Count) { throw 'Fresh download was not verified in the original download pass.' }
+Remove-Item -LiteralPath $file
+$prefix=[byte[]]::new(100003)
+[Array]::Copy($script:downloadBytes,$prefix,$prefix.Length)
+[IO.File]::WriteAllBytes(($file+'.partial'),$prefix)
+$url=Get-AoMaterialDownloadUrl $manifest $part
+[IO.File]::WriteAllText(($file+'.partial.json'),"$url|$($part.sha256)|$($part.bytes)")
+$file=Receive-AoMaterialArchiveUnderLock $downloadCache $manifest $part 'Resumed download' $null
+if ((FileHash $file) -cne $part.sha256 -or $script:checkedArchives.Count -ne 1 -or $script:checkedArchives[0] -cne ($file+'.partial')) { throw 'Resumed download did not verify the complete archive.' }
+Remove-Item -LiteralPath $file
+$script:downloadBytes[0]=$script:downloadBytes[0] -bxor 1
+$rejected=$false
+try { $null=Receive-AoMaterialArchiveUnderLock $downloadCache $manifest $part 'Corrupt download' $null }
+catch { $rejected=$_.Exception.Message -like '*failed its pinned SHA256 checksum*' }
+if (!$rejected -or (Test-Path -LiteralPath $file)) { throw 'Streaming verification accepted a corrupted download.' }
+Write-Output 'PASS: direct art staging, corruption rollback, preserved material caches, and streamed verification of fresh and resumed downloads.'

@@ -1,9 +1,11 @@
 """Freeze compact manifests and a code-drawn Horizon icon for the local app."""
 from pathlib import Path
-import gzip,hashlib,json,math,struct,zlib,zipfile
+import argparse,gzip,hashlib,json,math,struct,zlib,zipfile
 ROOT=Path(__file__).resolve().parents[1];A=ROOT/'apps/horizon/Assets'
 metadata=json.loads((A/'engine.json').read_text(encoding='utf8'))
-BASE=ROOT/('build/preview24/release-r'+str(metadata['revision']))
+parser=argparse.ArgumentParser()
+parser.add_argument('--bootstrap-directory',type=Path,default=ROOT/('build/preview24/release-r'+str(metadata['revision'])))
+BASE=parser.parse_args().bootstrap_directory
 def sha(p):
  with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
 for edition in ['lite','full-setup']:

@@ -1,0 +1,109 @@
+name: Assemble Horizon 0.8.13 artwork
+on:
+  push:
+    branches: [codex/horizon-0813-assets]
+permissions:
+  contents: write
+concurrency:
+  group: horizon-0813-draft-artwork
+  cancel-in-progress: false
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        include:
+          - source_tag: 'v0.6.0-preview.24'
+            source_name: 'ao-vk-live-0.6.0-preview.24-windows-x86-full-materials-12.zip'
+            source_hash: '81ae82ec3862b7b445cdc48157b1b546a564bd5a49093591af7cd434a05edd1f'
+            output_name: 'horizon-source-textures-001.zip'
+            output_hash: 'f7bc0c0c60f9b9c2cf8ff322b52f9813f19aef73ee821498555673c2d964d956'
+            output_bytes: '1348848220'
+          - source_tag: 'v0.6.0-preview.24'
+            source_name: 'ao-vk-live-0.6.0-preview.24-windows-x86-full-materials-13.zip'
+            source_hash: 'abe63c71de3e9f693f3eac7f3ac9e056701f857c10f9921cb45afb4d37a02ac7'
+            output_name: 'horizon-source-textures-002.zip'
+            output_hash: 'e70f381e1c61607fdea7688b06c78f52546bfb05ac0c2343f50f8a95479af07f'
+            output_bytes: '1521184904'
+          - source_tag: 'v0.6.0-preview.24'
+            source_name: 'ao-vk-live-0.6.0-preview.24-windows-x86-full-materials-14.zip'
+            source_hash: '8635667d939b9454e34465499f5190bc3eaafe30c917480b132baf6ba2300b1a'
+            output_name: 'horizon-source-textures-003.zip'
+            output_hash: '27d6176192b3ee34cc1159e60a0f614624a0b32c6c6def0582c1e095a875f83f'
+            output_bytes: '1520792586'
+          - source_tag: 'v0.6.0-preview.24'
+            source_name: 'ao-vk-live-0.6.0-preview.24-windows-x86-full-materials-15.zip'
+            source_hash: '6ab3aaa326ac2aa3951c575f44f639a8c35878164c231d2f1ad163cece47230f'
+            output_name: 'horizon-source-textures-004.zip'
+            output_hash: 'c5ebe88c4a2b51d6ecfca577ce3e588379a2f51d0531031e36b126c5b9bedd0b'
+            output_bytes: '1521184690'
+          - source_tag: 'v0.6.0-preview.24'
+            source_name: 'ao-vk-live-0.6.0-preview.24-windows-x86-full-materials-16.zip'
+            source_hash: '2c15098e8cec471de6beb2f1de2bbb547e4b11bad962f44cd7f7879816eb2030'
+            output_name: 'horizon-source-textures-005.zip'
+            output_hash: 'b8c124a06afe35c5d23fb6f1b929fb10d0b9adbc8c7db329a7c46d5a37ae4e82'
+            output_bytes: '1520362898'
+          - source_tag: 'v0.6.0-preview.24'
+            source_name: 'ao-vk-live-0.6.0-preview.24-windows-x86-full-materials-17.zip'
+            source_hash: '7df15579c9083a35c9235e64f9bd149d55d0bdb00c7f8f2a0efe412d2a2ba2e8'
+            output_name: 'horizon-source-textures-006.zip'
+            output_hash: '4dffcc085d4505384df82463f3a5400b54580f0132d9e351394d4df2e2065fcb'
+            output_bytes: '1521303735'
+          - source_tag: 'v0.6.0-preview.24'
+            source_name: 'ao-vk-live-0.6.0-preview.24-windows-x86-full-materials-18.zip'
+            source_hash: '4865455d5930e53f68550f4b1670885ec0501625fbdb5451c1eecbdea56a5e77'
+            output_name: 'horizon-source-textures-007.zip'
+            output_hash: '94ce988daad8f7e27103c4daa2b274fe6b15e1ce0b96b0bf5962a799e910a775'
+            output_bytes: '1521457842'
+          - source_tag: 'v0.6.0-preview.24'
+            source_name: 'ao-vk-live-0.6.0-preview.24-windows-x86-full-materials-19.zip'
+            source_hash: '240a31125e3255228ca8ec60b9bfb70cafafc2973b4b658aa1def36716c8ff5f'
+            output_name: 'horizon-source-textures-008.zip'
+            output_hash: 'd93d56742f0f862de062ef0dfc564e3b6d2c62846d02850a796da3362c33598a'
+            output_bytes: '959125827'
+          - source_tag: 'v0.7.8'
+            source_name: 'ao-vk-live-0.7.8-materials-environment-001.zip'
+            source_hash: 'e22da372aeaa390a6dde0710c248fc76d27a6b9ab8934bf2782c6dfa55f33069'
+            output_name: 'horizon-source-textures-009.zip'
+            output_hash: 'a8c29c08ff816ea644e78806dd2488ff64542cb4a4b945c476764287d10979d2'
+            output_bytes: '1595963739'
+          - source_tag: 'v0.7.8'
+            source_name: 'ao-vk-live-0.7.8-materials-characters-001.zip'
+            source_hash: '1e49c9eafcb86cea84fc8e577611e58ecc2da52bb644f505d13bc8c0dff9e6c2'
+            output_name: 'horizon-source-textures-010.zip'
+            output_hash: '5ff4a9617de7e00201dbd39cc035e3f2864b16998639707e968db0bc3e329e92'
+            output_bytes: '830957069'
+
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: Vitecval/ao-vk-live
+      EXPECTED_COMMIT: d5e47cb93375b6d1da49736460b6f35d01087fc0
+      SOURCE_TAG: ${{ matrix.source_tag }}
+      SOURCE_NAME: ${{ matrix.source_name }}
+      SOURCE_HASH: ${{ matrix.source_hash }}
+      OUTPUT_NAME: ${{ matrix.output_name }}
+      OUTPUT_HASH: ${{ matrix.output_hash }}
+      OUTPUT_BYTES: ${{ matrix.output_bytes }}
+    steps:
+      - name: Verify the draft and assemble exact artwork bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          draft=$(gh release view v0.8.13 --json isDraft,targetCommitish,assets)
+          test "$(jq -r '.isDraft' <<< "$draft")" = true
+          test "$(jq -r '.targetCommitish' <<< "$draft")" = "$EXPECTED_COMMIT"
+          remote=$(jq -r --arg name "$OUTPUT_NAME" '.assets[] | select(.name == $name) | .digest' <<< "$draft")
+          if [ -n "$remote" ]; then
+            test "$remote" = "sha256:$OUTPUT_HASH"
+            exit 0
+          fi
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/contents/.github/workflows/assemble-horizon-0813-artwork.py?ref=$GITHUB_SHA" > assemble.py
+          gh release download "$SOURCE_TAG" --pattern "$SOURCE_NAME" --dir inputs
+          python3 assemble.py "inputs/$SOURCE_NAME" "$OUTPUT_NAME" "$SOURCE_HASH" "$OUTPUT_HASH" "$OUTPUT_BYTES"
+          test "$(gh release view v0.8.13 --json isDraft --jq '.isDraft')" = true
+          gh release upload v0.8.13 "$OUTPUT_NAME"
+          receipt=$(gh release view v0.8.13 --json assets)
+          test "$(jq -r --arg name "$OUTPUT_NAME" '.assets[] | select(.name == $name) | .digest' <<< "$receipt")" = "sha256:$OUTPUT_HASH"

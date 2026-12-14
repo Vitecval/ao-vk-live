@@ -57,7 +57,8 @@ public:
     uint32_t Width() const { return m_width; }
     uint32_t Height() const { return m_height; }
 
-    void BeginFrame();
+    void BeginFrame(bool preview = false);
+    void ResetFrameTiming() { m_lastEndFrame = {}; }
     void EndFrame();
     bool InFrame() const { return m_inFrame; }
     bool ReadPixels(Texture* target, void* out);
@@ -429,6 +430,7 @@ private:
     HWND m_window = nullptr;
     uint32_t m_width = 0, m_height = 0;
     bool m_inFrame = false;
+    bool m_previewFrame = false;
     d3d::Viewport m_viewport{};
     Texture* m_target = nullptr;
     bool m_pixelLighting = false, m_lightingDebug = false, m_lightOverride = false, m_shadows = false;

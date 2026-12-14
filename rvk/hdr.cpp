@@ -490,8 +490,8 @@ void Device::BeginScene()
     m_glowDraws = 0;
     m_sceneEndDraw = 0;
     m_sceneEndFvf = 0;
-    m_scenePhase = m_hdr && m_scene && m_ldrMain;
-    Texture* main = m_scenePhase ? m_scene : m_ldrMain;
+    m_scenePhase = !m_previewFrame && m_hdr && m_scene && m_ldrMain;
+    Texture* main = m_previewFrame ? m_previewTarget : (m_scenePhase ? m_scene : m_ldrMain);
     if (m_target == m_main)
         m_target = main;
     m_main = main;
@@ -501,6 +501,7 @@ void Device::BeginScene()
 // first interface draw, before a read-back of the main target, and at the end of the frame.
 void Device::EndScene()
 {
+    if (m_previewFrame) return;
     if (m_inFrame && !m_deviceLost && m_native.basePending && m_scenePhase) DrawPendingGroundBase();
     try { DrawLiving(); }
     catch (const std::exception& e) { m_drawSkin=nullptr; m_drawGpu=nullptr; m_drawSkinBase=nullptr; m_pickSkinned=nullptr; m_drawStaticBuffer=VK_NULL_HANDLE; m_drawStaticIndexBuffer=VK_NULL_HANDLE; DestroyLiving(); m_livingAttempt=true; Log("Living Rubi-Ka disabled: %s", e.what()); }

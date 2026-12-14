@@ -51,6 +51,7 @@ const FormatInfo kFormats[] = {
     {VK_FORMAT_B10G11R11_UFLOAT_PACK32, kIdentity, 4, false}, // RG11B10F (HDR glow)
     {VK_FORMAT_R16G16_SFLOAT, kIdentity, 4, false},          // RG16F (ambient occlusion)
     {VK_FORMAT_R8G8B8A8_UNORM, kIdentity, 4, false},         // RGBA8 (local-light fraction, reflectivity, sun share)
+    {VK_FORMAT_R32G32_SFLOAT, kIdentity, 8, false},           // RG32F (terrain gradients)
 };
 static_assert(sizeof(kFormats) / sizeof(kFormats[0]) == size_t(Format::Count), "format table");
 
@@ -734,19 +735,42 @@ void Device::UpdateTexture(Texture* t, uint32_t level, uint32_t x, uint32_t y, u
         }
     }
 
-    // Stage tightly packed rows in this frame's ring buffer; the upload command buffer runs before the
-    // frame's draws.
-    EnsureRingSpace(VkDeviceSize(rowBytes) * rows);
-    VkCommandBuffer cmd = UploadCommands();
-    void* cpu;
-    VkDeviceSize offset = Allocate(VkDeviceSize(rowBytes) * rows, 16, &cpu);
+    // Render targets change layout in the main command buffer; uploads into them aren't supported.
+    if (t->m_renderTarget || m_deviceLost)
+        return;
+    const VkDeviceSize bytes = VkDeviceSize(rowBytes) * rows;
+    Frame& f = m_frames[m_frameIndex];
+    VkCommandBuffer cmd = VK_NULL_HANDLE;
+    VkBuffer uploadBuffer = VK_NULL_HANDLE;
+    VkDeviceSize offset = 0;
+    void* cpu = nullptr;
+    const VkDeviceSize used = m_inFrame || f.uploadsRecorded ? f.ringOffset : 0;
+    // Leave room for the draw arenas and vertices when a zone streams in a burst of textures.
+    constexpr VkDeviceSize drawHeadroom = 32ull << 20;
+    if (used + bytes + drawHeadroom > f.ringSize) {
+        cmd = UploadCommands();
+        if (m_deviceLost) return;
+        if (TextureUploadPage* page = ReserveTextureUpload(f, bytes, offset)) {
+            uploadBuffer = page->buffer;
+            cpu = page->data + offset;
+        }
+    }
+    if (!uploadBuffer) {
+        EnsureRingSpace(bytes);
+        if (m_deviceLost) return;
+        cmd = UploadCommands();
+        if (m_deviceLost) return;
+        if (((f.ringOffset + 15) & ~VkDeviceSize(15)) + bytes > f.ringSize || !f.ringData) {
+            Log("texture upload skipped: no staging space for %llu bytes", (unsigned long long)bytes);
+            return;
+        }
+        offset = Allocate(bytes, 16, &cpu);
+        uploadBuffer = f.ring;
+    }
     for (uint32_t r = 0; r < rows; ++r)
         std::memcpy(static_cast<uint8_t*>(cpu) + size_t(r) * rowBytes, static_cast<const uint8_t*>(data) + size_t(r) * pitch,
                     rowBytes);
 
-    // Render targets change layout in the main command buffer; uploads into them aren't supported.
-    if (t->m_renderTarget)
-        return;
     VkImageLayout from = t->m_layout == VK_IMAGE_LAYOUT_UNDEFINED ? VK_IMAGE_LAYOUT_UNDEFINED
                                                                    : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     ImageBarrier(cmd, t->m_image, VK_IMAGE_ASPECT_COLOR_BIT, from, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
@@ -757,11 +781,55 @@ void Device::UpdateTexture(Texture* t, uint32_t level, uint32_t x, uint32_t y, u
     region.imageOffset = {int32_t(x), int32_t(y), 0};
     uint32_t levelW = std::max(1u, t->m_width >> level), levelH = std::max(1u, t->m_height >> level);
     region.imageExtent = {std::min(width, levelW - x), std::min(height, levelH - y), 1};
-    vkCmdCopyBufferToImage(cmd, m_frames[m_frameIndex].ring, t->m_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+    vkCmdCopyBufferToImage(cmd, uploadBuffer, t->m_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
     ImageBarrier(cmd, t->m_image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                  VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
                  VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     t->m_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+}
+
+Device::TextureUploadPage* Device::ReserveTextureUpload(Frame& f, VkDeviceSize bytes, VkDeviceSize& offset)
+{
+    constexpr VkDeviceSize pageSize = 16ull << 20;
+    constexpr VkDeviceSize budget = 128ull << 20;
+    for (auto& page : f.textureUploadPages) {
+        const VkDeviceSize aligned = (page.used + 15) & ~VkDeviceSize(15);
+        if (bytes <= page.capacity - aligned) {
+            page.used = aligned + bytes;
+            offset = aligned;
+            return &page;
+        }
+    }
+    const VkDeviceSize size = std::max(pageSize, (bytes + 15) & ~VkDeviceSize(15));
+    if (size > budget - f.textureUploadCapacity)
+        return nullptr;
+    MEMORYSTATUSEX memory{};
+    memory.dwLength = sizeof(memory);
+    if (!GlobalMemoryStatusEx(&memory) || memory.ullAvailVirtual < (512ull << 20) + size)
+        return nullptr;
+
+    TextureUploadPage page{};
+    VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+    bi.size = size;
+    bi.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+    VmaAllocationCreateInfo ac{};
+    ac.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
+    ac.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+    ac.requiredFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    VmaAllocationInfo info{};
+    if (vmaCreateBuffer(m_allocator, &bi, &ac, &page.buffer, &page.allocation, &info) != VK_SUCCESS)
+        return nullptr;
+    if (!info.pMappedData) {
+        vmaDestroyBuffer(m_allocator, page.buffer, page.allocation);
+        return nullptr;
+    }
+    page.data = static_cast<uint8_t*>(info.pMappedData);
+    page.capacity = size;
+    page.used = bytes;
+    f.textureUploadPages.push_back(page);
+    f.textureUploadCapacity += size;
+    offset = 0;
+    return &f.textureUploadPages.back();
 }
 
 void Device::DestroyTexture(Texture* texture)

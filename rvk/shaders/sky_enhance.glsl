@@ -3,8 +3,11 @@ float FairDensity(vec3 p) {
     float height=smoothstep(0.,.18,p.y)*(1.-smoothstep(.55,1.2,p.y));
     vec3 q=p*vec3(1.,1.2,1.);
     float mass=Noise3(q*.85)*.65+Noise3(q*1.9+7.1)*.35;
-    float billow=.48*Noise3(q*5.4+13.7)+.30*Noise3(q*11.1+31.4)+.15*Noise3(q*23.3+8.6)+.07*Noise3(q*47.1+21.);
     float night=clamp(P.sky3.y,0.,1.)*(1.-P.moonLook.z);
+    float threshold=mix(.46,.43,P.auroraColour.w)+night*.105+(1.-height)*.25;
+    // Fine erosion only subtracts density. Skip its four noise reads in empty space.
+    if(height<=0. || mass<=threshold-1e-6)return 0.;
+    float billow=.48*Noise3(q*5.4+13.7)+.30*Noise3(q*11.1+31.4)+.15*Noise3(q*23.3+8.6)+.07*Noise3(q*47.1+21.);
     // Smaller, irregular banks with eroded edges instead of broad painted blobs.
     return max(mass-mix(.46,.43,P.auroraColour.w)-night*.105-(1.-height)*.25-(1.-billow)*.19,0.)*height*6.;
 }
@@ -60,29 +63,16 @@ float CraftEllipsoid(vec3 origin,vec3 ray,vec3 centre,vec3 size,out vec3 normal)
 }
 vec3 SkyTraffic(vec3 background,vec3 ray) {
     if(P.sky2.w<.5 || ray.y<.035)return background;
-    int routes=P.sky2.w>1.5 ? 12:8;
-    bool events=P.sky3.z>.5;
-    int count=routes+(events?1:0);
+    const int count=int(P.cloudCache.y);
     float day=1.-P.sky3.y,nearest=1e20;
     vec3 result=background;
     for(int i=0;i<count;++i) {
-        float index=float(i),seed=index*1.618+P.sky3.x*.007;
-        bool launch=i==routes;
-        float period=720./float(1+i%4),phase=fract(P.night.y/period+fract(seed*.37));
-        float presence=smoothstep(0.,.06,phase)*(1.-smoothstep(.68,.78,phase));
-        float angle=index*6.2831853/float(routes)+P.sky3.x*.031+P.night.y*6.2831853/period*(i%2==0 ? 1.:-1.);
-        float altitude=.12+.40*fract(seed*.731)+.035*sin(phase*6.2831853+seed);
-        float launchTime=mod(P.night.y+mod(P.sky3.x*17.,900.),900.);
-        if(launch){
-            presence=smoothstep(0.,2.,launchTime)*(1.-smoothstep(22.,28.,launchTime));
-            angle=P.sky3.x*.027+1.7;altitude=.045+launchTime*launchTime*.0014;
-        }
-        if(presence<.001)continue;
-        vec3 centre=normalize(vec3(cos(angle),altitude,sin(angle)))*(1450.+index*87.+(launch?launchTime*35.:0.));
-        float hullLength=i%4==0 ? 135.:i%3==0 ? 80.:50.;
-        if(launch)hullLength=42.;
-        if(dot(ray,normalize(centre))<.990)continue;
-        vec3 forward=vec3(-sin(angle),0.,cos(angle)),side=vec3(cos(angle),0.,sin(angle));
+        Craft craft=P.craft[i];
+        float presence=craft.centrePresence.w;
+        if(presence<.001 || dot(ray,craft.directionSize.xyz)<.990)continue;
+        vec3 centre=craft.centrePresence.xyz;
+        float hullLength=craft.directionSize.w;
+        vec3 forward=vec3(craft.forwardPulse.x,0.,craft.forwardPulse.y),side=vec3(forward.z,0.,-forward.x);
         vec3 origin=vec3(dot(-centre,forward),-centre.y,dot(-centre,side));
         vec3 direction=vec3(dot(ray,forward),ray.y,dot(ray,side));
         vec3 normal,n;
@@ -110,7 +100,7 @@ vec3 SkyTraffic(vec3 background,vec3 ray) {
             vec3 pos=centre+forward*local.x+vec3(0.,local.y,0.)+side*local.z;
             float angular=length(cross(ray,normalize(pos)));
             float radius=lamp<2 ? .00095:.00065;
-            float pulse=lamp==2 ? mix(.08,1.,step(.88,fract(P.night.y*.65+index*.27))):1.;
+            float pulse=lamp==2 ? craft.forwardPulse.z:1.;
             vec3 colour=lamp==0?vec3(1.,.035,.018):lamp==1?vec3(.025,.75,.10):vec3(.85,.92,1.);
             result+=colour*exp(-angular*angular/(radius*radius))*pulse*mix(1.1,.55,day)*presence;
         }

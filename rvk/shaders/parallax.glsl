@@ -376,6 +376,7 @@ float GroundParallax(inout TerrainMap m, GroundRelief r, vec3 posW, vec3 n)
         }
         sunVis = 1.0 - smoothstep(0.0, 0.25, over) * max(near, ripNear);
     }
+    if (floor(at) != floor(m.uv[0])) m.cellCode = ReadNativeCellCode(at);
     m.uv[0] = at;
     return sunVis;
 }

@@ -138,12 +138,14 @@ vec3 BranchSway(vec3 modelPos, float time, vec2 originXZ)
 // inner core by as much.
 float LeafKeep()
 {
-    if((D.leafSet.y & 0x40000000u)!=0u)return 1.0;
+    if ((D.leafSet.z & 65535u)==0u) return 0.0;
+    const float appearance=float((D.leafSet.z>>16u)&255u)/255.0;
+    if((D.leafSet.y & 0x40000000u)!=0u)return appearance;
     vec3 c = (D.world * vec4(D.leaf.xyz, 1.0)).xyz;
     float r = D.leaf.w * length(D.world[1].xyz);
     float d = max(length(C.eyePos.xyz - c) - r, 0.0), reach = FL.leafView.x;
     float keep = clamp((reach - d) / (0.5 * reach), 0.0, 1.0);
-    return keep * keep;
+    return keep * keep * appearance;
 }
 
 // The crown's own shade: leaves and twigs deep inside it get less of the sky's light (and the sun's) than those on its
@@ -174,7 +176,7 @@ uint LeafHash(uint x)
 }
 float LeafHashU(uint x) { return float(LeafHash(x) >> 8) / 16777216.0; }
 
-// A falling leaf (FL.leafView.z, RVK_LeafFall): each of a canopy's slots (D.leafSet.y >> 16) now and then - likelier in a
+// A falling leaf (FL.leafView.z, RVK_LeafFall): each of a canopy's falling slots now and then - likelier in a
 // gust - takes one of its leaves, which drifts down with the wind, tumbling and spiralling, lies on the ground (D.leafSet.w)
 // a few seconds and shrinks away. A function of the time only, so its motion last frame is the
 // same function a frame earlier. Its card's corner in model space, its normal and texture coordinate; false: no leaf
@@ -184,7 +186,8 @@ bool FallingLeaf(uint slot, vec2 corner, float time, out vec3 pos, out vec3 norm
     pos = vec3(0.0);
     normal = vec3(0.0, 1.0, 0.0);
     uv = vec2(0.0);
-    if (D.leafSet.z == 0u || FL.leafView.z <= 0.0) return false;
+    uint total=D.leafSet.z&65535u;
+    if (total == 0u || FL.leafView.z <= 0.0) return false;
     const float kCycle = 9.0, kLie = 5.0;
     uint seed = LeafHash(slot * 0x9E3779B9u ^ floatBitsToUint(D.world[3].x) ^ (floatBitsToUint(D.world[3].z) << 1u));
     float t = time + LeafHashU(seed) * kCycle;
@@ -194,7 +197,7 @@ bool FallingLeaf(uint slot, vec2 corner, float time, out vec3 pos, out vec3 norm
     float gust = Gust(WindAxes(D.world[3].xz, wd, FL.windFrame.xy), time - age) * GrassGusts(FL.leaves.z);
     float storm = FL.rainNear.z;                 // (a storm: more leaves torn off, carried far on the wind)
     if (LeafHashU(cs) >= clamp(FL.leafView.z * (0.3 + 1.2 * gust) * (1.0 + 3.0 * storm), 0.0, 1.0)) return false;
-    uint src = D.leafSet.x + LeafHash(cs ^ 0x51ED27u) % D.leafSet.z;
+    uint src = D.leafSet.x + LeafHash(cs ^ 0x51ED27u) % total;
     uvec4 a = LV.words[2u * src], b = LV.words[2u * src + 1u];
     vec2 h0 = unpackHalf2x16(a.w), h1 = unpackHalf2x16(b.x), h2 = unpackHalf2x16(b.y);
     mat3 W = mat3(D.world), invW = inverse(W);
@@ -254,11 +257,26 @@ void LeafVertex(vec2 originXZ)
     vec3 centre = uintBitsToFloat(a.xyz);
     vec2 h0 = unpackHalf2x16(a.w), h1 = unpackHalf2x16(b.x), h2 = unpackHalf2x16(b.y);
     vec3 halfU = vec3(h0, h1.x), halfV = vec3(h1.y, h2);
+    const float coverage=float((D.leafSet.y>>22u)&255u)/255.0;
+    const float budget=float(drawn-1u)+coverage;
+    const float total=float(D.leafSet.z&65535u);
     if((D.leafSet.y & 0x40000000u)!=0u){
-        float scale=clamp(sqrt(float(D.leafSet.z)/max(float(drawn),1.0)),1.0,4.0);
+        float scale=clamp(sqrt(total/max(budget,1.0)),1.0,4.0);
         centre=mix(centre,D.leaf.xyz,min((scale-1.0)*0.1,0.3));
         halfU*=scale;halfV*=scale;
     }
+    float cardCoverage=local+1u==drawn ? coverage : 1.0;
+    if ((D.leafSet.z&0x01000000u)!=0u) {
+        // Fade an entire band of cards while entering a denser crown. The
+        // shuffled order is stable, so approaching never swaps whole layers.
+        const float band=max(8.0,min(total*.12,160.0));
+        const float width=min(band,max(1.0,min(budget,total-budget+1.0)));
+        cardCoverage=smoothstep(0.0,width,budget-float(local));
+        cardCoverage*=float((D.leafSet.z>>16u)&255u)/255.0;
+    }
+    const float cardScale=sqrt(cardCoverage);
+    halfU*=cardScale;
+    halfV*=cardScale;
     vec2 uv = unpackUnorm2x16(b.z);
     vec2 uvHalf = vec2(float(b.w & 0xFFFu), float((b.w >> 12u) & 0xFFFu)) * (0.25 / 4095.0);
     float phase = float(b.w >> 24u) / 255.0;

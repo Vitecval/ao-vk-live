@@ -46,7 +46,7 @@ namespace Horizon {
    string initialRoot=Path.Combine(root,"fresh-ultra-selection");Directory.CreateDirectory(initialRoot);var initialStore=new PresetStore(initialRoot);
    initialStore.RememberInitial("C:\\fixture-client",soundCatalog,null);Check(initialStore.Selection("C:\\fixture-client")==null,"Existing clients without the fresh-install marker receive no forced preset",checks);
    initialStore.RememberInitial("C:\\fixture-client",soundCatalog,"Ultra");Check(initialStore.Selection("C:\\fixture-client").BuiltIn=="Ultra","Fresh Ultra is reflected in the preset picker without rewriting settings",checks);
-   initialStore.Select("C:\\fixture-client",soundCatalog.presets.First(p=>p.name=="Classic+"),soundCatalog);initialStore.RememberInitial("C:\\fixture-client",soundCatalog,"Ultra");Check(initialStore.Selection("C:\\fixture-client").BuiltIn=="Classic+","The fresh-install marker never overrides a later user preset choice",checks);
+   initialStore.Select("C:\\fixture-client",soundCatalog.presets.First(p=>p.name=="Low"),soundCatalog);initialStore.RememberInitial("C:\\fixture-client",soundCatalog,"Ultra");Check(initialStore.Selection("C:\\fixture-client").BuiltIn=="Low","The fresh-install marker never overrides a later user preset choice",checks);
    foreach(var key in new[]{"RVK_TerrainHD","RVK_BuildingHD"}){
     var material=soundCatalog.settings.Single(s=>s.key==key);
     Check(material.defaultValue==1&&material.Normalize(material.defaultValue)==1,"Fresh catalog enables material loading: "+key,checks);
@@ -115,8 +115,8 @@ namespace Horizon {
     filter.SelectedItem="All settings";
     var hierarchy=settings.Items.Cast<Setting>().ToList();
     Check(hierarchy.Single(s=>s.key=="RVK_FarScenery").OptionDepth==0&&hierarchy.Single(s=>s.key=="RVK_FullScenery").OptionDepth==1&&hierarchy.Single(s=>s.key=="RVK_SceneryFill").OptionDepth==2,"Parent, child and grandchild options retain distinct indentation levels",checks);
-    var clouds=hierarchy.Where(s=>s.section=="Sky").ToList();int cloudEnd=clouds.FindLastIndex(s=>s.parent=="RVK_CloudsOn");
-    Check(clouds[0].key=="RVK_CloudsOn"&&clouds.Take(cloudEnd+1).Skip(1).All(s=>s.parent=="RVK_CloudsOn")&&clouds[cloudEnd+1].key=="RVK_ProcSky","Sub-options appear together immediately after their parent rather than beneath an unrelated setting",checks);
+    var skyRows=hierarchy.Where(s=>s.Category=="Sky & sunlight").ToList();int cloudStart=skyRows.FindIndex(s=>s.key=="RVK_CloudsOn"),cloudEnd=skyRows.FindLastIndex(s=>s.OptionParent=="RVK_CloudsOn");
+    Check(cloudStart>0&&cloudEnd>cloudStart&&skyRows.Skip(cloudStart+1).Take(cloudEnd-cloudStart).All(s=>s.OptionParent=="RVK_CloudsOn"),"Cloud sub-options appear together immediately after their parent in Sky & sunlight",checks);
     Check(!hierarchy.Any(s=>s.key=="RVK_GroundAo"||s.key=="RVK_GroundSun"||s.key=="RVK_SandRipple")&&hierarchy.Single(s=>s.key=="RVK_Pebbles").OptionParent=="RVK_TerraBlend"&&hierarchy.Single(s=>s.key=="RVK_SnowPowder").OptionDepth==1,"Unused terrain options stay hidden while SharedGround+ options nest beneath its mode",checks);
     Capture(window,Path.Combine(root,"graphics-categories.png"));
     double settingsHeight=settings.ActualHeight;var expand=(Button)window.FindName("FocusSettingsButton");expand.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));window.UpdateLayout();
@@ -130,10 +130,10 @@ namespace Horizon {
     var settingsBounds=settings.TransformToAncestor(window).TransformBounds(new Rect(settings.RenderSize));
     Check(settingsBounds.Width>450&&settingsBounds.Right<=window.ActualWidth&&filter.ActualWidth>100,"Sidebar and settings fit the smallest supported window",checks);
     window.Width=1080;window.Height=740;filter.SelectedItem="All settings";window.UpdateLayout();
-    foreach(string scope in new[]{"All settings","Common settings","Terrain"}){filter.SelectedItem=scope;foreach(string key in new[]{"RVK_GroundOn","RVK_ImprovedTiles"}){search.Text=key;Check(settings.Items.Count==0,"Hidden option stays out of search: "+scope+" / "+key,checks);}}
+    foreach(string scope in new[]{"All settings","Common settings","Terrain & rocks"}){filter.SelectedItem=scope;foreach(string key in new[]{"RVK_GroundOn","RVK_ImprovedTiles"}){search.Text=key;Check(settings.Items.Count==0,"Hidden option stays out of search: "+scope+" / "+key,checks);}}
     filter.SelectedItem="All settings";search.Text="Distant grass";grouped=(System.Windows.Data.ListCollectionView)settings.ItemsSource;
     Check(settings.Items.Count==1&&((Setting)settings.Items[0]).key=="RVK_GrassFar"&&grouped.Groups.Count==1&&((System.Windows.Data.CollectionViewGroup)grouped.Groups[0]).Name.Equals("Plants"),"Search keeps the matching setting inside its category",checks);search.Text="";
-    filter.SelectedItem="General";settings.ScrollIntoView(settings.Items.Cast<Setting>().Single(s=>s.key=="RVK_ShipLightPower"));window.UpdateLayout();await Task.Delay(60);
+    filter.SelectedItem="World & distance";settings.ScrollIntoView(settings.Items.Cast<Setting>().Single(s=>s.key=="RVK_ShipLightPower"));window.UpdateLayout();await Task.Delay(60);
     Func<string,double> labelLeft=key=>{settings.ScrollIntoView(settings.Items.Cast<Setting>().Single(x=>x.key==key));window.UpdateLayout();var r=Descendants(settings).OfType<SettingRow>().Single(x=>((Setting)x.DataContext).key==key);var label=Descendants(r).OfType<TextBlock>().First(t=>t.Text==((Setting)r.DataContext).Title);return label.TransformToAncestor(window).Transform(new Point()).X;};
     Check(labelLeft("RVK_FarScenery")<labelLeft("RVK_FullScenery")&&labelLeft("RVK_FullScenery")<labelLeft("RVK_SceneryFill"),"The actual setting labels visibly indent at each nested level",checks);
     settings.ScrollIntoView(settings.Items.Cast<Setting>().Single(s=>s.key=="RVK_FarScenery"));window.UpdateLayout();Capture(window,Path.Combine(root,"settings-hierarchy.png"));filter.SelectedItem="Plants";window.UpdateLayout();
@@ -155,14 +155,17 @@ namespace Horizon {
     var retained=new SettingsStore(client,catalog.settings).Read();Check(retained["RVK_GroundOn"]=="1"&&retained["RVK_ImprovedTiles"]=="1","Hiding options preserves their saved values while other settings are edited",checks);
     Check(retained["RVK_TerraBlend"]=="1.5","Opening and editing other settings preserves a legacy fractional terrain value",checks);
     Check(hierarchy.Single(s=>s.key=="RVK_GroundTess").OptionParent=="RVK_TerraBlend"&&hierarchy.Single(s=>s.key=="RVK_CliffDepth").Title.StartsWith("SharedGround+ "),"SG+ snow geometry controls remain visible and grouped",checks);
-    filter.SelectedItem="Terrain";window.UpdateLayout();await Task.Delay(50);
+    filter.SelectedItem="Terrain & rocks";window.UpdateLayout();await Task.Delay(50);
     var terrainRows=Descendants(settings).OfType<SettingRow>().ToList();var terrain=terrainRows.Single(r=>((Setting)r.DataContext).key=="RVK_TerraBlend");var modePicker=Descendants(terrain).OfType<ComboBox>().Single();
     Check(modePicker.Items.Cast<Choice>().Take(3).Select(c=>c.Label).SequenceEqual(new[]{"Original","Shared Ground","SharedGround+"})&&((Choice)modePicker.SelectedItem).Value==1.5&&Descendants(terrain).OfType<Slider>().Count()==0,"Terrain uses named choices and honestly retains an existing custom value",checks);
     modePicker.SelectedItem=modePicker.Items.Cast<Choice>().Single(c=>c.Value==2);await Task.Delay(600);
     retained=new SettingsStore(client,catalog.settings).Read();Check(retained["RVK_TerraBlend"]=="2"&&retained["RVK_GroundOn"]=="0"&&retained["RVK_ImprovedTiles"]=="1","Choosing SharedGround+ writes its original numeric mode and clears only the conflicting legacy override",checks);
     Check(settings.Items.Cast<Setting>().Where(s=>s.OptionParent=="RVK_TerraBlend").All(s=>s.Title.StartsWith("SharedGround+ "))&&settings.Items.Cast<Setting>().Any(s=>s.key=="RVK_GroundRocks")&&settings.Items.Cast<Setting>().Any(s=>s.key=="RVK_GroundGrain"),"SharedGround+ controls stay visible with clear names",checks);
     Capture(window,Path.Combine(root,"shared-ground-options.png"));
-    foreach(string category in new[]{"Water","Smoke"}){filter.SelectedItem=category;window.UpdateLayout();await Task.Delay(20);string key=category=="Water"?"RVK_WaterQual":"RVK_SmokeQual";var qualityRow=Descendants(settings).OfType<SettingRow>().Single(r=>((Setting)r.DataContext).key==key);Check(Descendants(qualityRow).OfType<ComboBox>().Single().Items.Cast<Choice>().Select(c=>c.Label).SequenceEqual(new[]{"Low","Medium","High"}),category+" quality offers named choices instead of a numbered slider",checks);}
+    foreach(string key in new[]{"RVK_WaterQual","RVK_SmokeQual"}){var quality=hierarchy.Single(s=>s.key==key);filter.SelectedItem=quality.Category;settings.ScrollIntoView(quality);window.UpdateLayout();await Task.Delay(20);var qualityRow=Descendants(settings).OfType<SettingRow>().Single(r=>((Setting)r.DataContext).key==key);Check(Descendants(qualityRow).OfType<ComboBox>().Single().Items.Cast<Choice>().Select(c=>c.Label).SequenceEqual(new[]{"Low","Medium","High"}),quality.Title+" offers named choices",checks);}
+    filter.SelectedItem="Display & performance";var upscaler=hierarchy.Single(s=>s.key=="RVK_Upscaler");settings.ScrollIntoView(upscaler);window.UpdateLayout();await Task.Delay(20);
+    var upscalerRow=Descendants(settings).OfType<SettingRow>().Single(r=>((Setting)r.DataContext).key=="RVK_Upscaler");
+    Check(Descendants(upscalerRow).OfType<ComboBox>().Single().Items.Cast<Choice>().Select(c=>c.Label).SequenceEqual(new[]{"Built-in TAA","AMD FSR 2.2","AMD FSR 3.1"}),"Display & performance shows the named upscalers in the drop-down",checks);
     filter.SelectedItem="Plants";window.UpdateLayout();await Task.Delay(30);
     settings.ScrollIntoView(settings.Items.Cast<Setting>().Single(s=>s.key=="RVK_TreeFar"));window.UpdateLayout();await Task.Delay(30);
     var farTreeRow=Descendants(settings).OfType<SettingRow>().Single(r=>((Setting)r.DataContext).key=="RVK_TreeFar");
@@ -170,7 +173,7 @@ namespace Horizon {
     settings.ScrollIntoView(settings.Items.Cast<Setting>().Single(s=>s.key=="RVK_TreeFade"));window.UpdateLayout();await Task.Delay(30);
     var fadeTreeRow=Descendants(settings).OfType<SettingRow>().Single(r=>((Setting)r.DataContext).key=="RVK_TreeFade");
     Check(((Setting)fadeTreeRow.DataContext).Title=="Smooth tree transitions"&&Descendants(fadeTreeRow).OfType<CheckBox>().Single().IsChecked==true,"Smooth tree transitions is visible and enabled by default",checks);
-    filter.SelectedItem="Sunlight";window.UpdateLayout();await Task.Delay(30);
+    filter.SelectedItem="Sky & sunlight";window.UpdateLayout();await Task.Delay(30);
     var sunlightRow=Descendants(settings).OfType<SettingRow>().Single(r=>((Setting)r.DataContext).key=="RVK_DayCycle");
     Check(((Setting)sunlightRow.DataContext).Title=="Sunlight"&&Descendants(sunlightRow).OfType<ComboBox>().Single().Items.Cast<Choice>().Select(c=>c.Label).SequenceEqual(new[]{"Original","Enhanced Daylight (happier)"}),"Sunlight offers Original and Enhanced Daylight (happier)",checks);
     window.SetUpdateNotice(true,"Horizon test update is available.");window.UpdateLayout();Check(((FrameworkElement)window.FindName("UpdateNotice")).Visibility==Visibility.Visible,"Available update notice is visible on Graphics",checks);var updateLink=Descendants(window.FindName("UpdateNotice") as DependencyObject).OfType<Button>().Single();updateLink.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Check(((FrameworkElement)window.FindName("UpdatesPage")).Visibility==Visibility.Visible,"Update notice link opens Updates",checks);

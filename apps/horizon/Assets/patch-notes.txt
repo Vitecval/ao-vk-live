@@ -1,3 +1,11 @@
+Rubi-Ka Horizon 0.8.13
+
+- Reordered the graphics presets and added High (Upscaled) and Ultra (Upscaled) with AMD FSR 3.1 at 75% render resolution.
+- Matched Horizon's graphics categories to the in-game menu, named the upscalers and corrected the render resolution arrows.
+- Smoothed tree detail transitions and fixed Low terrain blending while keeping its lighter grass and shadow settings.
+- Full HD now downloads about 14.22 GB. Horizon checks the GPU first and builds the material cache locally as you play.
+- Added smaller compatible updates and a choice to clear saved HD downloads.
+
 Rubi-Ka Horizon 0.8.12
 
 - Makes the graphics setup fix from 0.8.11.2 available through Updates for players on 0.8.11 and earlier. The setup helper has up to 4 GB of address space on 64-bit Windows and includes memory details in graphics setup reports.

@@ -247,6 +247,7 @@ Device::~Device()
     m_completed = UINT64_MAX;                   // the device is idle: everything deferred can go
     CollectGarbage();
     for (auto& f : m_frames) {
+        ReleaseTextureUploads(f);
         if (f.ring) vmaDestroyBuffer(m_allocator, f.ring, f.ringAllocation);
         if (f.post) vmaDestroyBuffer(m_allocator, f.post, f.postAllocation);
         if (f.fence) vkDestroyFence(m_device, f.fence, nullptr);
@@ -261,7 +262,9 @@ Device::~Device()
     for (Texture* t:m_sharedGround.images) DestroyTexture(t);
     if(m_hdGroundState.pending.valid())m_hdGroundState.pending.wait();
     for(Texture* t:m_hdGroundState.images)DestroyTexture(t);
-    for (Texture* t : {m_rock.albedo, m_rock.normal, m_rock.orm, m_native.codes, m_native.maps, m_native.means, m_native.lightmap, m_native.lightmapGrey, m_native.lightmapPrev, m_native.sky})
+    for (Texture* t : {m_rock.albedo, m_rock.normal, m_rock.orm, m_native.codes, m_native.maps, m_native.means,
+                       m_native.lightmap, m_native.lightmapGrey, m_native.lightmapPrev, m_native.sky,
+                       m_native.heights, m_native.gradients})
         if (t) DestroyTextureNow(t);
     for (auto& [key, sampler] : m_samplers) vkDestroySampler(m_device, sampler, nullptr);
     for (VkPipeline p : m_pipelines) if (p) vkDestroyPipeline(m_device, p, nullptr);
@@ -300,6 +303,10 @@ Device::~Device()
     if (m_bindlessSetLayout) vkDestroyDescriptorSetLayout(m_device, m_bindlessSetLayout, nullptr);
     if (m_nullBuffer) vmaDestroyBuffer(m_allocator, m_nullBuffer, m_nullAllocation);
     if (m_windowPaneBuffer) vmaDestroyBuffer(m_allocator,m_windowPaneBuffer,m_windowPaneAllocation);
+    if (m_previewFrame) EndPreview();
+    if (m_previewTarget) DestroyTextureNow(m_previewTarget);
+    if (m_previewDepth.view) vkDestroyImageView(m_device, m_previewDepth.view, nullptr);
+    if (m_previewDepth.image) vmaDestroyImage(m_allocator, m_previewDepth.image, m_previewDepth.allocation);
     DestroyMainTargets();
     if (m_pool) vkDestroyCommandPool(m_device, m_pool, nullptr);
     DestroySwapchain();
@@ -327,7 +334,8 @@ void Device::StopPresentation()
 // ---------------------------------------------------------------------------------------------------
 // Initialisation
 
-bool Device::Init(HWND window, uint32_t width, uint32_t height, std::string* error,const char* preferredGpu)
+bool Device::Init(HWND window, uint32_t width, uint32_t height, std::string* error,const char* preferredGpu,
+                  const VerifiedSetupCache& reuseSetupCache)
 {
     m_gpuPreference=preferredGpu?preferredGpu:"";
     if(!gpu::Valid(m_gpuPreference)){Log("Invalid GPU preference; using Automatic");m_gpuPreference.clear();}
@@ -362,6 +370,11 @@ bool Device::Init(HWND window, uint32_t width, uint32_t height, std::string* err
     step("gpu", [&] { return PickDevice(error); });
     step("device", [&] { return CreateLogicalDevice(error); });
     step("cache", [&] { CreatePipelineCache(); return true; });
+    if (ok && !window && reuseSetupCache && m_pipelineCache && m_pipelineCacheSaved>=32 &&
+        reuseSetupCache(m_pipelineCacheFile,m_pipelineCacheHash)) {
+        startup::Finish(nullptr);
+        return true;
+    }
     step("frames", [&] { return CreateFrames(error); });
     step("profiler", [&] { return CreateProfiler(error); });
     step("targets", [&] { return CreateMainTargets(error); });
@@ -986,12 +999,25 @@ void Device::ApplyRenderScale()
 // The current depth image and the other one (m_otherDepth) trade places.
 void Device::SwapDepth()
 {
-    std::swap(m_depth, m_otherDepth.image);
-    std::swap(m_depthView, m_otherDepth.view);
-    std::swap(m_depthAllocation, m_otherDepth.allocation);
-    std::swap(m_depthLayout, m_otherDepth.layout);
-    std::swap(m_depthWidth, m_otherDepth.width);
-    std::swap(m_depthHeight, m_otherDepth.height);
+    SwapDepth(m_otherDepth);
+}
+
+void Device::SwapDepth(DepthImage& other)
+{
+    std::swap(m_depth, other.image);
+    std::swap(m_depthView, other.view);
+    std::swap(m_depthAllocation, other.allocation);
+    std::swap(m_depthLayout, other.layout);
+    std::swap(m_depthWidth, other.width);
+    std::swap(m_depthHeight, other.height);
+}
+
+void Device::EndPreview()
+{
+    if (m_target == m_previewTarget) m_target = m_ldrMain;
+    m_main = m_ldrMain;
+    SwapDepth(m_previewDepth);
+    m_previewFrame = false;
 }
 
 bool Device::EnsureDepth(uint32_t width, uint32_t height)
@@ -1646,6 +1672,14 @@ bool Device::CreateRing(Frame& f, VkDeviceSize size, std::string* error)
     return true;
 }
 
+void Device::ReleaseTextureUploads(Frame& f)
+{
+    for (const TextureUploadPage& page : f.textureUploadPages)
+        vmaDestroyBuffer(m_allocator, page.buffer, page.allocation);
+    f.textureUploadPages.clear();
+    f.textureUploadCapacity = 0;
+}
+
 // ---------------------------------------------------------------------------------------------------
 // Frames
 
@@ -1676,8 +1710,9 @@ bool Device::WaitFrame(Frame& f, const char* what)
         VkResult r = vkWaitForFences(m_device, 1, &f.fence, VK_TRUE, owner ? 1000000ull : 1000000000ull);
         const ULONGLONG seconds = (GetTickCount64() - began) / 1000;
         if (r == VK_SUCCESS) {
-            if (seconds)
-                Log("%s finished after %llu s", what, seconds);
+            const ULONGLONG waitedMs = GetTickCount64() - began;
+            if (waitedMs >= 250)
+                Log("%s finished after %llu ms", what, waitedMs);
             m_completed = std::max(m_completed, f.serial);
             return true;
         }
@@ -1758,7 +1793,8 @@ void Device::EnsureRingSpace(VkDeviceSize bytes)
         // unsignalled to be submitted, or waits return early while the GPU still runs the commands.
         vkResetFences(m_device, 1, &f.fence);
         SubmitGpuWork(1, &si, f.fence);
-        WaitFrame(f, "GPU frame work");
+        if (WaitFrame(f, "upload ring flush"))
+            ReleaseTextureUploads(f);
         // Leave the fence signalled: BeginFrame waits on it before using this slot.
         f.uploadsRecorded = false;
     } else {
@@ -1868,7 +1904,8 @@ VkCommandBuffer Device::UploadCommands()
         if (!m_inFrame) {
             // Between frames this slot's previous submission may still be running: wait for it before
             // reusing its command buffer and ring buffer. BeginFrame keeps what is recorded here.
-            WaitFrame(f, "GPU frame work");
+            if (WaitFrame(f, "GPU frame work"))
+                ReleaseTextureUploads(f);
             f.ringOffset = 0;
         }
         VkCommandBufferBeginInfo b{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
@@ -1908,7 +1945,8 @@ void Device::BeginRenderingOn(Texture* target)
 {
     VkCommandBuffer cmd = m_frames[m_frameIndex].main;
     EnsureDepth(target->m_width, target->m_height);
-    const bool freshMain = target == m_ldrMain && target->m_layout == VK_IMAGE_LAYOUT_UNDEFINED;
+    const bool freshMain = (target == m_ldrMain || target == m_previewTarget) &&
+                           target->m_layout == VK_IMAGE_LAYOUT_UNDEFINED;
     Transition(cmd, target, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     if (m_depthLayout != VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL) {
         ImageBarrier(cmd, m_depth, VK_IMAGE_ASPECT_DEPTH_BIT, m_depthLayout, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
@@ -1987,14 +2025,17 @@ void Device::SetRenderTarget(Texture* target)
     m_target = target;
     for (auto& t : m_textures)                  // a texture can't be sampled while it is being drawn into
         if (t == target) t = nullptr;
-    m_viewport = {0, 0, target->m_width, target->m_height, 0.0f, 1.0f};
+    m_viewport = {0, 0, target == m_previewTarget ? m_width : target->m_width,
+                        target == m_previewTarget ? m_height : target->m_height, 0.0f, 1.0f};
     m_constantsDirty = true;
 }
 
-void Device::BeginFrame()
+void Device::BeginFrame(bool preview)
 {
     if (m_deviceLost)
         return;
+    if (preview && m_surface && (m_swapchainStale || !m_swapchain))
+        return;                                     // the next full frame can recreate the swapchain
     ResetWeatherStats();
     HeapCheck("the frame's start", 1);
     if (!m_heapBroken && HeapCheckLevel() > 0) m_heapLastOk = "the frame's start";
@@ -2034,7 +2075,7 @@ void Device::BeginFrame()
         m_swapchainStale = true;                 // (RVK_FrameGen switched: the swapchain made again)
     if (m_surface && !m_swapchain && !IsIconic(m_window))
         m_swapchainStale = true;                 // retry creation when a zero-area window has been restored
-    if (m_swapchainStale && m_surface && !IsIconic(m_window)) {
+    if (!preview && m_swapchainStale && m_surface && !IsIconic(m_window)) {
         WaitIdle();
         DestroySwapchain();
         std::string error;
@@ -2042,18 +2083,36 @@ void Device::BeginFrame()
             Log("swapchain recreation failed: %s\n", error.c_str());
         m_swapchainStale = !m_swapchain;          // keep retrying if creation was deferred or failed
     }
-    m_fgUiLayer = m_fg != nullptr;               // use the newly recreated presentation path this very frame
+    m_fgUiLayer = !preview && m_fg != nullptr;
     Frame& f = m_frames[m_frameIndex];
     bool uploadsPending = f.uploadsRecorded;          // recorded between frames, already waited for
     double waitStart = ProfileCpu();
     if (!WaitFrame(f, "GPU frame work"))
         return;
+    if (!uploadsPending)
+        ReleaseTextureUploads(f);
+    if (preview) {
+        const auto size = presentation::PreviewSize(m_width, m_height);
+        if (!m_previewTarget || m_previewTarget->m_width != size.width || m_previewTarget->m_height != size.height) {
+            Texture* replacement = CreateImage(size.width, size.height, Format::A8R8G8B8, 1, true);
+            if (!replacement) return;
+            if (m_previewTarget) DestroyTexture(m_previewTarget);
+            m_previewTarget = replacement;
+        }
+        SwapDepth(m_previewDepth);
+        const bool depthReady = EnsureDepth(size.width, size.height);
+        SwapDepth(m_previewDepth);
+        if (!depthReady) return;
+        m_previewFrame = true;
+    }
     // The render thread waiting for the GPU to finish this slot's last frame: large means GPU-bound (profile).
     double waitMs = ProfileCpu() - waitStart;
     vkResetFences(m_device, 1, &f.fence);
     CollectGarbage();
-    ApplyShadowResolution();
-    ApplyRenderScale();
+    if (!preview) {
+        ApplyShadowResolution();
+        ApplyRenderScale();
+    }
     // Prefer a safe mid-frame flush over growing two mapped rings into the retail client's last address space.
     MEMORYSTATUSEX ringMemory{};
     ringMemory.dwLength = sizeof(ringMemory);
@@ -2169,16 +2228,18 @@ void Device::BeginFrame()
     ProfileBeginFrame(f.main);
     ProfileCpuAddMs("wait for the GPU (frame slot)", waitMs);
     LiveSmooth(m_liveGpuWaitMs, waitMs);
-    MakeCloudNoise(f.main);                      // (once: before any rendering opens)
+    if (!preview) MakeCloudNoise(f.main);        // (once: before any rendering opens)
     if (!m_cloudPuffs.empty()) {
         m_cloudPuffsLast.swap(m_cloudPuffs);
         m_cloudPuffsLastFrame = m_frameNumber - 1;
     }
     m_cloudPuffs.clear();
     m_cloudsDrawn = false;
-    UpdatePushTrail();
-    UpdateSandPrints(f.main);                    // (the footprints left since: sand_prints.cpp)
-    UpdateLeaves();
+    if (!preview) {
+        UpdatePushTrail();
+        UpdateSandPrints(f.main);                // (the footprints left since: sand_prints.cpp)
+        UpdateLeaves();
+    }
     PruneObjects();                              // (the per-object cache: objects.cpp)
     m_tessCharsPrev.swap(m_tessChars);           // characters drawn last frame (their rigid parts: TessellateDraw)
     m_tessChars.clear();
@@ -2194,7 +2255,7 @@ void Device::BeginFrame()
     PrepareLivingFrame();
     m_sunLuminance = 0.0f;
     m_casters.clear();
-    m_blobShadowsReplaced.store(m_shadows && m_shadowValid, std::memory_order_relaxed);
+    m_blobShadowsReplaced.store(!preview && m_shadows && m_shadowValid, std::memory_order_relaxed);
     m_edges.clear();                             // (two-pass foliage: flushed with every rendering's end already)
     m_profileDraws += m_frameDraw;               // last frame's batching (the profile's log)
     m_frameDraw = 0;
@@ -2221,29 +2282,41 @@ void Device::BeginFrame()
     m_particleOrphansDone = false;
     m_particleOrphanTrigger = "none";
     m_particleSaw3D = false;
-    SimulateParticles(f.main);                   // last frame's effects; reads last frame's world camera
+    if (!preview) SimulateParticles(f.main);     // last frame's effects; reads last frame's world camera
     ProfileMark("particle simulation");
     m_inFrame = true;
     BeginScene();
-    PrepareShadowMap(f.main);
-    PreparePointShadowMaps(f.main);
+    if (!preview)
+        UpdateSkyCloudCache();
+    if (preview) {
+        SwapDepth(m_previewDepth);
+    } else {
+        PrepareShadowMap(f.main);
+        PreparePointShadowMaps(f.main);
+    }
     BeginRenderingOn(m_target);
-    if (!m_dumpPath.empty())
+    if (!preview && !m_dumpPath.empty())
         BeginFrameDump();
     // (The cliffs' rock uploaded once decoded: inside the frame - its several MB of uploads may need the ring flushed,
     // which waits on frame work only an open frame submits.)
-    PollTerrainRock();
-    PollSharedTerrain();
-    EnsureWindowRooms();
+    if (!preview) {
+        PollTerrainRock();
+        PollSharedTerrain();
+        EnsureWindowRooms();
+    }
 }
 
 void Device::EndFrame()
 {
+    struct RestorePreview {
+        Device* device;
+        ~RestorePreview() { if (device->m_previewFrame) device->EndPreview(); }
+    } restore{this};
     if (!m_inFrame || m_deviceLost) {
         m_inFrame = false;
         return;
     }
-    UpdateUnderwaterScene(); // publish physical camera/water context even when ambient particles are disabled
+    if (!m_previewFrame) UpdateUnderwaterScene(); // publish physical camera/water context even when ambient particles are disabled
     if (m_pickActive) {                          // texture picking: the nearest draw's texture, for LastPick
         m_pickActive = false;
         // The ground drawn natively: its draws' stage 0 is a stand-in or the lightmap - the cell's own tile instead.
@@ -2274,12 +2347,13 @@ void Device::EndFrame()
         }
         m_pickSerial.fetch_add(1, std::memory_order_release);
     }
-    if (m_rendering && !m_particleOrphansDone) {
+    if (!m_previewFrame && m_rendering && !m_particleOrphansDone) {
         m_particleOrphanTrigger = "end of the frame";   // no interface draw after the 3D
         DrawOrphanParticles();
     }
     EndScene();                                  // if the interface didn't end it (no interface drawn)
-    m_framesWithout3D = m_sceneSaw3D ? 0u : std::min(m_framesWithout3D + 1u, 1000u);   // (RenderScaleNow)
+    if (!m_previewFrame)
+        m_framesWithout3D = m_sceneSaw3D ? 0u : std::min(m_framesWithout3D + 1u, 1000u);   // (RenderScaleNow)
     Frame& f = m_frames[m_frameIndex];
     m_renderEndCause = kEndScene;
     EndRendering();
@@ -2289,25 +2363,27 @@ void Device::EndFrame()
         m_target = m_main;
     }
     ProfileMark("interface");
-    double cpu = ProfileCpu();
-    UpdateEnvironment(f.main);                   // (the time of day and the weather's light: sky.cpp)
-    RenderShadowMap(f.main);
-    ProfileCpuAdd("sun shadows", cpu);
-    ProfileMark("sun shadows");
-    RestoreFixedFixtures();                    // lamp visibility must not decide whether nearby ground is lit
-    RestoreCityAreaLights();                   // the game's wide city fills are culled per view too
-    FindCarriers();
-    EndFrameDump();                              // after the carriers: it lists them
-    cpu = ProfileCpu();
-    RenderPointShadowMaps(f.main);
-    ProfileCpuAdd("point shadows", cpu);
-    ProfileMark("point shadows");
-    FinishShadowFrame();
+    if (!m_previewFrame) {
+        double cpu = ProfileCpu();
+        UpdateEnvironment(f.main);               // (the time of day and the weather's light: sky.cpp)
+        RenderShadowMap(f.main);
+        ProfileCpuAdd("sun shadows", cpu);
+        ProfileMark("sun shadows");
+        RestoreFixedFixtures();
+        RestoreCityAreaLights();
+        FindCarriers();
+        EndFrameDump();
+        cpu = ProfileCpu();
+        RenderPointShadowMaps(f.main);
+        ProfileCpuAdd("point shadows", cpu);
+        ProfileMark("point shadows");
+        FinishShadowFrame();
+    }
     Transition(f.main, m_main, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 
-    bool screenshot = !m_screenshotPath.empty();
+    bool screenshot = !m_previewFrame && !m_screenshotPath.empty();
     static const bool consoleInShots = std::getenv("RANDYVK_CONSOLE_SHOT") != nullptr;   // (tests: the console in it)
-    if (consoleInShots) DrawConsole(f.main);
+    if (consoleInShots && !m_previewFrame) DrawConsole(f.main);
     if (screenshot) {
         VkBufferImageCopy region{};
         region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
@@ -2316,17 +2392,18 @@ void Device::EndFrame()
         vkCmdCopyImageToBuffer(f.main, (shot ? shot : m_main)->m_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, m_readback, 1,
                                &region);
     }
-    if (!consoleInShots) DrawConsole(f.main);    // (after the screenshot's copy: not in it)
+    if (!consoleInShots && !m_previewFrame) DrawConsole(f.main); // (after the screenshot's copy: not in it)
 
     uint32_t imageIndex = 0;
     bool present = false;
     double presentStart = ProfileCpu();              // acquire + submit + present: driver time (profile)
     if (m_swapchain && (!m_window || !IsIconic(m_window))) {
         // Bounded wait: if no image comes within 250 ms, skip presenting this frame instead of freezing.
-        VkResult r = m_fg ? FgAcquire(250000000ull, f.imageAvailable, &imageIndex)
-                          : vkAcquireNextImageKHR(m_device, m_swapchain, 250000000ull, f.imageAvailable, VK_NULL_HANDLE, &imageIndex);
+        const uint64_t timeout = m_previewFrame ? 0 : 250000000;
+        VkResult r = m_fg ? FgAcquire(timeout, f.imageAvailable, &imageIndex)
+                          : vkAcquireNextImageKHR(m_device, m_swapchain, timeout, f.imageAvailable, VK_NULL_HANDLE, &imageIndex);
         present = r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR;
-        if (r == VK_TIMEOUT || r == VK_NOT_READY) {
+        if (!m_previewFrame && (r == VK_TIMEOUT || r == VK_NOT_READY)) {
             static int timeouts;
             if (timeouts++ < 20)
                 Log("no swapchain image within 250 ms, frame not presented\n");
@@ -2349,7 +2426,7 @@ void Device::EndFrame()
                      VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
         VkImageBlit blit{};
         blit.srcSubresource = blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        blit.srcOffsets[1] = {int32_t(m_width), int32_t(m_height), 1};
+        blit.srcOffsets[1] = {int32_t(m_main->m_width), int32_t(m_main->m_height), 1};
         const auto fit=presentation::AspectFit(m_width,m_height,m_swapExtent.width,m_swapExtent.height);
         if(fit.width!=m_swapExtent.width || fit.height!=m_swapExtent.height) {
             const VkClearColorValue black{{0.f,0.f,0.f,1.f}};
@@ -2423,7 +2500,7 @@ void Device::EndFrame()
             // main-target 3D draws still make a world frame ready for zoning.
             // The orphan-particle marker is collected for those draws in every
             // preset; unlike m_sceneSaw3D it does not depend on enhancements.
-            if (m_sceneSaw3D || m_particleSaw3D) {
+            if (!m_previewFrame && (m_sceneSaw3D || m_particleSaw3D)) {
                 m_worldPresents.fetch_add(1, std::memory_order_release);
                 m_freshWorldPresents.fetch_add(1, std::memory_order_release);
             }
@@ -2465,7 +2542,8 @@ void Device::SubmitAndWait()
     si.pCommandBuffers = cmds;
     f.serial = ++m_submitted;
     SubmitGpuWork(1, &si, f.fence);
-    WaitFrame(f, "mid-frame flush");
+    if (WaitFrame(f, "mid-frame flush"))
+        ReleaseTextureUploads(f);
     vkResetFences(m_device, 1, &f.fence);
     FrameCommandsSubmitted(f);                 // f.main stays the buffer being recorded
     m_arenaBound = m_bindlessBound = m_shadowArenaBound = false;   // a re-begun command buffer has nothing pushed
@@ -2479,8 +2557,8 @@ bool Device::ReadPixels(Texture* target, void* out)
 {
     if (!target || target == m_scene)
         EndScene();                              // the main target as the game sees it: 8-bit, tone mapped
-    Texture* t = target && target != m_scene ? target : m_main;
-    if (!t->m_renderTarget)
+    Texture* t = target && target != m_scene ? target : (m_previewFrame ? m_ldrMain : m_main);
+    if (!t->m_renderTarget || (m_previewFrame && t->m_layout == VK_IMAGE_LAYOUT_UNDEFINED))
         return false;
     VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bi.size = VkDeviceSize(t->m_width) * t->m_height * 4;

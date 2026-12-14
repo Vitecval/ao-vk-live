@@ -625,14 +625,12 @@ void Device::DrawSkyGlow()
     if (!m_skyGlowPipeline || !m_rendering || m_target != m_scene || !m_glow || !m_localFraction || !m_motionVectors ||
         !m_albedo || m_external || (!ours && m_skyModel[3] <= 0.0f && m_skyModel[7] <= 0.0f))
         return;
-    struct Push {
-        d3d::Matrix invViewProj;
-        float view[4], sky[16], star[3][4], night[4], meteor[2][4], aurora[4], moon[4], moonLook[4];
-    } push{};
-    static_assert(sizeof(Push) == 288, "sky_glow.frag's parameters");
+    SkyParameters push{};
+    static_assert(sizeof(SkyParameters) == 992, "sky parameter layout");
     // Sky rays need rotation only: world translation loses precision at AO coordinates.
     auto skyView=m_view,skyProj=m_proj;
     skyView.m[3][0]=skyView.m[3][1]=skyView.m[3][2]=0.0f;
+    const d3d::Matrix cloudProjection = MulMatrix(skyView, m_proj);
     if(TaaActive()) { skyProj.m[2][0]+=m_taaJitter[0];skyProj.m[2][1]+=m_taaJitter[1]; }
     if (!InvertMatrix(MulMatrix(skyView, skyProj), &push.invViewProj))
         return;
@@ -699,38 +697,157 @@ void Device::DrawSkyGlow()
         if(m_dumpFile)std::fprintf(m_dumpFile,"# World sky: enabled %.0f; clock %.4f; bird phase %.3f; launch phase %.3f; night %.3f; storm %.3f\n",push.sky[14],push.night[1],std::fmod(double(push.night[1])+std::fmod(double(m_skyPlayfield)*13.,240.),240.),std::fmod(double(push.night[1])+std::fmod(double(m_skyPlayfield)*17.,900.),900.),push.sky[13],push.moonLook[2]);
         if(m_dumpFile)std::fprintf(m_dumpFile,"# Night lighting: moon %.3f towards %.3f %.3f %.3f; fallback disc %.0f; shadow map %s; soft disc %.0f; native above %u; light RGB %.3f %.3f %.3f\n",m_moonFade,m_moonPos[0],m_moonPos[1],m_moonPos[2],push.moonLook[0]>0.f&&!nativeMoon?1.f:0.f,m_shadowValid&&m_shadowIsMoon?"moon":"other/off",push.moonLook[0]>0.f?1.f:0.f,unsigned(nativeMoon),m_moonColour[0],m_moonColour[1],m_moonColour[2]);
     }
+    Texture* cached = nullptr;
+    if (ours && push.view[3] >= 0.5f) {
+        m_skyCloudInput = push;
+        m_skyCloudInputProjection = cloudProjection;
+        m_skyCloudInputFrame = m_frameNumber;
+        if (m_skyCloudCache && m_skyCloudFrame != ~0ull && m_frameNumber - m_skyCloudFrame <= 2 &&
+            m_skyCloudKey[0] == push.sky[12] &&
+            std::abs(m_skyCloudKey[1] - push.sky[13]) < 0.02f &&
+            std::abs(m_skyCloudKey[2] - push.moonLook[2]) < 0.05f) {
+            push.cloudViewProj = m_skyCloudProjection;
+            push.cloudCache[0] = 1.f;
+            cached = m_skyCloudCache;
+        }
+    }
+
+    // Route geometry is constant across the sky. Keep the shader's angular
+    // bounds and its original per-ray hull, cabin and light shading.
+    if (ours && push.sky[11] >= 0.5f) {
+        constexpr float tau = 6.2831853f;
+        const auto frac = [](float x) { return x - std::floor(x); };
+        const int routes = push.sky[11] > 1.5f ? 12 : 8;
+        const int count = routes + int(push.sky[14] > 0.5f);
+        push.cloudCache[1] = float(count);
+        const float time = push.night[1], zone = push.sky[12];
+        for (int i = 0; i < count; ++i) {
+            const float index = float(i), seed = index * 1.618f + zone * 0.007f;
+            const bool launch = i == routes;
+            const float period = 720.f / float(1 + i % 4);
+            const float phase = frac(time / period + frac(seed * 0.37f));
+            float presence = Smoothstep(0.f, 0.06f, phase) * (1.f - Smoothstep(0.68f, 0.78f, phase));
+            float angle = index * tau / float(routes) + zone * 0.031f +
+                          time * tau / period * (i % 2 == 0 ? 1.f : -1.f);
+            float altitude = 0.12f + 0.40f * frac(seed * 0.731f) + 0.035f * std::sin(phase * tau + seed);
+            const float launchTime = std::fmod(time + std::fmod(zone * 17.f, 900.f), 900.f);
+            if (launch) {
+                presence = Smoothstep(0.f, 2.f, launchTime) * (1.f - Smoothstep(22.f, 28.f, launchTime));
+                angle = zone * 0.027f + 1.7f;
+                altitude = 0.045f + launchTime * launchTime * 0.0014f;
+            }
+            if (presence < 0.001f) continue;
+            const float sine = std::sin(angle), cosine = std::cos(angle);
+            const float invLength = 1.f / std::sqrt(cosine * cosine + altitude * altitude + sine * sine);
+            const float distance = 1450.f + index * 87.f + (launch ? launchTime * 35.f : 0.f);
+            auto& craft = push.craft[i];
+            craft.directionSize[0] = cosine * invLength;
+            craft.directionSize[1] = altitude * invLength;
+            craft.directionSize[2] = sine * invLength;
+            craft.directionSize[3] = launch ? 42.f : i % 4 == 0 ? 135.f : i % 3 == 0 ? 80.f : 50.f;
+            for (int axis = 0; axis < 3; ++axis)
+                craft.centrePresence[axis] = craft.directionSize[axis] * distance;
+            craft.centrePresence[3] = presence;
+            craft.forwardPulse[0] = -sine;
+            craft.forwardPulse[1] = cosine;
+            craft.forwardPulse[2] = frac(time * 0.65f + index * 0.27f) >= 0.88f ? 1.f : 0.08f;
+        }
+    }
+
     FlushGroup();
     EnsureRingSpace(sizeof(push) + m_props.limits.minUniformBufferOffsetAlignment);
     VkCommandBuffer cmd = m_frames[m_frameIndex].main;
-    const VkViewport full{0.0f, 0.0f, float(m_scene->m_width), float(m_scene->m_height), 0.0f, 1.0f};
-    const VkRect2D area{{0, 0}, {m_scene->m_width, m_scene->m_height}};
+    const bool bounded = m_skyBoundedPipeline && m_prepassArmed && m_prepassFullClear && !m_prepassDepthTouched;
+    if (bounded)
+        vkCmdSetDepthBounds(cmd, m_prepassClearZ, m_prepassClearZ);
+    RecordSkyDraw(cmd, bounded ? m_skyBoundedPipeline : m_skyGlowPipeline, m_scene, push, cached);
+    m_cache = StateCache{};
+    m_arenaBound = m_bindlessBound = false;
+}
+
+void Device::UpdateSkyCloudCache()
+{
+    if (!m_skyCloudCachePipeline || !m_procSky || !m_scenePhase || m_loginScene >= .5f ||
+        m_cloudParams.enable || m_skyClouds < .5f || m_skyCloudInputFrame == ~0ull ||
+        m_frameNumber != m_skyCloudInputFrame + 1 || m_skyCloudInput.sky[12] != float(m_skyPlayfield))
+        return;
+    const uint32_t width = (m_scene->m_width + 1) / 2, height = (m_scene->m_height + 1) / 2;
+    if (m_skyCloudInput.view[0] != float(m_scene->m_width) || m_skyCloudInput.view[1] != float(m_scene->m_height))
+        return;
+    if (m_skyCloudCache && m_skyCloudFrame != ~0ull && m_frameNumber - m_skyCloudFrame < 2 &&
+        m_skyCloudKey[0] == m_skyCloudInput.sky[12])
+        return;
+    SkyParameters params = m_skyCloudInput;
+    if (!InvertMatrix(m_skyCloudInputProjection, &params.invViewProj))
+        return;
+    const Frame& frame = m_frames[m_frameIndex];
+    if (frame.ringOffset + sizeof(params) + m_props.limits.minUniformBufferOffsetAlignment + 1024 > frame.ringSize)
+        return;
+    params.view[0] = float(width);
+    params.view[1] = float(height);
+    if (!m_skyCloudCache || m_skyCloudCache->m_width != width || m_skyCloudCache->m_height != height) {
+        Texture* target = CreateImage(width, height, Format::RGBA16F, 1, true);
+        if (!target) return;
+        if (m_skyCloudCache) DestroyTexture(m_skyCloudCache);
+        m_skyCloudCache = target;
+    }
+
+    VkCommandBuffer cmd = m_frames[m_frameIndex].main;
+    Transition(cmd, m_skyCloudCache, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    VkRenderingAttachmentInfo color{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+    color.imageView = m_skyCloudCache->m_view;
+    color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    color.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    VkRenderingInfo render{VK_STRUCTURE_TYPE_RENDERING_INFO};
+    render.renderArea = {{0, 0}, {width, height}};
+    render.layerCount = 1;
+    render.colorAttachmentCount = 1;
+    render.pColorAttachments = &color;
+    vkCmdBeginRendering(cmd, &render);
+    RecordSkyDraw(cmd, m_skyCloudCachePipeline, m_skyCloudCache, params, nullptr);
+    vkCmdEndRendering(cmd);
+    Transition(cmd, m_skyCloudCache, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    m_skyCloudProjection = m_skyCloudInputProjection;
+    m_skyCloudFrame = m_frameNumber;
+    m_skyCloudKey[0] = params.sky[12];
+    m_skyCloudKey[1] = params.sky[13];
+    m_skyCloudKey[2] = params.moonLook[2];
+    ProfileMark("sky cloud cache");
+}
+
+void Device::RecordSkyDraw(VkCommandBuffer cmd, VkPipeline pipeline, Texture* target,
+                           const SkyParameters& params, Texture* cached)
+{
+    const VkViewport full{0.f, 0.f, float(target->m_width), float(target->m_height), 0.f, 1.f};
+    const VkRect2D area{{0, 0}, {target->m_width, target->m_height}};
     vkCmdSetViewport(cmd, 0, 1, &full);
     vkCmdSetScissor(cmd, 0, 1, &area);
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_skyGlowPipeline);
-    VkDescriptorImageInfo view{m_linearSampler, ours ? m_atmosView->m_view : m_blackTexture->m_view,
-                               VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-    VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-    w.dstBinding = 0;
-    w.descriptorCount = 1;
-    w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    w.pImageInfo = &view;
-    void* parameterData;
-    const VkDeviceSize parameterOffset = Allocate(sizeof(push), std::max<VkDeviceSize>(16, m_props.limits.minUniformBufferOffsetAlignment), &parameterData);
-    std::memcpy(parameterData, &push, sizeof(push));
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+    const VkDescriptorImageInfo images[]{
+        {m_linearSampler, params.view[2] > .5f && m_atmosView ? m_atmosView->m_view : m_blackTexture->m_view,
+         VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+        {m_linearSampler, m_nightMoonTexture ? m_nightMoonTexture->m_view : m_blackTexture->m_view,
+         VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+        {m_linearSampler, cached ? cached->m_view : m_blackTexture->m_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}
+    };
+    void* data = nullptr;
+    const VkDeviceSize offset = Allocate(sizeof(params), std::max<VkDeviceSize>(16, m_props.limits.minUniformBufferOffsetAlignment), &data);
+    std::memcpy(data, &params, sizeof(params));
     Frame& frame = m_frames[m_frameIndex];
-    vmaFlushAllocation(m_allocator, frame.ringAllocation, parameterOffset, sizeof(push));
-    VkDescriptorBufferInfo parameters{frame.ring, parameterOffset, sizeof(push)};
-    VkWriteDescriptorSet writes[3] = {w, {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}, {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}};
-    writes[1].dstBinding = 1;
-    writes[1].descriptorCount = 1;
-    writes[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    writes[1].pBufferInfo = &parameters;
-    VkDescriptorImageInfo moonImage{m_linearSampler,m_nightMoonTexture?m_nightMoonTexture->m_view:m_blackTexture->m_view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-    writes[2].dstBinding=2;writes[2].descriptorCount=1;writes[2].descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;writes[2].pImageInfo=&moonImage;
-    vkCmdPushDescriptorSetKHR(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_skyGlowLayout, 0, 3, writes);
+    vmaFlushAllocation(m_allocator, frame.ringAllocation, offset, sizeof(params));
+    const VkDescriptorBufferInfo uniform{frame.ring, offset, sizeof(params)};
+    VkWriteDescriptorSet writes[4]{};
+    for (uint32_t i = 0; i < 4; ++i) {
+        writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[i].dstBinding = i;
+        writes[i].descriptorCount = 1;
+        writes[i].descriptorType = i == 1 ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        if (i == 1) writes[i].pBufferInfo = &uniform;
+        else writes[i].pImageInfo = &images[i == 0 ? 0 : i - 1];
+    }
+    vkCmdPushDescriptorSetKHR(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_skyGlowLayout, 0, 4, writes);
     vkCmdDraw(cmd, 3, 1, 0, 0);
-    m_cache = StateCache{};                      // (not the scene's pipeline: its state set again)
-    m_arenaBound = m_bindlessBound = false;
 }
 
 // A desert's air now (RVK_DesertAir, RVK_HeatShimmer; docs/desert-plan.md phase 4): on a desert or wasteland playfield

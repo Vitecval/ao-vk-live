@@ -28,7 +28,7 @@ namespace Horizon {
    {"RVK_SkyStyle",Names(0,"Current / custom sky","Soft skies and starry nights")},
    {"RVK_Stars",Names(0,"Game stars","Horizon stars")},
    {"RVK_AmbientMode",Names(0,"Off","Automatic (area and time)","Fireflies","Dust","Spores","Spirit motes","Snow crystals","Embers","Ash")},
-   {"RVK_Upscaler",Names(0,"Horizon TAA","AMD FSR 2.2","AMD FSR 3.1")},
+   {"RVK_Upscaler",Names(0,"Built-in TAA","AMD FSR 2.2","AMD FSR 3.1")},
    {"RVK_WindowDepth",Names(0,"Off","Medium (subtle)","Maximum (strong)")}
   };
   public static bool Visible(string key){return !hidden.Contains(key);}

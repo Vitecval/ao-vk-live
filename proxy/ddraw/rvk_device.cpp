@@ -628,7 +628,7 @@ bool DirectDrawIndexedVB(void* d3dDevice, uint32_t type, void* d3dVertexBuffer, 
 bool DirectBlobShadowsReplaced()
 {
     rvk::ThreadedDevice* dev = g_rvk.device;
-    return dev && dev->BlobShadowsReplaced();
+    return dev && !g_rvk.previewFrame && dev->BlobShadowsReplaced();
 }
 
 // The interface layer (RVK_UiRate, docs/rvk.md): redraw the interface when its time has come (or the renderer has
@@ -640,6 +640,7 @@ bool g_uiOpen;
 bool DirectInterfaceBegin()
 {
     FlushOverlayText();                           // the world's floating text first, over the finished picture
+    if (g_rvk.previewFrame) return true;          // draw straight into the thumbnail
     rvk::ThreadedDevice* dev = g_rvk.device;
     if (!dev || g_uiPeriodMs <= 0.0 || g_uiOpen)
         return true;

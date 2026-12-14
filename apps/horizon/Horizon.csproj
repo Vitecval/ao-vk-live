@@ -19,7 +19,7 @@
     <ApplicationDefinition Include="App.xaml"/><Page Include="MainWindow.xaml"/>
     <Compile Include="App.xaml.cs"/><Compile Include="MainWindow.xaml.cs"/><Compile Include="Models.cs"/>
     <Compile Include="SettingsStore.cs"/><Compile Include="SetupService.cs"/><Compile Include="SettingRow.cs"/><Compile Include="SelfTests.cs"/>
-    <Compile Include="UpdateService.cs"/><Compile Include="IssueReports.cs"/>
+    <Compile Include="UpdateService.cs"/><Compile Include="CompactUpdate.cs"/><Compile Include="CompactUpdateTests.cs"/><Compile Include="IssueReports.cs"/>
     <Compile Include="UpdateTests.cs"/>
     <Compile Include="AppOnlyUpdateTests.cs"/>
     <Compile Include="SingleInstance.cs"/><Compile Include="InstallDetection.cs"/>
@@ -40,9 +40,12 @@
     <Resource Include="Assets\engine.json"/><Resource Include="Assets\horizon.ico"/>
     <Resource Include="Assets\graphics-versions.json"/>
     <Resource Include="Assets\core-files.json"/><Resource Include="Assets\temporary-assets.txt.gz"/>
+    <Resource Include="Assets\legacy-material-downloads.json"/>
     <EmbeddedResource Include="..\..\tools\install-live.ps1"><LogicalName>Horizon.InstallLive.ps1</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\..\tools\setup-safety.ps1"><LogicalName>Horizon.SetupSafety.ps1</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\..\tools\material-cache.ps1"><LogicalName>Horizon.MaterialCache.ps1</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="..\..\tools\material-parts.ps1"><LogicalName>Horizon.MaterialParts.ps1</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="..\..\tools\material-download.ps1"><LogicalName>Horizon.MaterialDownload.ps1</LogicalName></EmbeddedResource>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets"/>
 </Project>

@@ -60,6 +60,7 @@ Setting g_settings[] = {
     {"RVK_InstantTips", "Instant tooltips", "General", Bool, 0, 1, 1, 0, nullptr, 0, nullptr, nullptr,
         "Show item and interface tooltips without the usual hover delay."},
     {"RVK_RenderBg", "Render in Background", "General", Bool, 0, 1, 1, 0, nullptr, 0},
+    {"RVK_TabPreview", "Live Alt+Tab preview", "General", Bool, 0, 1, 1, 0, nullptr, 0},
     {"RVK_ZoneScreen", "Zoning screen", "General", Bool, 0, 1, 1, 1, nullptr, 0},
     {"RVK_ZoneClick", "Zoning screen: Click to continue...", "General", Bool, 0, 1, 1, 0, nullptr, 0, "RVK_ZoneScreen"},
     {"RVK_PerfHud", "Performance readout in the top left: frames a second, the game's and the renderer's CPU time, the GPU's", "General", Bool, 0, 1, 1, 0, nullptr, 0},
@@ -435,9 +436,10 @@ Setting g_settings[] = {
 
     {"RVK_Taa",        "Temporal anti-aliasing",                                   "Anti-aliasing",    Bool,  0, 1, 1, 1, nullptr, 0},
     {"RVK_Sharpen", "Sharpening (0 = none)", "Anti-aliasing",    Float, 0, 1, 0.05f, 0.4f, nullptr, 0, "RVK_Taa"},
-    {"RVK_RenderScale", "Render scale: the 3D world drawn at this % of the screen's size, the TAA bringing it up to full size (lower is faster)", "Anti-aliasing", Choice, 50, 100, 1, 100, nullptr, 0, "RVK_Taa", "100 85 75 67 50"},
+    {"RVK_RenderScale", "Render scale: the 3D world drawn at this % of the screen's size, the upscaler bringing it up to full size (lower is faster)", "Anti-aliasing", Choice, 50, 100, 1, 100, nullptr, 0, "RVK_Taa", "50 67 75 85 100"},
     {"RVK_FrameGen", "Experimental frame generation (AMD FSR 3.1): adds intermediate frames; may add latency", "Anti-aliasing", Bool, 0, 1, 1, 0, nullptr, 0, "RVK_Taa"},
-    {"RVK_Upscaler", "Upscaler for the render scale (0: ao-vk's own TAA, 1: AMD FSR 2.2, 2: AMD FSR 3.1)", "Anti-aliasing", Choice, 0, 2, 1, 0, nullptr, 0, "RVK_Taa", "0 1 2"},
+    {"RVK_Upscaler", "Upscaler", "Anti-aliasing", Choice, 0, 2, 1, 0, nullptr, 0, "RVK_Taa", "0 1 2",
+        "Choose Built-in TAA, AMD FSR 2.2 or AMD FSR 3.1 for render resolutions below 100%."},
     {"RVK_Fxaa",       "FXAA: fast anti-aliasing, used when TAA is off (no smearing, a little softer)", "Anti-aliasing", Bool, 0, 1, 1, 0, nullptr, 0},
 
     {"RVK_GradeOn",    "Colour grading",                                           "Colour grading",   Bool,  0, 1, 1, 0, nullptr, 0},
@@ -658,10 +660,13 @@ const Vanilla* FindVanilla(const char* name)
 float CyberMinimum(const char* name)
 {
     for (const char* n : {"RVK_PixelLight", "RVK_NormalMaps", "RVK_Pbr", "RVK_Albedo", "RVK_Hdr",
-                         "RVK_SsrOn", "RVK_PbrSpec", "RVK_PbrEnv", "RVK_PbrSsr", "RVK_PbrProbe"})
+                         "RVK_PbrSpec", "RVK_PbrEnv", "RVK_PbrProbe"})
         if (std::strcmp(name, n) == 0) return 1.0f;
-    if (std::strcmp(name, "RVK_Ssr") == 0) return 0.8f;
-    if (std::strcmp(name, "RVK_SsrGloss") == 0) return 0.6f;
+    if (Stored("RVK_PbrSsr") > 0.0f) {
+        if (std::strcmp(name, "RVK_SsrOn") == 0) return 1.0f;
+        if (std::strcmp(name, "RVK_Ssr") == 0) return 0.8f;
+        if (std::strcmp(name, "RVK_SsrGloss") == 0) return 0.6f;
+    }
     return -1e30f;                              // settings without a minimum may legitimately be negative
 }
 
@@ -678,8 +683,16 @@ float V(const char* name)
 {
     Setting* s = Find(name);
     if (!s) return 0.0f;
-    if(std::strcmp(name,"RVK_VisualStyle")==0)return Stored("RVK_Enhance")!=0 ? s->value:0.f;
+    if(std::strcmp(name,"RVK_VisualStyle")==0)return s->value;
     const float styled=Styled(name);
+    // Original keeps its game geometry, materials and lighting. Cyberpunk can
+    // still apply a lightweight colour grade and emissive bloom to that image.
+    if (Stored("RVK_Enhance")==0.0f && rvk::cyberpunk::Strength(Stored("RVK_VisualStyle"),Stored("RVK_StylePower"))>0.0f) {
+        if (std::strcmp(name,"RVK_Hdr")==0) return 1.0f;
+        for (const char* n : {"RVK_Bloom", "RVK_BloomWide", "RVK_NeonSat", "RVK_Saturation", "RVK_Contrast", "RVK_NightTint"})
+            if (std::strcmp(name,n)==0)
+                return rvk::cyberpunk::Effective(name,FindVanilla(name)->value,Stored("RVK_VisualStyle"),Stored("RVK_StylePower"));
+    }
     if(std::strcmp(name,"RVK_RockShape")==0)return 0.f; // discontinued geometry control; keep stored legacy preference
     if(std::strcmp(name,"RVK_InstantTime")==0 || std::strcmp(name,"RVK_AmbientMode")==0)return SettingValue(*s);
     if(std::strcmp(name,"RVK_ZoneClick")==0)return Stored("RVK_ZoneScreen")!=0 ? s->value:0.f;
@@ -986,8 +999,6 @@ void ApplyOne(const Setting& s, rvk::ThreadedDevice* d)
             for (const char* dependent : {"RVK_Hdr","RVK_PixelLight","RVK_TimeOfDay","RVK_TimeSpeed"})
                 if (const Setting* other=Find(dependent)) ApplyOne(*other,d);
         if (is("RVK_TerraBlend")) {
-            if(Stored("RVK_Enhance")!=0)SetSharedTerrainSetting(V(n) > 0.0f);
-            SetSharedGroundDetailSetting(V(n) > 1.0f);
             // Reapply effective parents and children together on mode/style
             // switches. Stored GroundOn and its tuning remain the user's own.
             for (const Setting& terrain:g_settings)
@@ -1044,6 +1055,8 @@ void ApplyOne(const Setting& s, rvk::ThreadedDevice* d)
                                                                    // its 0 as "the feature was off")
         p.albedoMaps = V("RVK_Albedo") != 0.0f;
         d->SetPbr(p);
+        if (is("RVK_PbrSsr"))
+            d->SetSsr(V("RVK_Ssr"), V("RVK_SsrWater"), V("RVK_SsrGloss"), V("RVK_SsrWet"));
     }
     else if (is("RVK_Aniso")) d->SetAnisotropy(uint32_t(V(n)));
     else if (is("RVK_Tess") || is("RVK_TessLevel") || is("RVK_TessDist"))
@@ -1154,8 +1167,6 @@ void ApplyOne(const Setting& s, rvk::ThreadedDevice* d)
     else if (is("RVK_GroundOn")) {
         SetNativeGroundSetting(V(n) != 0.0f);
         d->SetKnob(rvk::Knob::TerraBlend,V("RVK_TerraBlend"));
-        if(Stored("RVK_Enhance")!=0)SetSharedTerrainSetting(V("RVK_TerraBlend") > 0.0f);
-        SetSharedGroundDetailSetting(V("RVK_TerraBlend") > 1.0f);
     }
     else if (is("RVK_GroundAo")) { if (g_rvk.device) g_rvk.device->SetNativeGroundAo(V(n)); }
     else if (is("RVK_GroundSun")) { if (g_rvk.device) g_rvk.device->SetNativeGroundSun(V(n)); }
@@ -1619,26 +1630,36 @@ void LogAll()
 }  // namespace rvk_settings
 
 // ---- Presets ----
-// Original: every enhancement off; Classic+: the game's look, lit and shadowed better; Modern: the defaults (the
-// user's own setup, 2026-10-20, with render scale 100 and neither upscaler nor frame generation); Ultra: that look
-// with its quality up. A preset holds every setting except the General ones (performance switches a preset shouldn't
-// change), with RVK_Enhance on; Original is RVK_Enhance off alone (the stored values stay for switching back). Players
-// keep a setup of their own by backing up randy-vk.ini.
+// Original keeps AO's rendering. The other tiers use the same world art at
+// progressively larger geometry, shadow and effects budgets.
 namespace {
 
 struct PresetValue { const char* name; float value; };
-const PresetValue kClassicPlus[] = {
-    {"RVK_Bump", 0.75f}, {"RVK_Tess", 0.5f},
-#ifdef RANDYVK_ADDON
-    {"RVK_GrassOn", 1},   // keep the live user's preferred grass in Classic+ as well as Modern / Ultra
-#else
-    {"RVK_GrassOn", 0},
-#endif
-    {"RVK_LeafOn", 0}, {"RVK_WaterStyle", 0}, {"RVK_WaterQual", 2},
-    {"RVK_SunStrength", 0.5f}, {"RVK_PtShadows", 4}, {"RVK_Contact", 0.4f}, {"RVK_Bloom", 0.5f},
-    {"RVK_NightGlow", 0.35f}, {"RVK_BloomWide", 0.2f}, {"RVK_NeonSat", 0.3f}, {"RVK_Ao", 0.75f}, {"RVK_GiOn", 0}, {"RVK_VolOn", 0}, {"RVK_SsrGloss", 0.15f},
-    {"RVK_MBlurOn", 0}, {"RVK_Warmth", 0}, {"RVK_Dof", 0}, {"RVK_Particles", 0},
-    {"RVK_CloudsOn", 0}, {"RVK_WeatherOn", 0}, {"RVK_SmokeOn", 0}, {"RVK_WaterOn", 0},   // (the new features off)
+enum QualityPreset : uint32_t { Original, Low, Medium, High, Ultra, HighUpscaled, UltraUpscaled };
+const PresetValue kLow[] = {
+    {"RVK_ViewRange",1}, {"RVK_FullScenery",0}, {"RVK_FarScenery",0}, {"RVK_SceneryDist",1},
+    {"RVK_GrassOn",1}, {"RVK_GrassDist",22}, {"RVK_GrassBlades",4}, {"RVK_GrassFar",0},
+    {"RVK_GrassShadow",0}, {"RVK_TreeFar",0}, {"RVK_LeafOn",0}, {"RVK_PlantDetOn",0},
+    {"RVK_SunDist",75}, {"RVK_SunRes",1024}, {"RVK_SunCascade",2}, {"RVK_PtShadows",2}, {"RVK_PtRes",256},
+    {"RVK_ContactOn",0}, {"RVK_Ao",.75f}, {"RVK_GiOn",0}, {"RVK_VolOn",0}, {"RVK_SsrOn",0}, {"RVK_PbrSsr",0},
+    // Use the same coherent tile palettes as Medium, without full-HD ground or pebbles.
+    {"RVK_TessOn",0}, {"RVK_RockGeometry",0}, {"RVK_TerraBlend",2}, {"RVK_HDGround",0}, {"RVK_Pebbles",0},
+    {"RVK_SkyClouds",0}, {"RVK_SkyTraffic",0}, {"RVK_ImmersiveShips",0}, {"RVK_ShipLights",0},
+    {"RVK_WindowDepth",0}, {"RVK_AmbientOn",0}, {"RVK_WeatherOn",1},
+    {"RVK_SmokeOn",0}, {"RVK_WaterQual",1}, {"RVK_MBlurOn",0}, {"RVK_Dof",0},
+};
+const PresetValue kMedium[] = {
+    {"RVK_ViewRange",1.25f}, {"RVK_GrassDist",36}, {"RVK_GrassBlades",6},
+    {"RVK_LeafOn",1}, {"RVK_LeafDist",35}, {"RVK_LeafShadow",0},
+    {"RVK_SunDist",115}, {"RVK_SunRes",2048}, {"RVK_SunCascade",3}, {"RVK_PtShadows",5}, {"RVK_PtRes",512},
+    {"RVK_ContactOn",1}, {"RVK_Ao",1}, {"RVK_SkyClouds",1},
+    {"RVK_WindowDepth",1}, {"RVK_WaterQual",2},
+};
+const PresetValue kHigh[] = {
+    {"RVK_ViewRange",1.75f}, {"RVK_FullScenery",0}, {"RVK_FarScenery",0}, {"RVK_SceneryDist",1.5f},
+    {"RVK_GrassDist",60}, {"RVK_GrassBlades",9}, {"RVK_GrassFar",0}, {"RVK_SunDist",155},
+    {"RVK_PtShadows",10}, {"RVK_Ao",1.5f}, {"RVK_WindowDepth",1},
+    {"RVK_SmokeQual",2}, {"RVK_SmokeRes",12},
 };
 const PresetValue kUltra[] = {   // (the user's own setup, 2026-10-16: Modern's look with its quality up)
     {"RVK_ModernTex",2}, {"RVK_Albedo",1}, {"RVK_ICCArtwork",0}, {"RVK_ICCGlossiness",.7f}, {"RVK_ImprovedTiles",0},
@@ -1657,13 +1678,16 @@ const PresetValue kUltra[] = {   // (the user's own setup, 2026-10-16: Modern's 
     {"RVK_GrassDist", 80}, {"RVK_GrassFar", 1}, {"RVK_GrassBlades", 12}, {"RVK_WaterQual", 3}, {"RVK_PtShadows", 16}, {"RVK_Ao", 2},
     {"RVK_CloudQual", 3}, {"RVK_CloudSteps", 64}, {"RVK_SmokeQual", 3}, {"RVK_SmokeRes", 20},
 };
-const char* const kPresetNames[] = {"Original", "Classic+", "Modern", "Ultra"};
-constexpr uint32_t kPresetCount = 4;
+const char* const kPresetNames[] = {"Original", "Low", "Medium", "High", "Ultra", "High Upscaled", "Ultra Upscaled"};
+constexpr uint32_t kPresetCount = sizeof(kPresetNames) / sizeof(kPresetNames[0]);
 
 bool InPresets(const Setting& s, uint32_t preset)
 {
     if(std::strcmp(s.section,"Vivid Tone")==0)return false;
-    if(preset==3 && (std::strcmp(s.name,"RVK_ModernTex")==0 || std::strcmp(s.name,"RVK_ICCArtwork")==0 ||
+    if (std::strcmp(s.name,"RVK_ViewRange")==0) return (preset>=Low && preset<=High) || preset==HighUpscaled;
+    if (std::strcmp(s.name,"RVK_RockGeometry")==0 || std::strcmp(s.name,"RVK_SkipHugeShadows")==0)
+        return preset!=Original;
+    if(preset!=Original && (std::strcmp(s.name,"RVK_ModernTex")==0 || std::strcmp(s.name,"RVK_ICCArtwork")==0 ||
         std::strcmp(s.name,"RVK_ICCGlossiness")==0 || std::strcmp(s.name,"RVK_DayCycle")==0 ||
         std::strcmp(s.name,"RVK_ImmersiveShips")==0 || std::strcmp(s.name,"RVK_FarScenery")==0 ||
         std::strcmp(s.name,"RVK_SceneryDist")==0 || std::strcmp(s.name,"RVK_TerraRough")==0 ||
@@ -1693,8 +1717,14 @@ void PresetValues(uint32_t i, std::vector<float>& out)
             for (size_t k = 0; k < kCount; ++k)
                 if (std::strcmp(g_settings[k].name, list[j].name) == 0) out[k] = list[j].value;
     };
-    if (i == 1) over(kClassicPlus, sizeof(kClassicPlus) / sizeof(kClassicPlus[0]));
-    else if (i == 3) over(kUltra, sizeof(kUltra) / sizeof(kUltra[0]));
+    if (i != Original) over(kUltra, sizeof(kUltra) / sizeof(kUltra[0]));
+    if (i == Low || i == Medium) over(kLow, sizeof(kLow) / sizeof(kLow[0]));
+    if (i == Medium) over(kMedium, sizeof(kMedium) / sizeof(kMedium[0]));
+    if (i == High || i == HighUpscaled) over(kHigh, sizeof(kHigh) / sizeof(kHigh[0]));
+    if (i == HighUpscaled || i == UltraUpscaled) {
+        const PresetValue upscaled[]={{"RVK_Taa",1},{"RVK_RenderScale",75},{"RVK_Upscaler",2}};
+        over(upscaled,std::size(upscaled));
+    }
     for (size_t k = 0; k < kCount; ++k)
         if (std::strcmp(g_settings[k].name, "RVK_Enhance") == 0) out[k] = i == 0 ? 0.0f : 1.0f;
 }
@@ -1723,19 +1753,18 @@ bool PresetApply(uint32_t i)
     Load();
     if (i >= kPresetCount) return false;
     Set("RVK_ReworkSound",0.f);
-    Set("RVK_RockGeometry",i==0?0.f:1.f);
     Set("RVK_ZoneScreen", 1.0f);
-    Set("RVK_SkipHugeShadows", 0.0f);
-    if (i == 0) {
+    if (i == Original) {
+        Set("RVK_RockGeometry",0.0f);
+        Set("RVK_SkipHugeShadows",0.0f);
         Set("RVK_Enhance", 0.0f);
         return true;
     }
     std::vector<float> v;
-    if (i >= kPresetCount) return false;
     PresetValues(i, v);
     for (size_t k = 0; k < kCount; ++k)
         if (InPresets(g_settings[k],i)) Set(g_settings[k].name, v[k]);
-    if(i==3) {Set("RVK_TimeOfDay",-1.f);Set("RVK_TimeSpeed",1.f);}
+    if(i==Ultra || i==UltraUpscaled) {Set("RVK_TimeOfDay",-1.f);Set("RVK_TimeSpeed",1.f);}
     RvkLog("preset %s applied", kPresetNames[i]);
     return true;
 }
@@ -1906,7 +1935,7 @@ int RvkSettings_Get(uint32_t index, RvkSettingInfo* out)
     return 1;
 }
 
-// Presets (version 2 callers may use them when exported): index 0 Original, 1 Classic+, 2 Modern, 3 Ultra. Current:
+// Presets: query count and names before applying an index. Current:
 // the preset the settings match, -1 custom.
 uint32_t RvkPresets_Count() { return kPresetCount; }
 

@@ -31,7 +31,7 @@ void Device::InterfaceSceneEnd()
 
 void Device::InterfaceBegin(bool redraw)
 {
-    if (!m_inFrame || !m_main)
+    if (!m_inFrame || !m_main || m_previewFrame)
         return;
     InterfaceSceneEnd();
     // Only over the 8-bit main target (the layer's format; HDR: after the scene's tone mapping). Otherwise - a frame

@@ -126,6 +126,7 @@ enum class Format : uint32_t {
     RG11B10F,   // internal: the HDR glow target (additive effects, for the bloom)
     RG16F,      // internal: ambient occlusion (factor, view depth)
     RGBA8,      // internal: the HDR scene's local-light fraction (AO spares it), reflectivity, direct sun share
+    RG32F,      // internal: exact terrain gradients
     Count
 };
 
@@ -419,7 +420,9 @@ public:
     Device& operator=(const Device&) = delete;
 
     // window may be null (headless: no swapchain, screenshots still work).
-    bool Init(HWND window, uint32_t width, uint32_t height, std::string* error,const char* preferredGpu=nullptr);
+    using VerifiedSetupCache = std::function<bool(const std::string&, uint64_t)>;
+    bool Init(HWND window, uint32_t width, uint32_t height, std::string* error,const char* preferredGpu=nullptr,
+              const VerifiedSetupCache& reuseSetupCache={});
     bool Resize(uint32_t width, uint32_t height);        // main target size; call outside a frame
     static void SetFixedClock(double step);              // tests: the clock steps `step` s a frame (0 = real time)
     bool SetWindow(HWND window);                         // attach (or change) the presentation window later
@@ -434,7 +437,7 @@ public:
     uint32_t RenderScale() const { return m_renderScale; }
     bool FrameGenerationActive() const { return m_fg != nullptr; }
 
-    void BeginFrame();
+    void BeginFrame(bool preview = false);
     void EndFrame();
     void ResetTemporalHistory(uint64_t epoch);
     uint64_t WorldPresents() const { return m_worldPresents.load(std::memory_order_acquire); }
@@ -1140,6 +1143,13 @@ private:
     friend struct PlayfieldContextCheck;
     friend struct TargetResizeFailureCheck;      // isolated allocation-failure/readback regression
     friend struct SmokeRingCheck;                 // regression fixture: force a flush at the smoke pass
+    struct TextureUploadPage {
+        VkBuffer buffer = VK_NULL_HANDLE;
+        VmaAllocation_T* allocation = nullptr;
+        uint8_t* data = nullptr;
+        VkDeviceSize capacity = 0, used = 0;
+    };
+
     struct Frame {
         VkCommandBuffer upload = VK_NULL_HANDLE, main = VK_NULL_HANDLE;
         // Depth pre-pass (prepass.cpp): the frame's main commands split at the scene's depth clear - `mainA` up to
@@ -1161,6 +1171,8 @@ private:
         void* postData = nullptr;
         VkDeviceSize ringOffset = 0;
         VkDeviceSize ringSize = 0;                 // grows (GrowRing) after a frame overflowed it
+        std::vector<TextureUploadPage> textureUploadPages;
+        VkDeviceSize textureUploadCapacity = 0;
         uint64_t serial = 0;                       // submission number last signalled through `fence`
         bool uploadsRecorded = false;
         VkBuffer skinArena = VK_NULL_HANDLE;       // GPU skinning's output this frame (skin_gpu.cpp)
@@ -1316,6 +1328,8 @@ private:
         std::vector<NativePatch> patches;
         uint32_t vertices = 0, indexCount = 0;   // a patch's
         Texture* codes = nullptr;
+        Texture* gradients = nullptr;
+        std::vector<bool> flatCells;
         Texture* heights = nullptr;             // exact retail heights for slope-only crest/toe blending
         Texture* maps = nullptr;                 // each cell's tile's normal map and material map (their bindless images
                                                  // in R, G and B, A; 0xFFFF none)
@@ -1324,6 +1338,7 @@ private:
         bool hasSnow = false;                    // verified snow/painted snow-path tile family
         Texture* means = nullptr;                // each cell's tile's mean colour (the cliffs' rock tint, filtered)
         uint64_t mapsSignature = 0;              // the tiles' maps and the settings the two textures were made with
+        uint64_t mapsCheckedFrame = ~0ull;
         Texture* lightmap = nullptr;
         Texture* lightmapGrey = nullptr;         // (none handed over yet: a mid grey)
         Texture* lightmapPrev = nullptr;         // the hour's lightmap before (faded out over kLightmapFade seconds)
@@ -1416,7 +1431,7 @@ private:
     struct SharedTerrain {
         Texture* images[6]{};
         float means[6][3]{};
-        bool started = false;
+        double retryAt = 0.;
         std::future<std::shared_ptr<SharedTerrainMaps>> pending;
         std::shared_ptr<SharedTerrainMaps> decoded;
         unsigned uploaded=0;
@@ -1842,8 +1857,24 @@ private:
     uint64_t m_skyDrawFrame = ~0ull, m_skyGlowFrame = ~0ull;
     uint32_t m_skyDraws = 0;                     // the sky's draws so far this frame (the glow before the second)
     VkPipeline m_skyGlowPipeline = VK_NULL_HANDLE;
+    VkPipeline m_skyBoundedPipeline = VK_NULL_HANDLE, m_skyCloudCachePipeline = VK_NULL_HANDLE;
     VkPipelineLayout m_skyGlowLayout = VK_NULL_HANDLE;
     VkDescriptorSetLayout m_skyGlowSetLayout = VK_NULL_HANDLE;   // (the sky view table)
+    struct SkyParameters {
+        d3d::Matrix invViewProj;
+        float view[4], sky[16], star[3][4], night[4], meteor[2][4], aurora[4], moon[4], moonLook[4];
+        d3d::Matrix cloudViewProj;
+        float cloudCache[4];
+        struct Craft { float directionSize[4], centrePresence[4], forwardPulse[4]; } craft[13];
+    };
+    SkyParameters m_skyCloudInput{};
+    d3d::Matrix m_skyCloudInputProjection{}, m_skyCloudProjection{};
+    uint64_t m_skyCloudInputFrame = ~0ull, m_skyCloudFrame = ~0ull;
+    float m_skyCloudKey[3]{};                    // playfield, night amount, storm amount
+    Texture* m_skyCloudCache = nullptr;
+    void UpdateSkyCloudCache();
+    void RecordSkyDraw(VkCommandBuffer cmd, VkPipeline pipeline, Texture* target,
+                       const SkyParameters& params, Texture* cached);
     // Our own sky (atmosphere.cpp; RVK_ProcSky): the atmosphere's tables, the sky view's frame; the dome's draw skipped.
     bool m_procSky = true;                       // RVK_ProcSky
     float m_skyZone = 0.25f;                     // RVK_SkyZone: how much of the zone's own sky colour is kept
@@ -2111,6 +2142,9 @@ private:
     bool m_hdr = false;
     float m_tonemapKnee = 0.85f, m_exposure = 1.0f;
     Texture* m_ldrMain = nullptr;
+    Texture* m_previewTarget = nullptr;
+    bool m_previewFrame = false;
+    void EndPreview();
     Texture* m_scene = nullptr;
     bool m_scenePhase = false;                   // 3D drawn into m_scene; ends at the first interface draw
     bool m_hideInterface = false;                // SetHideInterface
@@ -2291,7 +2325,8 @@ private:
     void FrameCommandsSubmitted(Frame& f);       // back to one main command buffer
     // Shared with ApplyDynamicState: the D3D viewport as Vulkan's (and its scissor), the FVF's vertex input.
     void ViewportState(VkViewport* vp, VkRect2D* scissor) const;
-    Rect SceneRect(const Rect& r) const;         // back-buffer pixels -> the scene's (RVK_RenderScale)
+    bool HasScaledCoordinates(const Texture* target) const;
+    Rect ScaleTargetRect(const Texture* target, const Rect& r) const;
     static void SetVertexInput(VkCommandBuffer cmd, uint32_t fvf, uint32_t stride);
     void BindFixedVertexInput(VkCommandBuffer cmd, VkBuffer vb, uint32_t fvf, uint32_t stride) const;
     Texture* m_contactTex[2] = {};               // half resolution: contact shadow (1 = lit), view depth (ping-pong)
@@ -3339,6 +3374,7 @@ private:
         uint32_t texVersion = 0;                 // the texture's m_alphaVersion it was baked from
         uint32_t settingsVersion = 0;            // m_leafVersion it was baked with
         uint64_t lastFrame = 0;
+        double appearedAt = 0.;                  // a rebaked canopy grows into its original cards
         float centre[3] = {}, radius = 0.0f;     // the crown (model space)
         bool baked = false;
         bool distant = false;
@@ -3370,6 +3406,7 @@ private:
     uint32_t m_drawLeafCount = 0;                // ... how many of its leaves at this distance (with the falling slots
                                                  // in its record: DrawTransform leafSet)
     uint32_t m_drawLeafFall = 0;                 // ... its falling-leaf slots (ffp.vert FallingLeaf)
+    uint32_t m_drawLeafCoverage = 255;           // fractional area of the last canopy card
     float m_drawLeafGround = 0.0f;               // ... the ground under it (world y: where its fallen leaves lie)
     // The ground under a tree (LeafGround): each part of a mesh has its own origin - a canopy's is up in its crown -
     // so it comes from the captured terrain (the ground grass), else from the trunk: a solid static mesh drawn next to
@@ -3463,7 +3500,7 @@ private:
     uint32_t m_taaIndex = 0;
     uint64_t m_taaFrame = ~0ull;                 // frame of the last resolve (history valid if it was the previous)
     VkPipeline m_taaPipeline = VK_NULL_HANDLE, m_sharpenPipeline = VK_NULL_HANDLE, m_fxaaPipeline = VK_NULL_HANDLE;
-    bool TaaActive() const { return m_taa && m_hdr; }
+    bool TaaActive() const { return !m_previewFrame && m_taa && m_hdr; }
     // RVK_RenderScale: wanted, and what the scene's targets are made at now (100 without TAA). ApplyRenderScale (at
     // a frame's start) recreates them when the two differ.
     uint32_t m_renderScaleWanted = 100, m_renderScale = 100;
@@ -3929,7 +3966,8 @@ private:
         VmaAllocation_T* allocation = nullptr;
         VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
         uint32_t width = 0, height = 0;
-    } m_otherDepth;
+    } m_otherDepth, m_previewDepth;
+    void SwapDepth(DepthImage& other);
     bool m_depthSwapped = false;                 // m_depth is the output-size one (after UpsampleDepth)
     struct DeadImage { VkImage image; VkImageView view; VmaAllocation_T* allocation; };
     // Deferred destruction: each object is tagged with the last submission that may still use it and freed
@@ -4074,6 +4112,8 @@ private:
     uint32_t m_shadowGroupCalls = 0, m_shadowGroupDraws = 0;   // M4 stats (per frame)
     uint32_t AppendShadowRecord(const detail::ShadowRecord& r);
     bool CreateRing(Frame& f, VkDeviceSize size, std::string* error);
+    TextureUploadPage* ReserveTextureUpload(Frame& f, VkDeviceSize bytes, VkDeviceSize& offset);
+    void ReleaseTextureUploads(Frame& f);
 
     VkDescriptorSetLayout m_setLayout = VK_NULL_HANDLE;
     VkPipelineLayout m_pipelineLayout = VK_NULL_HANDLE;

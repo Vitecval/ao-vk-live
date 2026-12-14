@@ -45,7 +45,6 @@ void SoundShutdown();                            // window teardown, outside the
 void StatelFrame();                               // each presented frame (rvk_statels.cpp: the playfield's pack)
 void GroundFrame();                               // each presented frame (rvk_ground.cpp: the native ground)
 void SetNativeGroundSetting(bool on);
-void SetSharedGroundDetailSetting(bool on);
 // The free camera (rvk_freecam.cpp, Ctrl+Shift+C): toggled; each presented frame; the native scene's camera.
 void FreeCamToggle(HWND window);
 void FreeCamFrame(rvk::ThreadedDevice* device, HWND window);
@@ -95,7 +94,6 @@ void ForgetMaterialMaps(RSurface* top);           // the surface is going: it no
 void SetIccArtwork(unsigned style);
 void SetIccPlayfield(uint32_t playfield);
 void SetModernTextureStyle(unsigned style); // 0 original, 1 classic ICC, 2 cyberpunk ICC; refreshes live surfaces
-void SetSharedTerrainSetting(bool enabled);
 void SetCharacterMaterialPack(bool enabled, unsigned style = 0); // 0 Standard Enhanced, 1 Reworked
 // What an rvk texture is, for texture picking: "RDB texture T:ID 'name', WxH; maps: _n.png ..." (reference: "T:ID").
 std::string DescribeTexture(const rvk::Texture* texture, std::string* reference = nullptr);
@@ -210,6 +208,8 @@ struct RvkState {
     std::string gpuName = "Vulkan GPU";
     bool presentationSuspended = false;
     bool presentationSuspendedForFocus = false;
+    bool previewFrame = false;
+    uint64_t nextPreview = 0;
 
     bool EnsureDevice(uint32_t width, uint32_t height);   // creates or resizes the rvk device
     bool WindowDrawable();                              // suspend minimized/optional background windows; refresh on resume

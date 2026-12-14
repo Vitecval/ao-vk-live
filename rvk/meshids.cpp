@@ -320,7 +320,7 @@ bool Device::DrawTreePreview(uint32_t primitive,uint32_t fvf,const void* vertice
     struct Level {std::vector<Vertex> vertices;std::vector<uint16_t> indices;std::vector<uint32_t> sourceColour;
         std::shared_ptr<const std::vector<uint8_t>> gpuVertices,gpuIndices;uint64_t colourHash=0;};
     struct Asset {bool ready=false,bark=false;Level levels[3];uint64_t used=0;size_t bytes=0;};
-    struct Transition {std::array<float,3> weights{};double clock=0;uint64_t frame=0;bool ready=false;};
+    struct Transition {std::array<float,3> weights{};double clock=0,start=0;uint64_t frame=0;bool ready=false;};
     struct Cache {std::string path;std::unordered_map<uint64_t,Asset> assets;std::unordered_map<uint64_t,Transition> transitions;std::vector<uint64_t> barkTextures,mossTextures;size_t bytes=0;uint64_t loadFrame=0;unsigned loads=0;};
     static thread_local Cache cache;
     const char* barkOverride=std::getenv("RANDYVK_TREE_BARK_DIR");
@@ -354,12 +354,14 @@ bool Device::DrawTreePreview(uint32_t primitive,uint32_t fvf,const void* vertice
     const uint64_t identity=HashBytes(&m_world,sizeof(m_world),geo^0x5452454546414445ull);
     // Register fallback geometry as a version of this same tree, so switching
     // back to relief immediately retires its remembered original shadow.
-    auto drawOriginal=[&]{
+    auto drawOriginal=[&](float begin=0.f){
         const auto savedIdentity=m_treeDrawIdentity;const auto savedLod=m_treeDrawLod;
+        const bool savedDiscard=m_drawMayDiscard;
         float savedBlend[4];std::memcpy(savedBlend,m_treeBlend,sizeof(savedBlend));
         m_treePreviewDrawing=true;m_treeDrawIdentity=identity;m_treeDrawLod=2;
-        m_treeBlend[0]=0;m_treeBlend[1]=1;m_treeBlend[2]=float(identity&1023u)/1024.f;m_treeBlend[3]=0;
-        auto restore=[&]{m_treePreviewDrawing=false;m_treeDrawIdentity=savedIdentity;m_treeDrawLod=savedLod;std::memcpy(m_treeBlend,savedBlend,sizeof(savedBlend));};
+        m_treeBlend[0]=begin;m_treeBlend[1]=1;m_treeBlend[2]=float(identity&1023u)/1024.f;m_treeBlend[3]=begin>0.f ? 1.f:0.f;
+        auto restore=[&]{m_treePreviewDrawing=false;m_treeDrawIdentity=savedIdentity;m_treeDrawLod=savedLod;
+            m_drawMayDiscard=savedDiscard;std::memcpy(m_treeBlend,savedBlend,sizeof(savedBlend));};
         try{Draw(primitive,fvf,vertices,vertexCount,indices,indexCount);}catch(...){restore();throw;}
         restore();return true;
     };
@@ -419,15 +421,18 @@ bool Device::DrawTreePreview(uint32_t primitive,uint32_t fvf,const void* vertice
     auto smooth=[](float t){t=std::clamp(t,0.f,1.f);return t*t*(3.f-2.f*t);};
     std::array<float,3> weights{};
     if(!m_leaf.smooth)weights[range<35?0:range<90?1:2]=1.f;
-    else if(range<28)weights[0]=1.f;
-    else if(range<42){const float t=smooth((range-28)/14);weights={1-t,t,0};}
-    else if(range<74)weights[1]=1.f;
-    else if(range<106){const float t=smooth((range-74)/32);weights={0,1-t,t};}
+    else if(range<22)weights[0]=1.f;
+    else if(range<48){const float t=smooth((range-22)/26);weights={1-t,t,0};}
+    else if(range<65)weights[1]=1.f;
+    else if(range<115){const float t=smooth((range-65)/50);weights={0,1-t,t};}
     else weights[2]=1.f;
+    float enhancedWeight=1.f;
     if(m_leaf.smooth){
         if((m_frameNumber&255)==0)for(auto p=cache.transitions.begin();p!=cache.transitions.end();){if(p->second.frame+600<m_frameNumber)p=cache.transitions.erase(p);else ++p;}
         if(cache.transitions.size()<16384 || cache.transitions.count(identity)){
             auto& transition=cache.transitions[identity];
+            if (!transition.ready) transition.start=m_frameClock;
+            enhancedWeight=smooth(float((m_frameClock-transition.start)/.35));
             if(transition.ready && transition.frame<=m_frameNumber && transition.frame+60>=m_frameNumber && m_frameClock>=transition.clock){
                 const float step=1.f-std::exp(-float(std::clamp(m_frameClock-transition.clock,0.,.1))/.18f);
                 if(transition.frame!=m_frameNumber)for(unsigned i=0;i<3;++i)transition.weights[i]+=(weights[i]-transition.weights[i])*step;
@@ -438,6 +443,9 @@ bool Device::DrawTreePreview(uint32_t primitive,uint32_t fvf,const void* vertice
     }
     float sum=0;for(float& weight:weights){if(weight<.001f)weight=0;sum+=weight;}
     if(sum<=0)weights={1,0,0};else for(float& weight:weights)weight/=sum;
+    if (enhancedWeight<=.001f) return drawOriginal();
+    if (enhancedWeight>=.999f) enhancedWeight=1.f;
+    for (float& weight:weights) weight*=enhancedWeight;
     const auto layout=detail::DecodeFvf(fvf);
     uint64_t colourHash=1;if(layout.offset[2]>=0)for(uint32_t j=0;j<vertexCount;++j){uint32_t c;std::memcpy(&c,static_cast<const uint8_t*>(vertices)+size_t(j)*layout.stride+layout.offset[2],4);colourHash=(colourHash^c)*1099511628211ull;}
     const auto slot=m_drawSlot;const auto buffer=m_drawStaticBuffer,indexBuffer=m_drawStaticIndexBuffer;const auto serial=m_drawStaticSerial;
@@ -467,7 +475,9 @@ bool Device::DrawTreePreview(uint32_t primitive,uint32_t fvf,const void* vertice
         DrawSharedIndexed(primitive,d3d::FVF_XYZ|d3d::FVF_NORMAL|d3d::FVF_DIFFUSE|(1u<<8),level.gpuVertices,0,uint32_t(level.vertices.size()),level.gpuIndices,uint32_t(level.indices.size()));
         begin=end;
     }}catch(...){restore();throw;}
-    restore();return true;
+    restore();
+    if (enhancedWeight<1.f) drawOriginal(enhancedWeight);
+    return true;
 }
 
 const char* Device::MeshIdName(const MeshIdEntry& e) const

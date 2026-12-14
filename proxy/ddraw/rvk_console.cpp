@@ -370,6 +370,11 @@ bool FindSetting(const std::string& word, SettingRef* out)
 
 std::string FormatValue(const RvkSettingInfo& s, float v)
 {
+    if (std::strcmp(s.name,"RVK_RenderScale")==0) return std::to_string(int(std::lround(v)))+"%";
+    if (std::strcmp(s.name,"RVK_Upscaler")==0) {
+        const char* names[]={"Built-in TAA","AMD FSR 2.2","AMD FSR 3.1"};
+        return names[std::clamp(int(std::lround(v)),0,2)];
+    }
     if (std::strcmp(s.name,"RVK_WindowDepth")==0) return v < 1 ? "Off" : v < 2 ? "Medium (Subtle)" : "Maximum (Strong)";
     if (std::strcmp(s.name,"RVK_LivePeople")==0 || std::strcmp(s.name,"RVK_LiveDrones")==0 ||
         std::strcmp(s.name,"RVK_AirTraffic")==0 || std::strcmp(s.name,"RVK_LiveWild")==0 || std::strcmp(s.name,"RVK_BuildWear")==0) {
@@ -770,23 +775,26 @@ void Execute(const std::string& text)
                                           FormatValue(r.info, r.info.value) + C(cDim) + " (saved value back)");
         }
     } else if (cmd == "preset") {
+        namespace menu=rvk::settings::menu;
         const uint32_t n = rvk_settings::PresetCount();
         if (w.size() < 2) {
             const int current = rvk_settings::PresetCurrent();
             std::string t = C(cText) + "presets: ";
-            for (uint32_t i = 0; i < n; ++i)
-                t += (i ? C(cDim) + ", " : "") + (int(i) == current ? C(cValue) : C(cName)) + rvk_settings::PresetName(i);
-            t += C(cDim) + (current < 0 ? "   (now: your own)" : "   (now: " + std::string(rvk_settings::PresetName(current)) + ")");
+            for (uint32_t position = 0; position < n; ++position) {
+                const uint32_t i = menu::PresetMenuIndex(position,n);
+                t += (position ? C(cDim) + ", " : "") + (int(i) == current ? C(cValue) : C(cName)) + menu::PresetLabel(rvk_settings::PresetName(i));
+            }
+            t += C(cDim) + (current < 0 ? "   (now: your own)" : "   (now: " + std::string(menu::PresetLabel(rvk_settings::PresetName(current))) + ")");
             Print(t);
             return;
         }
         std::string want = Lower(text.substr(text.find_first_of(" \t") + 1));
         while (!want.empty() && want.back() == ' ') want.pop_back();
         for (uint32_t i = 0; i < n; ++i)
-            if (IStarts(rvk_settings::PresetName(i), want)) {
+            if (IStarts(rvk_settings::PresetName(i), want) || IStarts(menu::PresetLabel(rvk_settings::PresetName(i)), want)) {
                 g.tried.clear();
                 rvk_settings::PresetApply(i);
-                Print(C(cText) + "preset " + C(cValue) + rvk_settings::PresetName(i) + C(cText) + " applied");
+                Print(C(cText) + "preset " + C(cValue) + menu::PresetLabel(rvk_settings::PresetName(i)) + C(cText) + " applied");
                 return;
             }
         Print(C(cError) + "no preset " + want);
@@ -1281,8 +1289,11 @@ void OptionKey(const Event& e)
         if (extra && g_optionRow == 0) {
             const int presets = int(rvk_settings::PresetCount());
             if (e.code == VK_RETURN && g_optionPreset>=0) rvk_settings::PresetApply(uint32_t(g_optionPreset));
-            else if (e.code != VK_BACK && e.code != VK_RETURN)
-                g_optionPreset = g_optionPreset<0 ? (direction>0 ? 0:presets-1) : (g_optionPreset + direction + presets) % presets;
+            else if (e.code != VK_BACK && e.code != VK_RETURN) {
+                namespace menu=rvk::settings::menu;
+                const int current=g_optionPreset<0 ? (direction>0 ? presets-1:0) : int(menu::PresetMenuPosition(uint32_t(g_optionPreset),uint32_t(presets)));
+                g_optionPreset=int(menu::PresetMenuIndex(uint32_t((current+direction+presets)%presets),uint32_t(presets)));
+            }
             return;
         }
         const auto& s = settings[size_t(g_optionRow - extra)].info;
@@ -1419,7 +1430,7 @@ void DrawOptions(uint32_t w, uint32_t h)
         unsigned depth=0;
         if (extra && row == 0) {
             label = "Graphics preset (Enter to apply)";
-            value = g_optionPreset<0 ? "Custom" : rvk_settings::PresetName(uint32_t(g_optionPreset));
+            value = g_optionPreset<0 ? "Custom" : rvk::settings::menu::PresetLabel(rvk_settings::PresetName(uint32_t(g_optionPreset)));
         } else {
             const auto& r = settings[size_t(row - extra)];
             label=rvk::settings::menu::Title({r.info.name,r.info.label,r.info.section,r.info.parent});
@@ -1446,7 +1457,7 @@ void DrawOptions(uint32_t w, uint32_t h)
     } else {
         const int current = rvk_settings::PresetCurrent();
         Text(content, footer, std::string("Current preset: ") +
-             (current < 0 ? "Custom" : rvk_settings::PresetName(uint32_t(current))), cText, cols);
+             (current < 0 ? "Custom" : rvk::settings::menu::PresetLabel(rvk_settings::PresetName(uint32_t(current)))), cText, cols);
         Text(content, footer + ch, "Left/Right chooses a preset; Enter applies it.", cDim, cols);
     }
     Text(content, footer + 4 * ch, "Saved automatically. Ctrl+Shift+F12 opens this panel.", cDim, cols);

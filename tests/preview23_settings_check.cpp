@@ -58,10 +58,10 @@ int main(int argc,char** argv) {
     std::puts("Far Scenery covers distant rock/building zones and stays inside the loaded world");
     float full[5];rnative::rings::ScaledFactors(original,.75f,2.f,1.15f,full,3.f,1.f);
     if(full[0]!=.4f || full[1]!=.6f || full[2]!=1.5f || full[3]!=1.5f || full[4]!=1.5f)return 12;
-    const std::vector<float> scales{100,85,75,67,50};
+    const std::vector<float> scales{50,67,75,85,100};
     float scale=100;
-    for(float expected:{85.f,75.f,67.f,50.f,50.f}){scale=rvk::settings::StepChoice(scales,scale,1);if(scale!=expected)return 14;}
-    for(float expected:{67.f,75.f,85.f,100.f,100.f}){scale=rvk::settings::StepChoice(scales,scale,-1);if(scale!=expected)return 15;}
+    for(float expected:{85.f,75.f,67.f,50.f,50.f}){scale=rvk::settings::StepChoice(scales,scale,-1);if(scale!=expected)return 14;}
+    for(float expected:{67.f,75.f,85.f,100.f,100.f}){scale=rvk::settings::StepChoice(scales,scale,1);if(scale!=expected)return 15;}
     HMODULE lib=LoadLibraryA("ao-vk.dll");
     for(float view:{1.f,1.5f,3.f})for(float scenery:{1.f,1.15f,3.f})
         if(rnative::camera::EffectiveRange(view,scenery)!=std::max(view,scenery) ||

@@ -164,7 +164,6 @@ bool g_scanned = false;
 std::string g_preparedDir;
 bool g_hot = false;                           // RANDYVK_HOTRELOAD=1
 std::atomic<unsigned> g_modernStyle{0};
-std::atomic<bool> g_sharedTerrainEnabled{false}, g_sharedTerrainChanged{false};
 std::atomic<bool> g_modernChanged{false};
 std::atomic<bool> g_characterPack{false}, g_characterChanged{false};
 std::atomic<unsigned> g_characterStyle{0};
@@ -490,26 +489,78 @@ struct Worker {
     struct Done { uint64_t key; uint32_t gen; DecodedPtr decoded; };
     std::deque<Job> jobs;
     std::vector<Done> done;
+    struct CacheWrite {
+        rvk::maps::MaterialFiles files;
+        std::shared_ptr<rvk::maps::Decoded> material;
+        uint64_t key=0;
+    } cacheWrite;
     size_t doneBytes = 0;
     uint64_t decoding = 0;
 };
 Worker* g_worker = nullptr;
 
+void TrimLocalMaterials(const std::filesystem::path& directory)
+{
+    namespace fs=std::filesystem;
+    struct Entry {fs::path path;fs::file_time_type date;uintmax_t bytes;};
+    std::vector<Entry> files;
+    std::error_code error;
+    uintmax_t bytes=0;
+    for (fs::directory_iterator it(directory,error),end;!error&&it!=end;it.increment(error)) {
+        const auto& path=it->path();
+        const auto name=path.stem().wstring();
+        if (path.extension()!=L".rvkm" || name.size()!=16 || !std::all_of(name.begin(),name.end(),[](wchar_t c){
+            return (c>=L'0'&&c<=L'9') || (c>=L'a'&&c<=L'f');
+        })) continue;
+        const DWORD attributes=GetFileAttributesW(path.c_str());
+        if (attributes==INVALID_FILE_ATTRIBUTES || attributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)) continue;
+        std::error_code stat;
+        const auto size=it->file_size(stat);if(stat)continue;
+        const auto date=it->last_write_time(stat);if(stat)continue;
+        files.push_back({path,date,size});bytes+=size;
+    }
+    constexpr uintmax_t limit=2ull<<30, target=3ull<<29;
+    if(bytes<=limit)return;
+    std::sort(files.begin(),files.end(),[](const Entry& a,const Entry& b){return a.date<b.date;});
+    for(const auto& file:files){
+        if(bytes<=target)break;
+        std::error_code removeError;
+        if(fs::remove(file.path,removeError))bytes-=file.bytes;
+    }
+}
+
 void WorkerLoop(Worker* w)
 {
+    const auto local=std::filesystem::path(g_preparedDir)/"local";
+    unsigned writes=0;
     for (;;) {
         Worker::Job job;
+        Worker::CacheWrite write;
         {
             std::unique_lock<std::mutex> lock(w->mutex);
             // Bounded look-ahead also progresses while AO is loading without
             // presenting. Never accumulate an entire zone's decoded maps.
-            w->wake.wait(lock, [w] { return !w->jobs.empty() && w->done.size() < 32 && w->doneBytes < (12u << 20); });
-            const auto next=std::max_element(w->jobs.begin(),w->jobs.end(),[](const auto& a,const auto& b){return a.priority<b.priority;});
-            job = std::move(*next);
-            w->jobs.erase(next);
-            w->decoding = job.key;
+            w->wake.wait(lock, [w] { return w->jobs.empty() ? bool(w->cacheWrite.material) : w->done.size()<32 && w->doneBytes<(12u<<20); });
+            if (w->jobs.empty()) write=std::move(w->cacheWrite);
+            else {
+                const auto next=std::max_element(w->jobs.begin(),w->jobs.end(),[](const auto& a,const auto& b){return a.priority<b.priority;});
+                job = std::move(*next);
+                w->jobs.erase(next);
+                w->decoding = job.key;
+            }
+        }
+        const DWORD localAttributes=GetFileAttributesW(local.c_str());
+        const bool localSafe=localAttributes==INVALID_FILE_ATTRIBUTES ||
+            ((localAttributes&FILE_ATTRIBUTE_DIRECTORY) && !(localAttributes&FILE_ATTRIBUTE_REPARSE_POINT));
+        if (write.material) {
+            try {
+                if (localSafe && FreeMaterialAddressSpace()>=(384ull<<20) && rvk::maps::prepared::Save(local,write.files,*write.material,write.key) &&
+                    (writes++%16)==0) TrimLocalMaterials(local);
+            } catch (...) { /* This derived cache is optional. */ }
+            continue;
         }
         DecodedPtr decoded;
+        Worker::CacheWrite remember;
         try {
             if (FreeMaterialAddressSpace() >= (192u << 20)) {
                 if (FreeMaterialAddressSpace() < (384u << 20)) {
@@ -520,8 +571,13 @@ void WorkerLoop(Worker* w)
                 const auto started=GetTickCount64();
                 auto material=std::make_shared<rvk::maps::Decoded>();
                 const bool prepared=rvk::maps::prepared::Load(g_preparedDir,job.files,*material) ||
-                    rvk::maps::legacy::Load(g_preparedDir,job.files,*material);
-                if (!prepared) *material=rvk::maps::Decode(job.files);
+                    rvk::maps::legacy::Load(g_preparedDir,job.files,*material) || (localSafe && rvk::maps::prepared::Load(local,job.files,*material,true));
+                if (!prepared) {
+                    const uint64_t key=localSafe ? rvk::maps::prepared::LocalKey(job.files) : 0;
+                    *material=rvk::maps::Decode(job.files);
+                    if (key && !material->decodeFailed && material->Bytes() && material->Bytes()<=(16u<<20))
+                        remember={job.files,material,key};
+                }
                 decoded=std::move(material);
                 static unsigned hits=0,misses=0;
                 unsigned count=prepared ? ++hits : ++misses;
@@ -539,6 +595,7 @@ void WorkerLoop(Worker* w)
                    uint32_t(job.key >> 32), uint32_t(job.key));
         }
         std::lock_guard<std::mutex> lock(w->mutex);
+        if (remember.material) w->cacheWrite=std::move(remember);
         w->doneBytes += decoded ? decoded->Bytes() : 0;
         w->decoding = 0;
         w->done.push_back({job.key, job.gen, std::move(decoded)});
@@ -702,11 +759,6 @@ void SetModernTextureStyle(unsigned style)
 {
     if (g_modernStyle.exchange(style) != style)
         g_modernChanged.store(true);
-}
-
-void SetSharedTerrainSetting(bool enabled)
-{
-    if (g_sharedTerrainEnabled.exchange(enabled) != enabled) g_sharedTerrainChanged.store(true);
 }
 
 void SetCharacterMaterialPack(bool enabled, unsigned style)
@@ -1052,15 +1104,12 @@ void PollModernPack()
     const bool iccChanged = g_iccChanged.exchange(false);
     const bool modernChanged = g_modernChanged.exchange(false);
     const bool characterChanged = g_characterChanged.exchange(false);
-    const bool terrainChanged = g_sharedTerrainChanged.exchange(false);
-    if (!iccChanged && !modernChanged && !characterChanged && !terrainChanged)
+    if (!iccChanged && !modernChanged && !characterChanged)
         return;
     Scan();
     std::unordered_set<uint64_t> keys;
     for (RSurface* top : g_identified) {
         if (iccChanged && rvk::icc::Target(top->rdbType,top->rdbId)) keys.insert(KeyOf(top->rdbType,top->rdbId));
-        if (terrainChanged && FullQualityType(top->rdbType) == 1010006)
-            keys.insert(KeyOf(top->rdbType, top->rdbId));
         for (const Folder& pack : g_packs)
             if (((pack.modern == 3 || pack.modern == 5) ? characterChanged : pack.modern && modernChanged) && HasAny(pack, top->rdbType, top->rdbId))
                 keys.insert(KeyOf(top->rdbType, top->rdbId));
@@ -1072,8 +1121,6 @@ void PollModernPack()
     if (characterChanged)
         RvkLog("character artwork pack: %s; style %s; %u texture id(s) refreshed", g_characterPack.load() ? "on" : "off",
                g_characterStyle.load() ? "Reworked" : "Standard Enhanced", unsigned(keys.size()));
-    if (terrainChanged)
-        RvkLog("shared terrain materials: %s; %u texture id(s) refreshed", g_sharedTerrainEnabled.load() ? "on" : "off", unsigned(keys.size()));
 }
 
 void HotReload()

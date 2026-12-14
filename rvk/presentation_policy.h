@@ -17,6 +17,14 @@ constexpr bool UsableClient(unsigned width,unsigned height){return width>=32&&he
 constexpr bool SuspendForFocus(bool drawable,bool focused,bool renderInBackground,bool hasLocalCharacter){
     return drawable&&!focused&&!renderInBackground&&hasLocalCharacter;
 }
+
+constexpr uint64_t PreviewIntervalMs = 333;
+constexpr uint32_t PreviewLongestEdge = 480;
+
+constexpr bool PreviewRequested(bool focusSuspended, bool enabled, bool altHeld, bool controlHeld)
+{
+    return focusSuspended && enabled && altHeld && !controlHeld;
+}
 // Focus alone leaves the surface valid. Recreating it waits for the entire
 // GPU, and a brief overlay/focus change used to cause that stall every time.
 constexpr bool RefreshAfterSuspension(bool suspendedForFocus){ return !suspendedForFocus; }
@@ -37,6 +45,12 @@ constexpr Rect AspectFit(uint32_t sourceW,uint32_t sourceH,uint32_t destinationW
     if(!w)w=1;
     if(!h)h=1;
     return {(destinationW-w)/2,(destinationH-h)/2,w,h};
+}
+
+constexpr Rect PreviewSize(uint32_t width, uint32_t height)
+{
+    if (width <= PreviewLongestEdge && height <= PreviewLongestEdge) return {0, 0, width, height};
+    return AspectFit(width, height, PreviewLongestEdge, PreviewLongestEdge);
 }
 
 struct Point { double x=0,y=0; bool inside=false; };

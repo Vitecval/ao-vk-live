@@ -25,11 +25,13 @@ const float kTerrainBase = 1.0, kTerrainLight = 2.0;
 
 // The draw is a ground chunk whose base texture lies on the world from above (rvk FillTerrainRecord).
 bool TerrainMapped() { return D.terrainAt.w > 0.5; }
+bool SubmittedTerrain() { return D.terrainAt.y > 0.5 && D.terrainAt.y < 1.5; }
 
 #include "terrain_rock.glsl"
 #include "snow_surface.glsl"
 
 struct TerrainMap {
+    uint cellCode;
     vec3 posW;
     vec2 uv[3];         // the game's (from above), a face along x (it faces z: x and the height), along z (faces x)
     vec2 dx[3], dy[3];  // ... their screen derivatives
@@ -88,7 +90,18 @@ vec3 SharedMaterialNormal(vec3 world)
     ivec2 at=ivec2(floor(cell));
     vec2 t=fract(cell);
     vec2 gradient=vec2(0.);
-    for(int z=0;z<2;++z)for(int x=0;x<2;++x) {
+    uint cache=floatBitsToUint(FL.hdGroundConfig.z);
+    ivec2 cacheSize=ivec2(0);
+    if(cache!=0u)
+        cacheSize=textureSize(sampler2D(texImages[nonuniformEXT(cache-1u)],bindlessSamplers[D.sampIdx.w]),0);
+    if(cache!=0u && all(greaterThanEqual(at,ivec2(0))) && all(lessThan(at+1,cacheSize))) {
+        uint slot=cache-1u;
+        for(int z=0;z<2;++z)for(int x=0;x<2;++x) {
+            ivec2 p=at+ivec2(x,z);
+            vec2 g=texelFetch(sampler2D(texImages[nonuniformEXT(slot)],bindlessSamplers[D.sampIdx.w]),p,0).rg;
+            gradient+=g*(x==0 ? 1.-t.x:t.x)*(z==0 ? 1.-t.y:t.y);
+        }
+    } else for(int z=0;z<2;++z)for(int x=0;x<2;++x) {
         ivec2 p=at+ivec2(x,z);
         vec2 g=vec2(RetailHeight(p+ivec2(1,0))-RetailHeight(p-ivec2(1,0)),
                     RetailHeight(p+ivec2(0,1))-RetailHeight(p-ivec2(0,1)))*.5*FL.nativeHeight.yz;
@@ -97,22 +110,21 @@ vec3 SharedMaterialNormal(vec3 world)
     return normalize(vec3(-gradient.x,1.,-gradient.y));
 }
 
-bool NativeCellSnow(vec2 cell);
-bool NativeCellManufactured(vec2 cell);
-bool NativeCellIce(vec2 cell);
+uint ReadNativeCellCode(vec2 cell);
 
 // Where and how the ground's texture lies at this pixel. uv: the game's coordinates; n: the interpolated normal.
 TerrainMap TerrainMapAt(vec3 posW, vec2 uv, vec3 n)
 {
     // Original AO terrain has tile-local or far-composite UVs. Native maps on
     // that surface use world cell coordinates, preserving the source geometry.
-    if (floatBitsToUint(D.terrain.y) != 0u && D.terrainAt.y > 0.5 && D.terrainAt.y < 1.5)
+    if (floatBitsToUint(D.terrain.y) != 0u && SubmittedTerrain())
         uv = posW.xz * FL.nativeHeight.yz;
     TerrainMap m;
     m.posW = posW;
     m.px = dFdx(posW);
     m.py = dFdy(posW);
     m.uv[0] = uv;
+    m.cellCode = ReadNativeCellCode(uv);
     m.dx[0] = dFdx(uv);
     m.dy[0] = dFdy(uv);
     // The faces: along x or z, and down - in world space, the rock's size or the tile's repeats per unit.
@@ -124,11 +136,6 @@ TerrainMap TerrainMapAt(vec3 posW, vec2 uv, vec3 n)
     m.uv[2] = s * vec2(posW.z, -posW.y);
     m.dx[2] = s * vec2(m.px.z, -m.px.y);
     m.dy[2] = s * vec2(m.py.z, -m.py.y);
-    if (m.rock) {                       // (the strata bend gently enough to leave the derivatives as they are)
-        const vec4 lays = TerrainRockLays(posW);
-        m.uv[1] = lays.xy;
-        m.uv[2] = lays.zw;
-    }
     // How steep: the triangle's own slope (from the position's derivatives), not the interpolated normal - the game's
     // cells are 4 units across, a cliff one or two of them high, and its corners' normals, shared with the flat ground
     // round it, make the face look far less steep than it is; the stretch is the triangle's.
@@ -146,16 +153,35 @@ TerrainMap TerrainMapAt(vec3 posW, vec2 uv, vec3 n)
     vec3 nf = dot(n, n) > 0.0 ? normalize(n) : nu;
     bool sharedSurface=FL.sharedGroundConfig.w>.5 && floatBitsToUint(FL.nativeHeight.x)!=0u &&
         floatBitsToUint(D.terrain.y)!=0u && D.terrainAt.y>.5 && D.terrainAt.y<1.5;
-    bool classicShared=FL.sharedGroundConfig.w>.5 && !NativeCellSnow(uv);
-    m.smoothSnow=sharedSurface && NativeCellSnow(uv);
-    bool naturalShared=sharedSurface && !m.smoothSnow && !NativeCellManufactured(uv) && !NativeCellIce(uv);
+    uint cellAttributes=m.cellCode>>24u;
+    bool snow=(cellAttributes&8u)==0u;
+    bool classicShared=FL.sharedGroundConfig.w>.5 && !snow;
+    m.smoothSnow=sharedSurface && snow;
+    bool naturalShared=sharedSurface && !snow && (cellAttributes&6u)==6u;
+    // Both cliff weights are zero on flat authored surfaces. Keep the source
+    // material, top projection and lightmap, and skip the unused side work.
+    const bool flatAuthored=sharedSurface && classicShared && !naturalShared && abs(nu.y)>=.88;
+    const bool flatField=naturalShared && (cellAttributes&1u)==0u;
+    const bool topOnly=flatAuthored || flatField;
+    if(topOnly) {
+        m.side=detailSide=0.;
+    } else if (m.rock) {
+        const vec4 lays = TerrainRockLays(posW);
+        m.uv[1] = lays.xy;
+        m.uv[2] = lays.zw;
+    }
     m.smoothLighting=m.smoothSnow || naturalShared;
     m.lightN=n;
     // Natural cells can contain a flat triangle beside a steep one. Their
     // material and lighting eligibility must never depend on either triangle.
-    if(naturalShared || (sharedSurface && !classicShared && (abs(nu.y)<.9995 || m.smoothSnow)))nf=SharedMaterialNormal(posW);
+    if(flatField) {
+        nf=vec3(0.,1.,0.);
+        m.px.y=m.py.y=0.;
+    } else if(naturalShared || (sharedSurface && !classicShared && (abs(nu.y)<.9995 || m.smoothSnow))) {
+        nf=SharedMaterialNormal(posW);
+    }
     float fieldHeight=posW.y;
-    if(naturalShared) {
+    if(naturalShared && !flatField) {
         vec2 cell=posW.xz*FL.nativeHeight.yz;
         ivec2 at=ivec2(floor(cell));vec2 t=fract(cell);
         vec4 h=vec4(RetailHeight(at),RetailHeight(at+ivec2(1,0)),RetailHeight(at+ivec2(0,1)),RetailHeight(at+ivec2(1,1)));
@@ -181,8 +207,8 @@ TerrainMap TerrainMapAt(vec3 posW, vec2 uv, vec3 n)
     // Geometric support begins only on slopes above ~28 degrees. Conversely,
     // a truly steep face must not retain stretched top UVs merely because its
     // corner normals were averaged with the horizontal ground on either side.
-    if ((floatBitsToUint(D.terrain.y) != 0u && D.terrainAt.y < 1.5) ||
-        (floatBitsToUint(D.terrain.y) == 0u && FL.sharedGroundConfig.x > 0.0)) {
+    if (!topOnly && ((floatBitsToUint(D.terrain.y) != 0u && D.terrainAt.y < 1.5) ||
+        (floatBitsToUint(D.terrain.y) == 0u && FL.sharedGroundConfig.x > 0.0))) {
         const float wander = 0.09 * (TerrainNoise(posW.xz * 0.35 + vec2(4.3, 1.9)) - 0.5)
                            + 0.05 * (TerrainNoise(posW.xz * 1.3 + vec2(8.7, 2.6)) - 0.5);
         const float smoothSide = 1.0 - smoothstep(0.7, 0.92, abs(nf.y) + wander);
@@ -217,7 +243,7 @@ TerrainMap TerrainMapAt(vec3 posW, vec2 uv, vec3 n)
             m.side = (sharedSurface ? smoothSide*support:detailSide) * clamp(FL.terrain.x, 0.0, 1.0);
         }
     }
-    vec2 across = pow(abs(nf.zx) + 1e-4, vec2(4.0));
+    vec2 across = topOnly ? vec2(1.) : pow(abs(nf.zx) + 1e-4, vec2(4.0));
     across /= across.x + across.y;
     m.w = vec3(1.0 - m.side, m.side * across);
     m.detailW = vec3(1.0-detailSide,detailSide*across);
@@ -279,60 +305,31 @@ bool TerrainNative() { return floatBitsToUint(D.terrain.y) != 0u; }
 bool ClassicNativeLighting() { return TerrainNative() && FL.sharedGroundConfig.w > 0.5; }
 
 // The cell's tile's bindless image and its turn: the tile-code texture's texel (R, G the image, B the turn).
-uvec2 NativeCell(vec2 cell)
+uint ReadNativeCellCode(vec2 cell)
 {
+    if(!TerrainNative())return 0xFF000000u;
     const uint codes = floatBitsToUint(D.terrain.y) - 1u;
     const ivec2 size = textureSize(sampler2D(texImages[codes], bindlessSamplers[D.sampIdx.w]), 0);
-    const vec4 t = texelFetch(sampler2D(texImages[codes], bindlessSamplers[D.sampIdx.w]),
-                              clamp(ivec2(floor(cell)), ivec2(0), size - 1), 0);
+    const ivec2 at=ivec2(floor(cell));
+    const vec4 t = texelFetch(sampler2D(texImages[codes], bindlessSamplers[D.sampIdx.w]),clamp(at,ivec2(0),size-1),0);
     const uvec4 b = uvec4(t * 255.0 + 0.5);
-    return uvec2(b.r | b.g << 8, b.b);
+    const uint missing=any(lessThan(at,ivec2(0))) || any(greaterThanEqual(at,size)) ? 4u : 0u;
+    return b.r | (b.g << 8u) | ((b.b | missing) << 16u) | (b.a << 24u);
 }
+
+uvec2 DecodeNativeCell(uint code) {return uvec2(code&65535u,(code>>16u)&3u);}
+bool NativeCellHasPainting(uint code) {return (code&0x00040000u)==0u;}
+uvec2 NativeCell(vec2 cell) {return DecodeNativeCell(ReadNativeCellCode(cell));}
 
 // Whether the cell's tile has a height (its normal map's alpha: parallax) - the code's alpha 0x7F (native_ground.cpp).
-bool NativeCellHeight(vec2 cell)
-{
-    const uint codes = floatBitsToUint(D.terrain.y) - 1u;
-    const ivec2 size = textureSize(sampler2D(texImages[codes], bindlessSamplers[D.sampIdx.w]), 0);
-    return texelFetch(sampler2D(texImages[codes], bindlessSamplers[D.sampIdx.w]), clamp(ivec2(floor(cell)), ivec2(0), size - 1),
-                      0).a < 0.5;
-}
-
-// The other alpha attribute (bit 6 clear) preserves authored ground color;
-// bit 7 still independently marks height, including authored flat maps.
-bool NativeCellAuthored(vec2 cell)
-{
-    const uint codes = floatBitsToUint(D.terrain.y) - 1u;
-    const ivec2 size = textureSize(sampler2D(texImages[codes], bindlessSamplers[D.sampIdx.w]), 0);
-    const uint attributes = uint(texelFetch(sampler2D(texImages[codes], bindlessSamplers[D.sampIdx.w]),
-        clamp(ivec2(floor(cell)), ivec2(0), size - 1), 0).a * 255.0 + 0.5);
-    return (attributes & 64u) == 0u;
-}
-
-bool NativeCellAttribute(vec2 cell,uint bit)
-{
-    uint codes=floatBitsToUint(D.terrain.y)-1u;
-    ivec2 size=textureSize(sampler2D(texImages[codes],bindlessSamplers[D.sampIdx.w]),0);
-    uint attributes=uint(texelFetch(sampler2D(texImages[codes],bindlessSamplers[D.sampIdx.w]),
-        clamp(ivec2(floor(cell)),ivec2(0),size-1),0).a*255.+.5);
-    return (attributes & bit)==0u;
-}
-bool NativeCellManufactured(vec2 cell) {return NativeCellAttribute(cell,4u);}
-bool NativeCellIce(vec2 cell) {return NativeCellAttribute(cell,2u);}
-
-bool NativeCellSnow(vec2 cell)
-{
-    if(!TerrainNative())return false;
-    uint codes=floatBitsToUint(D.terrain.y)-1u;
-    ivec2 size=textureSize(sampler2D(texImages[codes],bindlessSamplers[D.sampIdx.w]),0);
-    uint attributes=uint(texelFetch(sampler2D(texImages[codes],bindlessSamplers[D.sampIdx.w]),
-        clamp(ivec2(floor(cell)),ivec2(0),size-1),0).a*255.0+.5);
-    return (attributes & 8u)==0u;
-}
+bool NativeCellHeight(vec2 cell) {return (ReadNativeCellCode(cell)&0x80000000u)==0u;}
+bool NativeCellAuthored(vec2 cell) {return (ReadNativeCellCode(cell)&0x40000000u)==0u;}
+bool NativeCellAuthored(TerrainMap m) {return (m.cellCode&0x40000000u)==0u;}
+bool NativeCellSnow(TerrainMap m) {return (m.cellCode&0x08000000u)==0u;}
 
 float SnowPaintingMask(TerrainMap m,vec3 painting)
 {
-    if(m.clutter || !NativeCellSnow(m.uv[0]))return 0.;
+    if(m.clutter || !NativeCellSnow(m))return 0.;
     // The original painting encodes trodden paths and exposed ground. Pale
     // snow accepts powder; darker walkway pixels retain their authored shape.
     float light=dot(painting,vec3(.3,.59,.11));
@@ -363,21 +360,9 @@ vec3 PowderSnow(vec3 painting,TerrainMap m)
 }
 
 // Bit 5 cleared only for the two verified ICC tiles in playfield 655.
-bool NativeCellIcc(vec2 cell) {
-    const uint codes=floatBitsToUint(D.terrain.y)-1u;
-    const ivec2 size=textureSize(sampler2D(texImages[codes],bindlessSamplers[D.sampIdx.w]),0);
-    uint attributes=uint(texelFetch(sampler2D(texImages[codes],bindlessSamplers[D.sampIdx.w]),
-        clamp(ivec2(floor(cell)),ivec2(0),size-1),0).a*255.0+0.5);
-    return (attributes & 32u)==0u;
-}
+bool NativeCellIcc(TerrainMap m) {return (m.cellCode&0x20000000u)==0u;}
 // Honed ICC paving; Enhanced Original and other terrain keep their own painting.
-bool NativeCellRefined(vec2 cell) {
-    const uint codes=floatBitsToUint(D.terrain.y)-1u;
-    const ivec2 size=textureSize(sampler2D(texImages[codes],bindlessSamplers[D.sampIdx.w]),0);
-    uint attributes=uint(texelFetch(sampler2D(texImages[codes],bindlessSamplers[D.sampIdx.w]),
-        clamp(ivec2(floor(cell)),ivec2(0),size-1),0).a*255.0+0.5);
-    return (attributes & 16u)==0u;
-}
+bool NativeCellRefined(TerrainMap m) {return (m.cellCode&0x10000000u)==0u;}
 
 // Within a cell (a along x, b along z, 0..1) its tile's coordinates as the game lays them, by the turn
 // (docs/ground-format.md): 0 (a, 1 - b), 1 (1 - b, 1 - a), 2 (1 - a, b), 3 (b, a). And a step's.
@@ -430,11 +415,13 @@ vec4 NativeTileRead(uvec2 tile,vec2 uv,vec2 dx,vec2 dy,sampler smp,bool maskOnly
     return textureGrad(sampler2D(texImages[nonuniformEXT(tile.x)],smp),uv,dx,dy);
 }
 
-vec4 NativeTopFiltered(vec2 cell, vec2 dx, vec2 dy, sampler smp,bool maskOnly)
+vec4 NativeTopFiltered(TerrainMap m, sampler smp, bool maskOnly)
 {
-    const uvec2 c = NativeCell(cell);
+    const vec2 cell=m.uv[0], dx=m.dx[0], dy=m.dy[0];
+    const uvec2 c=DecodeNativeCell(m.cellCode);
+    const bool snow=NativeCellSnow(m), manufactured=(m.cellCode&0x04000000u)==0u;
     const vec4 own = NativeTileRead(c,fract(cell),dx,dy,smp,maskOnly);
-    if(NativeCellRefined(cell)) {
+    if(NativeCellRefined(m)) {
         vec2 uv=NativeTurn(fract(cell),c.y);
         vec3 detail=textureGrad(sampler2D(texImages[nonuniformEXT(c.x)],smp),.035+uv*.93,
             NativeTurnStep(dx,c.y)*.93,NativeTurnStep(dy,c.y)*.93).rgb;
@@ -446,16 +433,16 @@ vec4 NativeTopFiltered(vec2 cell, vec2 dx, vec2 dy, sampler smp,bool maskOnly)
     }
     // Shared+ non-snow preserves 0.7.7's original cell painting and tile joints
     // for both HD settings. Enhanced neighbour synthesis remains snow-only.
-    if(FL.sharedGroundConfig.w>.5 && !NativeCellSnow(cell))return own;
+    if(FL.sharedGroundConfig.w>.5 && !snow)return own;
     // Natural HD transitions share one material field across the grid. Only
     // manufactured paving keeps exact hard joints; a repainted soil tile is
     // not manufactured merely because its artwork is independently painted.
-    bool snowSeam=NativeCellSnow(cell) && FL.snow.x>0.;
-    bool hdSeam=FL.hdGroundConfig.x>.5 && !NativeCellManufactured(cell);
+    bool snowSeam=snow && FL.snow.x>0.;
+    bool hdSeam=FL.hdGroundConfig.x>.5 && !manufactured;
     if (FL.sharedGroundConfig.w > 0.5 && !snowSeam && !hdSeam) return own;
-    if(NativeCellManufactured(cell))return own;
-    if (NativeCellIcc(cell)) return own; // explicit manufactured ICC artwork keeps its designed tile joints
-    const float blend = hdSeam ? .28 : snowSeam ? .22 : 0.3 * clamp(FL.terrain3.x, 0.0, 1.0);
+    if(manufactured)return own;
+    if (NativeCellIcc(m)) return own; // explicit manufactured ICC artwork keeps its designed tile joints
+    const float blend = hdSeam ? .28 : snowSeam ? .22 : SubmittedTerrain() ? .18 : 0.3 * clamp(FL.terrain3.x, 0.0, 1.0);
     if (blend <= 0.0) return own;
     // The 2 x 2 cells about the nearest corner: t 0.5 on the edge between base and base + 1, wandered by noise (at most
     // 0.16; band + it stays inside 0..1, so the weights are whole one cell's well before t wraps at a cell's middle).
@@ -463,7 +450,10 @@ vec4 NativeTopFiltered(vec2 cell, vec2 dx, vec2 dy, sampler smp,bool maskOnly)
     vec2 t = q - base;
     if (all(greaterThan(abs(t - 0.5), vec2(blend + 0.16)))) return own;
     uvec2 n[4];
-    for (int k = 0; k < 4; ++k) n[k] = NativeCell(base + vec2(k & 1, k >> 1) + 0.5);
+    for (int k = 0; k < 4; ++k) {
+        const uint code=ReadNativeCellCode(base+vec2(k&1,k>>1)+0.5);
+        n[k]=NativeCellHasPainting(code) ? DecodeNativeCell(code) : c;
+    }
     // Each direction's band: its two edges' disagreement, the larger.
     const vec2 band = maskOnly ? vec2(blend) : blend * vec2(max(NativeEdgeOff(n[0], n[1], false, smp), NativeEdgeOff(n[2], n[3], false, smp)),
                                    max(NativeEdgeOff(n[0], n[2], true, smp), NativeEdgeOff(n[1], n[3], true, smp)));
@@ -506,10 +496,10 @@ vec4 IccPavingTone(vec4 colour)
     return colour;
 }
 
-vec4 NativeTop(vec2 cell,vec2 dx,vec2 dy,sampler smp)
+vec4 NativeTop(TerrainMap m,sampler smp)
 {
-    vec4 colour=NativeTopFiltered(cell,dx,dy,smp,false);
-    if(FL.sharedGroundConfig.w>.5 && NativeCellIcc(cell))colour=IccPavingTone(colour);
+    vec4 colour=NativeTopFiltered(m,smp,false);
+    if(FL.sharedGroundConfig.w>.5 && NativeCellIcc(m))colour=IccPavingTone(colour);
     return colour;
 }
 
@@ -620,6 +610,27 @@ void TerrainSettle(texture2D face, inout TerrainMap m)
     }
 }
 
+// The rock colour needs the same three taps that settle the hex weights.
+// Preserve the settled weights for normal/ORM reads and reuse the colour taps.
+vec4 TerrainRockFace(texture2D face, inout TerrainMap m, int i)
+{
+    vec4 c=vec4(0.);
+    if(m.hex<1.)
+        c=TERRAIN_FACE_READ(face,m.uv[i],m.dx[i],m.dy[i])*(1.-m.hex);
+    if(m.hex<=0.)return c;
+    vec4 samples[3];
+    vec3 brightness;
+    for(int k=0;k<3;++k) {
+        samples[k]=TERRAIN_FACE_READ(face,m.uv[i]+m.hexOff[3*i+k],m.dx[i],m.dy[i]);
+        brightness[k]=Luma(samples[k].rgb);
+    }
+    vec3 w=mix(vec3(1.),brightness,.6)*m.hexW[i];
+    m.hexW[i]=w/max(w.x+w.y+w.z,1e-6);
+    for(int k=0;k<3;++k)
+        if(m.hexW[i][k]>.002)c+=samples[k]*(m.hexW[i][k]*m.hex);
+    return c;
+}
+
 // The rock's colour made the cell's: its tile's mean colour over the rock's (a sand cliff is sand-coloured rock, a dark
 // one dark) - its brightness whole, its hue two thirds (a grass tile on a steep face made it bright green rock: now
 // a mossy hint); 1 without the rock or with the tile's colour not known yet.
@@ -663,20 +674,24 @@ vec4 TerrainClutterBase(TerrainMap m)
 vec4 TerrainBaseRaw(uint image, sampler smp, inout TerrainMap m)
 {
     if (m.clutter) return TerrainClutterBase(m);
+    if (SubmittedTerrain() && !NativeCellHasPainting(m.cellCode))
+        return texture(sampler2D(texImages[nonuniformEXT(image)],smp),vSet0);
     if (TerrainNative()) {
         // The native ground: its cell's tile from above; the faces rock, or the cell's tile laid on them (no
         // hexagons: one cell's tile in each pixel's own).
-        const vec4 top = m.w.x > 0.002 ? NativeTop(m.uv[0], m.dx[0], m.dy[0], smp) * m.w.x : vec4(0.0);
+        const vec4 top = m.w.x > 0.002 ? NativeTop(m,smp) * m.w.x : vec4(0.0);
         if (m.w.x >= 0.998) return top;
         if (m.rock) {
-            TerrainSettle(texImages[TerrainRockImage(0)], m);
             vec4 faces = vec4(0.0);
             for (int i = 1; i < 3; ++i)
-                if (m.w[i] > 0.002) faces += TerrainLay(texImages[image], smp, texImages[TerrainRockImage(0)], m, i) * m.w[i];
+                if (m.w[i] > 0.002) {
+                    const float weight=m.w[i];
+                    faces+=TerrainRockFace(texImages[TerrainRockImage(0)],m,i)*weight;
+                }
             const float side = m.w.y + m.w.z;
             faces.rgb = mix(FL.terrainRock2.rgb * side, faces.rgb, 0.75);
             vec4 tinted=faces*TerrainRockTint(m);
-            if(NativeCellSnow(m.uv[0])){
+            if(NativeCellSnow(m)){
                 // Snow-covered terrain must not inherit the warm rock master's
                 // orange hue or over-bright tint ratio on its exposed cliffs.
                 float grain=clamp(dot(faces.rgb,vec3(.3,.59,.11))/
@@ -685,7 +700,7 @@ vec4 TerrainBaseRaw(uint image, sampler smp, inout TerrainMap m)
             }
             return top+tinted;
         }
-        const uvec2 c = NativeCell(m.uv[0]);
+        const uvec2 c = DecodeNativeCell(m.cellCode);
         vec4 faces = vec4(0.0);
         for (int i = 1; i < 3; ++i)
             if (m.w[i] > 0.002)
@@ -713,6 +728,9 @@ vec3 TerrainHDPlane(uint slot,vec3 mean,vec2 world,vec2 dx,vec2 dy,float nearDet
     vec2 mirrored=1.-abs(fract(world*.5)*2.-1.);
     vec2 direction=mix(vec2(1.),vec2(-1.),step(vec2(.5),fract(world*.5)));
     vec3 colour=textureGrad(sampler2D(texImages[nonuniformEXT(slot)],bindlessSamplers[D.sampIdx.w]),mirrored,dx*direction,dy*direction).rgb;
+    // The mirrored fine layer has a two-unit repeat in fineWorld coordinates.
+    // Fade it into its existing material mean once one pixel covers that repeat.
+    nearDetail*=1.-smoothstep(1.,4.,9.*max(dot(dx,dx),dot(dy,dy)));
     if(nearDetail>.001) {
         vec2 fineWorld=world*3.+vec2(.173,.417);
         vec2 fine=1.-abs(fract(fineWorld*.5)*2.-1.);
@@ -745,16 +763,22 @@ vec3 TerrainHDBlend(vec3 value,vec3 mean,float squaredWeights)
 // Original tiles contain prepainted transitions, not independent grass/dirt
 // layers. Keep their low-frequency colour/shape as a soft mask and tint. Only
 // the fine material comes from shared masters, in continuous world coordinates.
-vec4 TerrainBase077(uint image, sampler smp, inout TerrainMap m)
+struct TerrainHDReads {
+    vec3 rgb[5];
+    uint present;
+};
+
+vec4 TerrainBase077(uint image, sampler smp, inout TerrainMap m, bool shareHD, inout TerrainHDReads reads)
 {
     vec4 original=TerrainBaseRaw(image,smp,m);
+    if (SubmittedTerrain() && !NativeCellHasPainting(m.cellCode)) return original;
     float amount=FL.sharedGroundConfig.x*m.w.x;
     if (amount<=0.0 || m.clutter || (D.mat.z & MAT_AUTHORED_GROUND) != 0u ||
-        (TerrainNative() && NativeCellAuthored(m.uv[0]))) return original;
+        (TerrainNative() && NativeCellAuthored(m))) return original;
     vec2 uv=m.uv[0],dx=m.dx[0],dy=m.dy[0];
     uint source=image;
     if (TerrainNative()) {
-        uvec2 cell=NativeCell(m.uv[0]); source=cell.x;
+        uvec2 cell=DecodeNativeCell(m.cellCode); source=cell.x;
         uv=NativeTurn(fract(uv),cell.y);
         dx=NativeTurnStep(dx,cell.y);dy=NativeTurnStep(dy,cell.y);
     }
@@ -790,19 +814,31 @@ vec4 TerrainBase077(uint image, sampler smp, inout TerrainMap m)
         vec2 mirrored=1.-abs(fract(world*.5)*2.-1.);
         vec2 mirrorDirection=mix(vec2(1.),vec2(-1.),step(vec2(.5),fract(world*.5)));
         float nearDetail=1.-smoothstep(35.,90.,distance(m.posW,C.eyePos.xyz));
+        const vec2 finePhase=fract((world*3.+vec2(.173,.417))*.5);
+        const vec2 fineUv=1.-abs(finePhase*2.-1.);
+        const vec2 fineDirection=mix(vec2(1.),vec2(-1.),step(vec2(.5),finePhase));
+        nearDetail*=1.-smoothstep(1.,4.,9.*max(dot(wx,wx),dot(wy,wy)));
         for(int i=0;i<5;++i) {
             if(weights[i]<.001)continue;
             uint slot=floatBitsToUint(FL.hdGround[i].x)-1u;
-            vec3 broad=textureGrad(sampler2D(texImages[nonuniformEXT(slot)],bindlessSamplers[D.sampIdx.w]),mirrored,wx*mirrorDirection,wy*mirrorDirection).rgb;
-            // Resolved modern grains at ~1.3m repeat; broad mineral/soil variation
-            // remains at 4m. Full mip/gradient filtering suppresses distant shimmer.
-            if(nearDetail>.001) {
-                vec2 fineWorld=world*3.+vec2(.173,.417);
-                vec2 fineUv=1.-abs(fract(fineWorld*.5)*2.-1.);
-                vec2 fineDirection=mix(vec2(1.),vec2(-1.),step(vec2(.5),fract(fineWorld*.5)));
-                vec3 fine=textureGrad(sampler2D(texImages[nonuniformEXT(slot)],bindlessSamplers[D.sampIdx.w]),fineUv,wx*3.*fineDirection,wy*3.*fineDirection).rgb;
-                vec3 micro=clamp(fine/max(FL.hdGround[i].yzw,vec3(.04)),vec3(.65),vec3(1.5));
-                broad*=mix(vec3(1.),micro,.5*nearDetail);
+            const uint bit=1u<<uint(i);
+            vec3 broad;
+            if(shareHD && (reads.present&bit)!=0u) broad=reads.rgb[i];
+            else {
+                broad=textureGrad(sampler2D(texImages[nonuniformEXT(slot)],bindlessSamplers[D.sampIdx.w]),
+                    mirrored,wx*mirrorDirection,wy*mirrorDirection).rgb;
+                // The master reads use the same world coordinates and sampler
+                // for both colours, even when the source tile masks differ.
+                if(nearDetail>.001) {
+                    vec3 fine=textureGrad(sampler2D(texImages[nonuniformEXT(slot)],bindlessSamplers[D.sampIdx.w]),
+                        fineUv,wx*3.*fineDirection,wy*3.*fineDirection).rgb;
+                    vec3 micro=clamp(fine/max(FL.hdGround[i].yzw,vec3(.04)),vec3(.65),vec3(1.5));
+                    broad*=mix(vec3(1.),micro,.5*nearDetail);
+                }
+                if(shareHD) {
+                    reads.rgb[i]=broad;
+                    reads.present|=bit;
+                }
             }
             modern+=weights[i]*broad;
             mean+=weights[i]*FL.hdGround[i].yzw;total+=weights[i];
@@ -849,15 +885,23 @@ vec4 TerrainBase077(uint image, sampler smp, inout TerrainMap m)
     return original;
 }
 
+vec4 TerrainBase077(uint image, sampler smp, inout TerrainMap m)
+{
+    TerrainHDReads reads;
+    reads.present=0u;
+    return TerrainBase077(image,smp,m,false,reads);
+}
+
 vec4 TerrainBase(uint image, sampler smp, inout TerrainMap m)
 {
-    if(FL.sharedGroundConfig.w>.5 && !NativeCellSnow(m.uv[0]))return TerrainBase077(image,smp,m);
+    if(FL.sharedGroundConfig.w>.5 && !NativeCellSnow(m))return TerrainBase077(image,smp,m);
     vec4 original=TerrainBaseRaw(image,smp,m);
+    if (SubmittedTerrain() && !NativeCellHasPainting(m.cellCode)) return original;
     float amount=FL.sharedGroundConfig.x*m.w.x;
     if (amount<=0.0 || m.clutter) return original;
-    bool continuousHD=TerrainNative() && FL.hdGroundConfig.x>.5 && !NativeCellManufactured(m.uv[0]) &&
-        !(NativeCellIce(m.uv[0]) && NativeCellAuthored(m.uv[0]));
-    if(!continuousHD && ((D.mat.z & MAT_AUTHORED_GROUND)!=0u || (TerrainNative() && NativeCellAuthored(m.uv[0])))) {
+    bool continuousHD=TerrainNative() && FL.hdGroundConfig.x>.5 && !((m.cellCode&0x04000000u)==0u) &&
+        !(((m.cellCode&0x02000000u)==0u) && NativeCellAuthored(m));
+    if(!continuousHD && ((D.mat.z & MAT_AUTHORED_GROUND)!=0u || (TerrainNative() && NativeCellAuthored(m)))) {
         // Reviewed snow paintings retain their paths and original UV layout,
         // while still accepting the optional powder coat. Manufactured paving
         // returns unchanged because SnowPaintingMask is zero there.
@@ -867,14 +911,14 @@ vec4 TerrainBase(uint image, sampler smp, inout TerrainMap m)
     vec2 uv=m.uv[0],dx=m.dx[0],dy=m.dy[0];
     uint source=image;
     if (TerrainNative()) {
-        uvec2 cell=NativeCell(m.uv[0]); source=cell.x;
+        uvec2 cell=DecodeNativeCell(m.cellCode); source=cell.x;
         uv=NativeTurn(fract(uv),cell.y);
         dx=NativeTurnStep(dx,cell.y);dy=NativeTurnStep(dy,cell.y);
     }
     vec2 size=vec2(textureSize(sampler2D(texImages[nonuniformEXT(source)],smp),0));
     float lod=max(2.0,0.5*log2(max(max(dot(dx*size,dx*size),dot(dy*size,dy*size)),1e-8)));
     vec3 mask=textureLod(sampler2D(texImages[nonuniformEXT(source)],smp),uv,lod).rgb;
-    if(continuousHD)mask=NativeTopFiltered(m.uv[0],m.dx[0],m.dy[0],smp,true).rgb;
+    if(continuousHD)mask=NativeTopFiltered(m,smp,true).rgb;
     float lum=dot(mask,vec3(.3,.59,.11));
     float green=smoothstep(.04,.18,(mask.g-max(mask.r,mask.b))/max(lum,.04));
     float warm=smoothstep(.12,.50,(mask.r-mask.b)/max(lum,.04));
@@ -945,7 +989,7 @@ vec4 TerrainBase(uint image, sampler smp, inout TerrainMap m)
                 // separately projected HD cliff faces. Mixing the whole
                 // composed surface by top weight retained old grain on slopes
                 // and faded the cliff material a second time at its joins.
-                vec3 oldTop=NativeTop(m.uv[0],m.dx[0],m.dy[0],smp).rgb;
+                vec3 oldTop=NativeTop(m,smp).rgb;
                 original.rgb+=(replacement-oldTop)*amount;
             } else original.rgb=mix(original.rgb,replacement,amount);
         }
@@ -1005,14 +1049,14 @@ vec3 TerrainNormalMap(vec3 n, texture2D top, float topStrength, texture2D face, 
             t = TERRAIN_FACE_READ(face, m.top, uvx, uvy).xyz * 2.0 - 1.0;
         } else if (i == 0 && TerrainNativeMaps()) {
             // (The native ground from above: the cell's tile's own normal map, turned as its tile is.)
-            const uvec2 c = NativeCell(m.uv[0]);
+            const uvec2 c = DecodeNativeCell(m.cellCode);
             const uint img = NativeNormalImage(m.uv[0]);
             if (img == 0xFFFFu) { sum += n * m.w[0]; continue; }
             uvx = NativeTurnStep(m.dx[0], c.y);
             uvy = NativeTurnStep(m.dy[0], c.y);
             t = textureGrad(sampler2D(texImages[nonuniformEXT(img)], bindlessSamplers[D.sampIdx.w]),
                             NativeTurn(fract(m.uv[0]), c.y), uvx, uvy).xyz * 2.0 - 1.0;
-              if(NativeCellRefined(m.uv[0])) {
+              if(NativeCellRefined(m)) {
                   t=textureGrad(sampler2D(texImages[nonuniformEXT(img)],bindlessSamplers[D.sampIdx.w]),
                       .035+NativeTurn(fract(m.uv[0]),c.y)*.93,uvx*.93,uvy*.93).xyz*2.-1.;
                   t.xy*=.25;
@@ -1061,7 +1105,7 @@ vec3 TerrainPatchesAt(int k, vec3 posW)
 vec3 TerrainVariation(vec3 c, vec3 posW, TerrainMap m)
 {
     if ((D.mat.z & MAT_AUTHORED_GROUND) != 0u ||
-        (TerrainNative() && !m.clutter && NativeCellAuthored(m.uv[0]))) return c;
+        (TerrainNative() && !m.clutter && NativeCellAuthored(m))) return c;
     // World-anchored formations, not magnified close grit. Derivative filtering
     // removes each band before it becomes subpixel; no time or screen noise.
     float distant=FL.terrainFar.x*smoothstep(65.0,260.0,length(posW-C.eyePos.xyz));
@@ -1221,7 +1265,7 @@ vec3 NativeOrm(TerrainMap m, out float w)
         } else {
             const uint img = NativeOrmImage(m.uv[0]);
             if (img != 0xFFFFu) {
-                const uvec2 c = NativeCell(m.uv[0]);
+                const uvec2 c = DecodeNativeCell(m.cellCode);
                 sum += textureGrad(sampler2D(texImages[nonuniformEXT(img)], bindlessSamplers[D.sampIdx.w]),
                                    NativeTurn(fract(m.uv[0]), c.y), NativeTurnStep(m.dx[0], c.y),
                                    NativeTurnStep(m.dy[0], c.y)).rgb * m.w.x;
@@ -1255,8 +1299,8 @@ float SharedSand(TerrainMap m)
 
 float SharedSnow(TerrainMap m)
 {
-    if(!TerrainNative() || !NativeCellSnow(m.uv[0]) || m.clutter)return 0.;
-    uvec2 cell=NativeCell(m.uv[0]);
+    if(!TerrainNative() || !NativeCellSnow(m) || m.clutter)return 0.;
+    uvec2 cell=DecodeNativeCell(m.cellCode);
     vec3 paint=textureLod(sampler2D(texImages[cell.x],bindlessSamplers[D.sampIdx.w]),
         NativeTurn(fract(m.uv[0]),cell.y),2.).rgb;
     return SnowPaintingMask(m,paint);

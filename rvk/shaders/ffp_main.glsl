@@ -680,7 +680,11 @@ float NativeTerrainAlpha()
 {
     if (D.terrainAt.y > 1.5) return 1.0; // independent rock/pebble meshes
     const vec2 cell = vPosW.xz * D.terrain.x;
-    return NativeTop(cell, dFdx(cell), dFdy(cell), bindlessSamplers[D.sampIdx.w]).a;
+    // NativeTop keeps the current tile's alpha even when it blends or tones
+    // its colour. The same single source read supplies the depth and colour
+    // passes' cutouts.
+    return NativeTileRead(NativeCell(cell), fract(cell), dFdx(cell), dFdy(cell),
+                          bindlessSamplers[D.sampIdx.w], false).a;
 }
 
 // Things' shadows fading out as the light nears the horizon, as their strength does (ShadowStrength, by distance) -
@@ -878,6 +882,8 @@ void main()
     ground.rip.smallDepth = ground.rip.bigDepth = 0.0;
     const bool terrainMapped = TerrainMapped();
     vec4 terrainBase = vec4(0.0);
+    vec4 combinedBase = vec4(0.0);
+    bool combinedBaseReady = false;
     const uvec3 oneSlots = uvec3(gRecords.records[gRecord].pad[0], gRecords.records[gRecord].pad[1],
                                  gRecords.records[gRecord].pad[2]);
     const bool groundOne = oneSlots.x != 0u && terrainMapped && D.terrainAt.w > 1.5;
@@ -888,7 +894,11 @@ void main()
         if(terrain.smoothLighting)lightingNormal.xyz=terrain.lightN;
         // The native ground's relief in depth up close - its tiles' heights, the sand's ripples - in both passes alike
         // (parallax.glsl): its cells' coordinates moved to where the eye's ray meets it.
-        if (TerrainNative() || FL.sharedGroundConfig.z>.5) {
+        if ((ClassicNativeLighting() || SubmittedTerrain()) && FL.snow.z <= 0.0 && FL.sand.x <= 0.0) {
+            // Shared Ground+ leaves height tracing and sand relief disabled.
+            // This playfield has no snow, so there are no ground impressions.
+            ground.cell = terrain.uv[0];
+        } else if (TerrainNative() || FL.sharedGroundConfig.z>.5) {
             ground = GroundReliefAt(terrain, vPosW, vNormalW.xyz);
             gParallaxSun = GroundParallax(terrain, ground, vPosW, vNormalW.xyz);
         }
@@ -914,8 +924,23 @@ void main()
             }
         }
         // (The native ground's with material maps: its colour as its base pass drew it - the cells' own tiles.)
-        else if (D.terrainAt.w > 1.5 && ((C.flags.x & F_BUMPBASE) != 0u || (TerrainNative() && (D.mat.z & MAT_BASE) != 0u)))
-            terrainBase = TerrainBase(D.texIdx.z, bindlessSamplers[D.sampIdx.x], terrain);
+        else if (D.terrainAt.w > 1.5 && ((C.flags.x & F_BUMPBASE) != 0u || (TerrainNative() && (D.mat.z & MAT_BASE) != 0u))) {
+            // The top-only path leaves the mapping unchanged. Keep each
+            // stage's original tile/sampler and share just their world-space
+            // master samples when the combined draw needs both colours.
+            combinedBaseReady = (D.mat.z & MAT_COMBINED) != 0u && ClassicNativeLighting() &&
+                                terrain.w.x >= 0.998 && !terrain.clutter && !NativeCellSnow(terrain) &&
+                                FL.sharedGroundConfig.x > 0.0;
+            if (combinedBaseReady) {
+                TerrainHDReads reads;
+                reads.present = 0u;
+                terrainBase = TerrainBase077(D.texIdx.z, bindlessSamplers[D.sampIdx.x], terrain, true, reads);
+                combinedBase = D.sampIdx.x == D.sampIdx.y ? terrainBase :
+                    TerrainBase077(D.texIdx.y, bindlessSamplers[D.sampIdx.y], terrain, true, reads);
+            } else {
+                terrainBase = TerrainBase(D.texIdx.z, bindlessSamplers[D.sampIdx.x], terrain);
+            }
+        }
         else if (D.terrainAt.w > 1.5 && terrain.rock && !terrain.pebble)   // (no maps of the base's own: only the rock's relief)
             TerrainSettle(texImages[TerrainRockImage(0)], terrain);
     }
@@ -1046,7 +1071,7 @@ void main()
             // No lighting/metallic change. Broader physical highlights naturally suppress
             // sharp environment and SSR response through the existing PBR model.
             bool iccTarget=D.icc.y>0.5 && (gPbrBase && terrainMapped && TerrainNative()
-                ? !terrain.rock && !terrain.clutter && NativeCellIcc(terrain.uv[0]) : D.icc.z>0.5);
+                ? !terrain.rock && !terrain.clutter && NativeCellIcc(terrain) : D.icc.z>0.5);
             if (iccTarget) {
                 gIccReflection=mix(0.12,1.0,pow(clamp(D.icc.x,0.0,1.0),0.8));
                 float corrected=min(1.0,gPbrRough+0.035);
@@ -1060,7 +1085,7 @@ void main()
             gIccMattePaving=iccTarget && gPbrBase && terrainMapped && FL.sharedGroundConfig.w>.5;
             if(gIccMattePaving){gPbrRough=max(gPbrRough,.94);gPbrMetal=0.;gIccReflection=.06;}
             if((D.mat.z & MAT_MATTE_TEMPLE)!=0u){gPbrRough=1.0;gPbrMetal=0.0;}
-            if(iccTarget && gPbrBase && terrainMapped && TerrainNative() && NativeCellRefined(terrain.uv[0])) {
+            if(iccTarget && gPbrBase && terrainMapped && TerrainNative() && NativeCellRefined(terrain)) {
                 gPbrRough=max(gPbrRough,.58);gPbrMetal=0.;
             }
             if ((D.mat.z & MAT_ASPHALT) != 0u && terrainMapped && !TerrainNative()) {
@@ -1212,7 +1237,7 @@ void main()
     // 32x32 lightmap atlases and their UV offsets. Only renderer-owned meshes
     // use the playfield-wide lightmap. Reprojecting a local atlas from world
     // X/Z wrapped/clamped unrelated texels into hard triangular ground patches.
-    const bool submittedTerrain = D.terrainAt.y > .5 && D.terrainAt.y < 1.5;
+    const bool submittedTerrain = SubmittedTerrain();
     if (terrainMapped && D.terrainAt.w > 1.5 && TerrainNative() && !submittedTerrain) {
         const vec2 lmSize = vec2(textureSize(TEX0, 0)), at = vPosW.xz * D.terrain.x / lmSize;
         t0 = NativeLightmapAt(at);
@@ -1248,18 +1273,18 @@ void main()
         }
     }
     t0.rgb=ObjectRockColour(t0.rgb);
-    vec4 t1 = C.stageA[0].x != 1u ? Sample(1u) : vec4(0.0);
-    if ((D.mat.z & MAT_COMBINED) != 0u && terrainMapped) {
+    vec4 t1 = vec4(0.0);
+    if ((D.mat.z & MAT_COMBINED) != 0u && terrainMapped && (groundOne || submittedTerrain || FL.sharedGroundConfig.x > 0.0)) {
         if (groundOne) t1 = vec4(oneBase, 1.0);
-        else if (FL.sharedGroundConfig.x > 0.0) {
-            t1 = TerrainBase(D.texIdx.y, bindlessSamplers[D.sampIdx.y], terrain);
+        else {
+            t1 = combinedBaseReady ? combinedBase : TerrainBase(D.texIdx.y, bindlessSamplers[D.sampIdx.y], terrain);
             t1.rgb = TerrainVariation(t1.rgb, vPosW, terrain);
             // The classic combined pass stores its painting in stage 1. Apply
             // impressions there too; toning only stage 0 changed the lightmap
             // and left snow footprints almost invisible.
             if(TerrainNative())t1.rgb=SandRippleTone(t1.rgb,ground,terrain.uv[0]);
         }
-    }
+    } else if (C.stageA[0].x != 1u) t1 = Sample(1u);
     if (GlobalTerrain()) {
         if ((D.mat.z & MAT_COMBINED) != 0u) t1.rgb = GlobalSurfaceColour(t1.rgb);
         else if ((C.flags.x & F_LIGHTING) == 0u) t0.rgb = GlobalSurfaceColour(t0.rgb);
@@ -1611,7 +1636,7 @@ void main()
             current.rgb=groundOne ? oneBase:TerrainBase((D.mat.z & MAT_COMBINED)!=0u ? D.texIdx.y:D.texIdx.z,
                 bindlessSamplers[D.sampIdx.y],painted).rgb;
         } else if (pbrDebug == 24u) current.rgb=vec3(FL.hdGroundConfig.x,FL.sharedGroundConfig.x*terrain.w.x,
-            (D.mat.z&MAT_AUTHORED_GROUND)!=0u ? 1.:TerrainNative() && NativeCellAuthored(terrain.uv[0]) ? .5:0.);
+            (D.mat.z&MAT_AUTHORED_GROUND)!=0u ? 1.:TerrainNative() && NativeCellAuthored(terrain) ? .5:0.);
         else if(pbrDebug==25u)current.rgb=normalize(lightingNormal.xyz+vec3(0.,1e-8,0.))*.5+.5;
         else if(pbrDebug==26u)current.rgb=normalize(gLightingNormal+vec3(0.,1e-8,0.))*.5+.5;
     } else if (pbrDebug == 7u && (C.vtx.x & 0xEu) != 4u) {

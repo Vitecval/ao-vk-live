@@ -14,7 +14,7 @@ namespace Horizon {
   public int rendererRevision{get;set;} public List<Setting> settings{get;set;} public List<Preset> presets{get;set;}
   public static Catalog Load(){return new JavaScriptSerializer{MaxJsonLength=4000000}.Deserialize<Catalog>(App.ResourceText("settings.json"));}
   public List<Setting> OptionsInHierarchy(){
-   var visible=settings.Where(s=>s.VisibleInOptions).ToList();var byKey=visible.ToDictionary(s=>s.key);
+   var visible=settings.Where(s=>s.VisibleInOptions).OrderBy(s=>s.menuCategoryOrder).ThenBy(s=>s.menuRowOrder).ToList();var byKey=visible.ToDictionary(s=>s.key);
    Func<Setting,bool> hasParent=s=>!string.IsNullOrEmpty(s.OptionParent)&&byKey.ContainsKey(s.OptionParent)&&byKey[s.OptionParent].Category==s.Category;
    var children=visible.Where(hasParent).ToLookup(s=>s.OptionParent);var rows=new List<Setting>();var visited=new HashSet<string>();
    Action<Setting,int> add=null;add=(setting,depth)=>{if(!visited.Add(setting.key))return;setting.OptionDepth=depth;rows.Add(setting);foreach(var child in children[setting.key])add(child,depth+1);};
@@ -38,12 +38,30 @@ namespace Horizon {
   }
  }
  public sealed class OptionGuide {public int Depth;public bool StartsHere,EndsHere,Branch;}
- public class Preset {public string name{get;set;}public string customId{get;set;}public Dictionary<string,double> values{get;set;}public override string ToString(){return name+(string.IsNullOrEmpty(customId)?"":" (Custom)");}}
+ public class Preset {
+  public string name{get;set;} public string label{get;set;} public string customId{get;set;} public Dictionary<string,double> values{get;set;}
+  [ScriptIgnore] public string DisplayName {get{return label??name;}}
+  public string Description {get {
+   if(!string.IsNullOrEmpty(customId))return "Your saved graphics settings.";
+   switch(name){
+    case "Original":return "AO’s original materials, lighting and scenery. Choose Cyberpunk for a colour grade and glow.";
+    case "Low":return "Modern textures and weather, nearby grass, and shorter shadows. For entry-level GPUs and multiboxing.";
+    case "Medium":return "More grass, richer foliage and longer shadows. For midrange GPUs.";
+    case "High":return "Full-detail ground and richer lighting, with shorter scenery and grass ranges than Ultra. For faster GPUs.";
+    case "Ultra":return "Maximum scenery and grass distance, plus the most detailed shadows and effects.";
+    case "High Upscaled":return "High settings with AMD FSR 3.1 upscaling from 75% render resolution.";
+    case "Ultra Upscaled":return "Ultra settings with AMD FSR 3.1 upscaling from 75% render resolution.";
+    default:return "";
+   }
+  }}
+  public override string ToString(){return DisplayName+(string.IsNullOrEmpty(customId)?"":" (Custom)");}
+ }
  public class Choice {public double Value{get;set;} public string Label{get;set;}public override string ToString(){return Label;}}
  public class Setting:INotifyPropertyChanged {
   public string key{get;set;}public string label{get;set;}public string section{get;set;}public int type{get;set;}
   public double min{get;set;}public double max{get;set;}public double step{get;set;}public double defaultValue{get;set;}
   public string parent{get;set;}public string choices{get;set;}public string help{get;set;}
+  public string menuCategory{get;set;} public int menuCategoryOrder{get;set;} public int menuRowOrder{get;set;} public string menuParent{get;set;}
   double current;
   bool needsReview;
   public bool NeedsReview{get{return needsReview;}set{if(needsReview==value)return;needsReview=value;Notify("NeedsReview");}}
@@ -54,8 +72,8 @@ namespace Horizon {
   public bool Quick{get{return Titles.ContainsKey(key);}}
   public bool hidden{get;set;}
   [ScriptIgnore] public bool VisibleInOptions{get{return !hidden&&OptionPresentation.Visible(key);}}
-  [ScriptIgnore] public string Category{get{return OptionPresentation.Category(this);}}
-  [ScriptIgnore] public string OptionParent{get{return OptionPresentation.Parent(this);}}
+  [ScriptIgnore] public string Category{get{return menuCategory??OptionPresentation.Category(this);}}
+  [ScriptIgnore] public string OptionParent{get{return menuCategory==null?OptionPresentation.Parent(this):menuParent;}}
   [ScriptIgnore] public string DisplayHelp{get{return OptionPresentation.Help(this);}}
   [ScriptIgnore] public bool UsesDropdown{get{return type==3||OptionPresentation.Named(key);}}
   [ScriptIgnore] public int OptionDepth{get;internal set;}

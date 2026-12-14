@@ -8,6 +8,18 @@ function Test-AoPublicMaterialPart($Part) {
     return ($null -ne $Part.sourceVersion -or $null -ne $Part.baseUrl)
 }
 function Assert-AoMaterialRelease($Manifest, $Part) {
+    if ($Manifest.PSObject.Properties['materialDelivery'] -and $Manifest.materialDelivery -ceq 'source-png-v1') {
+        $tag=[string]$Manifest.materialDownload.tag
+        $base="https://github.com/Vitecval/ao-vk-live/releases/download/$tag/"
+        if ($tag -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-preview\.[0-9]+)?$' -or
+            $Manifest.materialDownload.repository -cne 'Vitecval/ao-vk-live' -or $Manifest.materialDownload.baseUrl -cne $base -or
+            $Part.name -cnotmatch '^horizon-source-textures-[0-9]{3}\.zip$' -or
+            $Part.sha256 -cnotmatch '^[a-f0-9]{64}$' -or [long]$Part.bytes -le 0 -or [long]$Part.unpackedBytes -le 0 -or
+            $Part.PSObject.Properties['baseUrl'] -or $Part.PSObject.Properties['sourceVersion'] -or $Part.notices) {
+            throw 'Invalid source artwork download descriptor.'
+        }
+        return
+    }
     if (Test-AoPublicMaterialPart $Part) {
         # Per-part pins add the reviewed public078 overlays without moving or
         # renaming the nineteen immutable preview24 baseline companions.

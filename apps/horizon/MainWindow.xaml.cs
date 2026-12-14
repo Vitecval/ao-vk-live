@@ -50,15 +50,17 @@ namespace Horizon {
    foreach(var s in catalog.settings)s.Value=s.defaultValue;
    AddNav("Graphics","\uE713");AddNav("Display","\uE7F4","Display Settings");AddNav("Installation","\uE896");AddNav("Updates","\uE895");AddNav("Patch notes","\uE8A5");AddNav("Suggestions","\uE82F");AddNav("Report issue","\uE90A");AddNav("About","\uE946");
    SidebarVersion.Text=SetupService.Version+(App.LocalPreview?" · Preview":"");AboutVersion.Text="Version "+SetupService.Version+(App.LocalPreview?" · Local preview":"");CurrentVersionText.Text="Horizon "+SetupService.Version;
-   SectionFilter.Items.Add("All settings");SectionFilter.Items.Add("Common settings");foreach(var section in optionRows.Select(x=>x.Category).Distinct())SectionFilter.Items.Add(section);SectionFilter.Items.Add("Keybinds");SectionFilter.SelectedIndex=0;
+   SectionFilter.Items.Add("All settings");foreach(var section in optionRows.Select(x=>x.Category).Distinct())SectionFilter.Items.Add(section);SectionFilter.Items.Add("Common settings");SectionFilter.Items.Add("Keybinds");SectionFilter.SelectedIndex=0;
    SectionFilter.SizeChanged+=(s,e)=>{if(ready&&SectionFilter.SelectedItem!=null)SectionFilter.ScrollIntoView(SectionFilter.SelectedItem);};
    InitializePresets();InitializeDisplay();InitializeExperience();PatchNotesCards.ItemsSource=ReleaseNote.Parse(App.ResourceText("patch-notes.txt"));
    Search.ToolTip="Search "+catalog.settings.Count(x=>x.VisibleInOptions)+" graphics settings";
    saveTimer.Tick+=(s,e)=>{saveTimer.Stop();SavePending();};refreshTimer.Tick+=async(s,e)=>{if(!busy){RefreshSettings(false);await RefreshInstalled(false);UpdateState();}};
    activityTimer.Tick+=(s,e)=>OperationTiming.Text=activity.Timing(DateTime.UtcNow);
    string chosen=App.ClientArgument;
-   if(File.Exists(preferences)){try{var p=new JavaScriptSerializer().Deserialize<Dictionary<string,string>>(File.ReadAllText(preferences));LoadTrayPreference(p);if(chosen.Length==0&&p.ContainsKey("client"))chosen=p["client"];if(p.ContainsKey("work"))SetupService.PackageRoot=p["work"];if(p.ContainsKey("autoUpdates"))AutoUpdates.IsChecked=p["autoUpdates"]!="false";}catch{}}
+   if(File.Exists(preferences)){try{var p=new JavaScriptSerializer().Deserialize<Dictionary<string,string>>(File.ReadAllText(preferences));LoadTrayPreference(p);if(chosen.Length==0&&p.ContainsKey("client"))chosen=p["client"];if(p.ContainsKey("work"))SetupService.PackageRoot=p["work"];if(p.ContainsKey("autoUpdates"))AutoUpdates.IsChecked=p["autoUpdates"]!="false";if(p.ContainsKey("keepMaterialDownloads"))SetupService.KeepMaterialDownloads=p["keepMaterialDownloads"]!="false";}catch{}}
    WorkFolder.Text=SetupService.PackageRoot;
+   KeepMaterialDownloads.IsChecked=SetupService.KeepMaterialDownloads;
+   FullDownloadHint.Text="About "+(SetupService.MaterialArchives().Sum(part=>part.bytes)/1000000000.0).ToString("0.0")+" GB of artwork on a fresh install. Downloads can resume.";
    MemoryOption.Click+=(s,e)=>{memoryEdited=true;UpdateState();};
    LiteChoice.Checked+=Edition_Changed;FullChoice.Checked+=Edition_Changed;
    ready=true;App.Trace("Reading selected AO folder");if(chosen.Length>0&&App.UpdateTicket.Length==0)Choose(chosen,false);else UpdateState();App.Trace("AO folder ready");
@@ -107,7 +109,7 @@ namespace Horizon {
    PageSubtitle.Text=page=="Display"?"Choose your screen and graphics card.":page=="Graphics"?"Make Rubi-Ka your own. Changes save automatically.":page=="Installation"?"Set up Horizon in two steps.":page=="Updates"?"The latest improvements, in one place.":page=="Patch notes"?"What's new in Horizon.":page=="Suggestions"?"Help shape the next version.":page=="Report issue"?"Tell us what went wrong.":"Explore what Horizon adds to Anarchy Online.";
   }
   public void PreviewPage(string page){if(nav.ContainsKey(page))ShowPage(page);}
-  public void PreviewBusy(){busy=true;UpdateState();Status("Checking installed files…","Full HD repair verifies the artwork and cache. This can take several minutes.");}
+  public void PreviewBusy(){busy=true;UpdateState();Status("Checking installed files…","Full HD repair verifies the artwork. This can take several minutes.");}
   public void PreviewReport(){if(App.RenderingPreview){IssueDescription.Text="Example diagnostic report";PrepareReport_Click(null,null);}}
   public async Task PreviewInstalled(){while(detecting)await Task.Delay(20);await RefreshInstalled(true);}
   async Task RefreshInstalled(bool force){
@@ -201,7 +203,7 @@ namespace Horizon {
    try{ClientClosedCheck(client);}catch(Exception ex){Status("Close this AO client before setup.",ex.Message);return;}
    if((action=="Uninstall"||action=="Reset settings")&&MessageBox.Show(this,action=="Uninstall"?"Remove the graphics add-on from this AO folder? Personal files and preferences are kept.":"Reset graphics preferences to their defaults? The current settings file is backed up first. Close AO and its launcher before continuing.",action=="Uninstall"?"Remove graphics":"Reset settings",MessageBoxButton.OKCancel,MessageBoxImage.Question)!=MessageBoxResult.OK)return;
    busy=true;ShowPage("Installation");StartSetupActivity("Checking saved setup files before "+action.ToLowerInvariant()+"…");UpdateState();
-   OperationText.Text=action=="Repair"?"Checking the installed files. Full HD includes the artwork and prepared cache; this can take several minutes.":"Preparing setup…";
+   OperationText.Text=action=="Repair"?"Checking the installed graphics files and artwork. This can take several minutes.":"Preparing setup…";
    Status(action=="Repair"?"Repair in progress…":"Setup in progress…","Settings are temporarily locked while setup checks this installation.");
    try{
     SavePreferences();
@@ -223,7 +225,15 @@ namespace Horizon {
   async Task InstallAppOnly(){if(busy)return;busy=true;UpdateState();try{SavePreferences();var target=await Task.Run(AppInstaller);Status("Horizon installed in your Start menu.",target);}catch(Exception ex){Status("The app could not be installed.",ex.Message);OfferSetupReport("Install Horizon app",ex.Message);}finally{busy=false;await RefreshInstalled(true);UpdateState();}}
   void Launch_Click(object s,RoutedEventArgs e){if(store==null||busy)return;if(!SavePending()){RestoreFromTray();return;}try{Process.Start(new ProcessStartInfo(Path.Combine(client,"Anarchy.exe")){WorkingDirectory=client,UseShellExecute=true});}catch(Exception ex){RestoreFromTray();Status("AO could not be launched.",ex.Message);}}
   void OpenData_Click(object s,RoutedEventArgs e){Process.Start(new ProcessStartInfo("explorer.exe","\""+App.StateRoot+"\""){UseShellExecute=true});}
-  void SavePreferences(){File.WriteAllText(preferences,new JavaScriptSerializer().Serialize(new Dictionary<string,string>{{"client",client},{"work",SetupService.PackageRoot},{"autoUpdates",AutoUpdates.IsChecked==true?"true":"false"},{"minimizeToTray",MinimizeToTrayEnabled?"true":"false"}}));}
+  void SavePreferences(){File.WriteAllText(preferences,new JavaScriptSerializer().Serialize(new Dictionary<string,string>{{"client",client},{"work",SetupService.PackageRoot},{"autoUpdates",AutoUpdates.IsChecked==true?"true":"false"},{"minimizeToTray",MinimizeToTrayEnabled?"true":"false"},{"keepMaterialDownloads",SetupService.KeepMaterialDownloads?"true":"false"}}));}
+  void KeepMaterialDownloads_Click(object sender,RoutedEventArgs e){SetupService.KeepMaterialDownloads=KeepMaterialDownloads.IsChecked==true;SavePreferences();}
+  async void ClearMaterialDownloads_Click(object sender,RoutedEventArgs e){
+   if(busy||MessageBox.Show(this,"Remove verified Full HD ZIPs from this download folder? Repair and additional installs may download them again.","Clear saved HD downloads",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+   busy=true;UpdateState();
+   try{long bytes=await Task.Run(()=>SetupService.ClearMaterialDownloads(SetupService.PackageRoot,(message,percent)=>Dispatcher.BeginInvoke(new Action(()=>Status(message,"Checking the saved downloads")))));Status(bytes==0?"No verified saved HD downloads found.":"Freed "+(bytes/1000000000.0).ToString("0.##")+" GB of saved HD downloads.","Installed artwork stays available.");}
+   catch(Exception ex){Status("Saved downloads could not be cleared.",ex.Message);}
+   finally{busy=false;UpdateState();}
+  }
   void AutoUpdates_Click(object s,RoutedEventArgs e){try{SavePreferences();}catch(Exception ex){Status("Could not save the update preference.",ex.Message);}}
   async void CheckUpdates_Click(object s,RoutedEventArgs e){await CheckForUpdates(true);}
   async Task CheckForUpdates(bool manual){

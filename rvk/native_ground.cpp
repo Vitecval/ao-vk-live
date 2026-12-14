@@ -117,15 +117,18 @@ void Device::DestroyNativeGround()
     DropNativePebbles(true);
     // (The lightmap stays: it is the hour's, handed over when it changes - perhaps before this playfield's ground.)
     // (Nor does the fade from the last hour's: across playfields, it would be another place's light.)
-    for (Texture** t : {&m_native.codes, &m_native.maps, &m_native.means, &m_native.sky, &m_native.lightmapPrev, &m_native.heights})
+    for (Texture** t : {&m_native.codes, &m_native.maps, &m_native.means, &m_native.sky, &m_native.lightmapPrev,
+                       &m_native.heights, &m_native.gradients})
         if (*t) { DestroyTexture(*t); *t = nullptr; }
     m_native.lightFit[0] = 0.0f;
     m_native.anyOrm = nullptr;
     m_native.patches.clear();
+    m_native.flatCells.clear();
     m_native.ground.reset();
     m_native.basePending=false;
     m_native.baseTex1=nullptr;
     m_native.drawnBase=m_native.drawnLight=~0ull;
+    m_native.mapsCheckedFrame=~0ull;
     m_native.clutter=m_native.pebbleDraw=m_native.tessPatch=false;
     m_constantsDirty=m_frameLightsDirty=true;
 }
@@ -244,9 +247,37 @@ void Device::SetNativeGround(std::shared_ptr<const NativeGround> ground)
             m_native.patches.push_back(std::move(p));
         }
     m_native.ground = ground;
+    // Store this with the playfield, independently of texture residency. The
+    // footprint includes the corners and the neighbours used by their gradients.
+    m_native.flatCells.resize(g.codes.size());
+    for (uint32_t z = 1; z + 1 < g.cellsZ; ++z)
+        for (uint32_t x = 1; x + 1 < g.cellsX; ++x) {
+            const size_t h = size_t(z) * W + x;
+            const auto& v = g.heights;
+            const float y = v[h];
+            m_native.flatCells[size_t(z) * g.cellsX + x] =
+                std::isfinite(y) && v[h + 1] == y && v[h + W] == y && v[h + W + 1] == y &&
+                v[h - 1] == y && v[h + 2] == y && v[h + W - 1] == y && v[h + W + 2] == y &&
+                v[h - W] == y && v[h - W + 1] == y && v[h + 2 * W] == y && v[h + 2 * W + 1] == y;
+        }
     // Packed IEEE float bits, read with texelFetch (never filtered as colour).
     // No new mesh or displacement: these are AO's existing collision heights.
     m_native.heights=CreateTexture(g.cellsX+1,g.cellsZ+1,g.heights.data());
+    // Same clamped central differences as the shader. Keep the height-only
+    // path when the cache would exceed its memory limit or cannot be allocated.
+    if (m_native.heights && FormatSupported(Format::RG32F) &&
+        g.heights.size() <= (32u << 20) / (2 * sizeof(float)) && g.cellX > 0.f && g.cellZ > 0.f) {
+        std::vector<std::array<float, 2>> gradients(g.heights.size());
+        const float scaleX = 1.f / g.cellX, scaleZ = 1.f / g.cellZ;
+        for (int z = 0; z <= int(g.cellsZ); ++z)
+            for (int x = 0; x <= int(g.cellsX); ++x)
+                gradients[size_t(z) * W + x] = {
+                    (heightAt(x + 1, z) - heightAt(x - 1, z)) * 0.5f * scaleX,
+                    (heightAt(x, z + 1) - heightAt(x, z - 1)) * 0.5f * scaleZ};
+        m_native.gradients = CreateTexture(W, g.cellsZ + 1, Format::RG32F, 1);
+        if (m_native.gradients)
+            UpdateTexture(m_native.gradients, 0, 0, 0, W, g.cellsZ + 1, gradients.data(), W * 2 * sizeof(float));
+    }
     MakeNativeCodes();
     FitNativeLight();
     if (!SharedGroundPlus() && m_native.ao>0) m_native.skyPending = std::async(std::launch::async, SkyVisibility, ground);
@@ -392,6 +423,7 @@ void Device::MakeNativeCodes()
         const uint32_t img = image.empty() ? 0u : image[t];
         uint32_t attributes = (t < height.size() && height[t] ? 0x7Fu : 0xFFu) &
                                     (t < authored.size() && authored[t] ? 0xBFu : 0xFFu);
+        if (k < m_native.flatCells.size() && m_native.flatCells[k]) attributes &= ~1u;
         if(t<g.tiles.size() && g.tiles[t] && (SharedGroundPlus() && !snowTile(g.tiles[t]) ?
             materials::ClassicAuthoredGround(g.tiles[t]->m_rdbType,g.tiles[t]->m_rdbId):
             materials::AuthoredGround(g.tiles[t]->m_rdbType,g.tiles[t]->m_rdbId)))
@@ -405,8 +437,10 @@ void Device::MakeNativeCodes()
             // Both artwork modes now use Enhanced Original's exact paving.
             // Keep its UV layout instead of the older cropped slab synthesis.
         }
+        const bool noPainting = tile>=g.tiles.size() || !g.tiles[t] || !g.tiles[t]->m_image ||
+            (!g.hiddenCells.empty() && g.hiddenCells[k]);
         codes[k] = attributes << 24 | (img & 0xFFu) << 16 |
-                   ((img >> 8) & 0xFFu) << 8 | turn;
+                   ((img >> 8) & 0xFFu) << 8 | turn | (noPainting ? 4u : 0u);
         means[k] = mean.empty() ? 0x00808080u : mean[t];
         if (anyMaps) {
             const uint32_t nm = normal.empty() ? 0xFFFFu : normal[t], om = orm.empty() ? 0xFFFFu : orm[t];
@@ -594,16 +628,16 @@ bool Device::NativeLightRgb(float u, float v, uint8_t rgb[3]) const
 // A draw of the game's: is it its ground, replaced (drawn by this first, for its pass, once a frame)? Skipped then.
 bool Device::NativeGroundReplaces(uint32_t fvf)
 {
-    // Both modes use this single replacement submission. Shared Ground+ selects
-    // classic lighting independently in the frame block; never overlay a second
-    // terrain surface or run the pebble/clutter passes beside the original mesh.
-    if (!(m_native.on || SharedGroundPlus()) || !m_native.ground || !m_native.codes || m_native.patches.empty() || m_native.drawing)
+    if (!m_native.ground || m_native.drawing || m_drawVisualKind != uint32_t(VisualKind::Terrain) || !IsTerrain(fvf))
         return false;
+    if (!m_native.on && m_native.mapsCheckedFrame != m_frameNumber) {
+        m_native.mapsCheckedFrame = m_frameNumber;
+        if (!m_native.codes || NativeMapsSignature() != m_native.mapsSignature) MakeNativeCodes();
+    }
+    if ((!m_native.on && !SharedGroundPlus()) || !m_native.codes || m_native.patches.empty()) return false;
     // Never replace classic illumination with the native missing-lightmap grey.
     // Keep AO's draw until the captured lightmap arrives; GroundOn is unchanged.
     if (SharedGroundPlus() && !m_native.lightmap) return false;
-    if (m_drawVisualKind != uint32_t(VisualKind::Terrain) || !IsTerrain(fvf))
-        return false;
     const bool base = !m_rs[d3d::RS_LIGHTING] && !m_rs[d3d::RS_ALPHABLENDENABLE] &&
         m_tss[0][d3d::TSS_TEXCOORDINDEX] == 0 && m_tss[0][d3d::TSS_TEXTURETRANSFORMFLAGS] == 0;
     const bool light = m_rs[d3d::RS_LIGHTING] && IsMultiplyPass();

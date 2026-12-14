@@ -35,8 +35,7 @@ using rvk::NativeGround;
 namespace {
 
 bool g_setting = true;              // RVK_GroundOn
-bool g_sharedPebbles = false;       // capture data without replacing AO's terrain
-bool g_deferred = true;            // load replacement data only when it is actually enabled
+bool g_deferred = true;            // the live terrain is recovered in the ground hook
 bool g_shadowHooked = false;
 int g_shadowAttempts = 0;
 
@@ -149,11 +148,7 @@ void OnNewGround(void* ground, void* data)
     g_sent = false;
     g_haveLightmap = false;
     g_reading = Reading{};
-    g_deferred = !(g_setting || g_sharedPebbles);
-    if (g_deferred) {
-        RvkLog("native ground: replacement disabled - no playfield-wide texture preload");
-        return;
-    }
+    g_deferred = false;
     auto g = ReadGround(static_cast<const uint8_t*>(ground), static_cast<const uint8_t*>(data));
     if (!g)
         return;
@@ -275,8 +270,6 @@ void LightmapFromGround(const uint8_t* ground, const NativeGround& g)
 // made a few at a time while reading one, then the ground handed to rvk.
 void OnGroundFrame(void* ground, void* data)
 {
-    if (!(g_setting || g_sharedPebbles))
-        return;
     if (g_deferred)
         OnNewGround(ground, data);                // settings enabled mid-zone; hook arguments are alive here
     if (!g_reading.active || g_sent || data != g_reading.data || !g_rvk.device)
@@ -334,30 +327,11 @@ void GroundFrame()
 }
 
 // RVK_GroundOn.
-void UpdateGroundCapture(bool wasEnabled)
-{
-    const bool enabled = g_setting || g_sharedPebbles;
-    if (wasEnabled && !enabled) {
-        if (g_rvk.device) g_rvk.device->SetNativeGround(nullptr);
-        g_reading = Reading{};
-        g_sent = false;
-        g_deferred = true;
-    }
-    if (enabled && !g_reading.active && !g_sent) g_deferred=true;
-    if (g_rvk.device) g_rvk.device->SetNativeGroundOn(g_setting);
-    rnative::ground::SetNative(g_setting && g_sent && g_reading.ground);
-}
 void SetNativeGroundSetting(bool on)
 {
-    const bool wasEnabled = g_setting || g_sharedPebbles;
     g_setting = on;
-    UpdateGroundCapture(wasEnabled);
-}
-void SetSharedGroundDetailSetting(bool on)
-{
-    const bool wasEnabled = g_setting || g_sharedPebbles;
-    g_sharedPebbles = on;
-    UpdateGroundCapture(wasEnabled);
+    if (g_rvk.device) g_rvk.device->SetNativeGroundOn(g_setting);
+    rnative::ground::SetNative(g_setting && g_sent && g_reading.ground);
 }
 
 }  // namespace rvkproxy

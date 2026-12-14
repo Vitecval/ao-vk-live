@@ -70,6 +70,14 @@ int main(int argc,char** argv)try{
     auto d=Decode(f);Require(!d.decodeFailed&&d.Bytes()>0,"Source decode failed");
     const auto root=scratch/"cache";Decoded loaded;
     Require(prepared::Save(root,f,d),"Save failed");Require(prepared::Load(root,f,loaded),"Load failed");Same(d,loaded);
+    const auto local=scratch/"local";
+    const auto localKey=prepared::LocalKey(f);
+    Require(localKey!=prepared::Key(f),"Locally generated data must use a separate key");
+    Require(prepared::Save(local,f,d,localKey),"Local cache write failed");
+    Require(prepared::Load(local,f,loaded,true),"Local cache read failed");Same(d,loaded);
+    auto budget=f;budget.maxSize=256;
+    Require(!prepared::Load(local,budget,loaded,true),"Local cache reused a different decode policy");
+    Require(!prepared::Save(local,budget,d,localKey),"Source/policy change accepted an outdated cache write");
     double decodeMs=0,preparedMs=0;
     for(int i=0;i<5;++i){
         auto start=std::chrono::steady_clock::now();auto original=Decode(f);

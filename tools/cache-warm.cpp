@@ -6,6 +6,28 @@
 #include <fstream>
 #include <filesystem>
 #include <string>
+#include <algorithm>
+
+static std::filesystem::path Receipt(const std::string& cachePath,const std::string& renderer)
+{
+    return rvk::win32::FilePath(cachePath+".ready-"+renderer);
+}
+
+static void RecordWarmup(const std::string& cachePath,const std::string& renderer)
+{
+    std::ifstream data(std::filesystem::path(rvk::win32::FilePath(cachePath)),std::ios::binary);
+    char magic[8];uint32_t bytes=0,version=0;uint64_t hash=0;
+    if (!data.read(magic,8) || std::memcmp(magic,"AOVKPC23",8)!=0 ||
+        !data.read(reinterpret_cast<char*>(&bytes),4) || !data.read(reinterpret_cast<char*>(&version),4) ||
+        !data.read(reinterpret_cast<char*>(&hash),8) || !bytes || version!=1) return;
+    const auto receipt=Receipt(cachePath,renderer);
+    auto temporary=receipt;temporary+=L"."+std::to_wstring(GetCurrentProcessId())+L".tmp";
+    std::ofstream out(temporary,std::ios::binary|std::ios::trunc);
+    out << "AO-VK setup cache 1\n" << std::hex << hash << '\n';
+    out.close();
+    if (!out || !MoveFileExW(temporary.c_str(),receipt.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
+        DeleteFileW(temporary.c_str());
+}
 
 static void LogHostMemory(const char* stage)
 {
@@ -22,7 +44,17 @@ static void LogHostMemory(const char* stage)
 }
 
 int wmain(int argc,wchar_t** argv) {
-    if(argc!=3 || std::wstring(argv[1])!=L"--cache") {std::fprintf(stderr,"Usage: ao-vk-cache-warm --cache <file>\n");return 2;}
+    if(argc<3 || std::wstring(argv[1])!=L"--cache") {std::fprintf(stderr,"Usage: ao-vk-cache-warm --cache <file> [--renderer <sha256>] [--gpu <preference>]\n");return 2;}
+    std::string renderer,gpu;
+    for (int i=3;i+1<argc;i+=2) {
+        const std::wstring flag=argv[i];
+        auto* target=flag==L"--renderer" ? &renderer : flag==L"--gpu" ? &gpu : nullptr;
+        if (!target || !target->empty()) return 2;
+        *target=rvk::win32::Utf8(argv[i+1]);
+    }
+    if (argc%2==0 || (!renderer.empty() && (renderer.size()!=64 || !std::all_of(renderer.begin(),renderer.end(),[](char c){
+        return (c>='0'&&c<='9') || (c>='a'&&c<='f');
+    })))) return 2;
     rvk::SetLogSink([](const char* line){std::printf("%s\n",line);std::fflush(stdout);});
     const bool automatic=std::wstring(argv[2])==L"auto";
     const std::string requested=rvk::win32::Utf8(argv[2]);
@@ -35,11 +67,20 @@ int wmain(int argc,wchar_t** argv) {
     std::string cachePath;
     {
         rvk::Device device;std::string error;
-        if (!device.Init(nullptr, 320, 240, &error)) {
+        bool reused=false;
+        if (!device.Init(nullptr, 320, 240, &error,gpu.c_str(),[&](const std::string& path,uint64_t hash){
+            if (renderer.empty()) return false;
+            std::ifstream receipt(Receipt(path,renderer),std::ios::binary);
+            std::string version;uint64_t verified=0;
+            reused=std::getline(receipt,version) && version=="AO-VK setup cache 1" &&
+                (receipt>>std::hex>>verified) && verified==hash;
+            return reused;
+        })) {
             LogHostMemory("after Vulkan setup failed");
             std::fprintf(stderr, "Cache preparation failed: %s\n", error.c_str());
             return 1;
         }
+        if (reused) {std::puts("Reusing verified Vulkan pipelines for this renderer, GPU and driver.");return 0;}
         cachePath=device.PipelineCacheFilePath();
         using namespace rvk::d3d;
         device.SetHdr(true);device.SetShadows(true);device.SetKnob(rvk::Knob::WindowDepth,2);
@@ -67,5 +108,6 @@ int wmain(int argc,wchar_t** argv) {
     } // Serialize after startup and after the representative HDR/post passes.
     std::ifstream cache(std::filesystem::path(rvk::win32::FilePath(cachePath)),std::ios::binary|std::ios::ate);
     if(!cache || cache.tellg()<32 || cache.tellg()>=(256ll<<20)){std::fprintf(stderr,"Cache was not saved within the supported bound.\n");return 1;}
+    if (!renderer.empty()) RecordWarmup(cachePath,renderer);
     std::puts("GPU cache prepared locally. No game process or proprietary game data was used.");return 0;
 }

@@ -45,6 +45,13 @@ inline uint64_t Key(const MaterialFiles& f) {
 inline fs::path Path(const fs::path& root,uint64_t key) {
     char name[32];std::snprintf(name,sizeof(name),"%016llx.rvkm",static_cast<unsigned long long>(key));return root/name;
 }
+inline uint64_t LocalKey(const MaterialFiles& f) {
+    const uint64_t source=Key(f);
+    if (!source) return 0;
+    // Locally decoded data might have lower limits than the portable generator.
+    const uint32_t limits[]={f.maxSize,f.maxAlbedoSize,f.maxAlbedoPixels,f.preserveAlbedoAlpha ? 1u : 0u};
+    return Hash(limits,sizeof(limits),source);
+}
 struct ChainInfo {uint32_t w,h,levels;};
 // Setup binds portable recipes to the exact source timestamps committed with
 // them. Key(f) checks today's files, so subsequent edits invalidate bindings.
@@ -101,10 +108,10 @@ struct Codec {
     ~Codec(){if(handle){if(decode)CloseDecompressor(handle);else CloseCompressor(handle);}}
 };
 inline uint64_t Area(uint32_t side,uint32_t pixels){return std::min(uint64_t(side)*side,pixels?uint64_t(pixels):UINT64_MAX);}
-inline bool Load(const fs::path& root,const MaterialFiles& f,Decoded& result) {
-    uint64_t key=Key(f);if(!key)return false;
+inline bool Load(const fs::path& root,const MaterialFiles& f,Decoded& result,bool local=false) {
+    uint64_t key=local ? LocalKey(f) : Key(f);if(!key)return false;
     std::ifstream in(Path(root,key),std::ios::binary|std::ios::ate);
-    if(!in){key=BoundKey(root,key);if(!key)return false;in.clear();in.open(Path(root,key),std::ios::binary|std::ios::ate);}
+    if(!in && !local){key=BoundKey(root,key);if(!key)return false;in.clear();in.open(Path(root,key),std::ios::binary|std::ios::ate);}
     if(!in)return false;
     const auto size=in.tellg();if(size<std::streamoff(sizeof(Header))||size>std::streamoff(Limit+sizeof(Header)))return false;
     in.seekg(0);Header h{};
@@ -151,14 +158,17 @@ inline bool Load(const fs::path& root,const MaterialFiles& f,Decoded& result) {
     d.height=h.height!=0;d.preserveAlbedoAlpha=f.preserveAlbedoAlpha;d.ormFrom=f.packed.empty()?"prepared separate controls":f.packed;
     result=std::move(d);return true;
 }
-inline bool Save(const fs::path& root,const MaterialFiles& f,Decoded& d) {
+inline bool Save(const fs::path& root,const MaterialFiles& f,Decoded& d,uint64_t expectedLocalKey=0) {
     if(d.decodeFailed||!d.Bytes()||d.Bytes()>Limit)return false;
-    Header h{};h.key=Key(f);if(!h.key)return false;
+    Header h{};h.key=expectedLocalKey ? LocalKey(f) : Key(f);
+    if(!h.key || (expectedLocalKey && h.key!=expectedLocalKey))return false;
     h.height=d.height;h.decodedBytes=d.Bytes();h.maxSize=f.maxSize;h.maxAlbedoSize=f.maxAlbedoSize?f.maxAlbedoSize:f.maxSize;h.maxAlbedoPixels=f.maxAlbedoPixels;
     auto chains=Chains(d);
     for(unsigned i=0;i<6;++i){const auto& c=*chains[i];if(c.levels.size()>MaxLevels)return false;h.chains[i]={c.w,c.h,uint32_t(c.levels.size())};}
     std::error_code ec;fs::create_directories(root,ec);if(ec)return false;
-    auto destination=Path(root,h.key),temporary=destination;temporary+=".tmp";
+    auto destination=Path(root,h.key),temporary=destination;
+    temporary+=L"."+std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(GetCurrentThreadId())+L".tmp";
+    struct PendingFile { const fs::path& path; ~PendingFile(){std::error_code error;fs::remove(path,error);} } cleanup{temporary};
     Codec codec(false);std::vector<uint8_t> packed;
     {
         std::ofstream out(temporary,std::ios::binary|std::ios::trunc);if(!out.write(reinterpret_cast<const char*>(&h),sizeof(h)))return false;
@@ -175,8 +185,6 @@ inline bool Save(const fs::path& root,const MaterialFiles& f,Decoded& d) {
         for(const auto* c:chains)for(const auto& level:c->levels)h.checksum=Hash(level.data(),level.size()*4,h.checksum);
         out.seekp(0);out.write(reinterpret_cast<const char*>(&h),sizeof(h));out.close();if(!out)return false;
     }
-    fs::rename(temporary,destination,ec);
-    if(ec){fs::remove(destination,ec);ec.clear();fs::rename(temporary,destination,ec);}
-    if(ec){std::error_code ignored;fs::remove(temporary,ignored);return false;}return true;
+    return MoveFileExW(temporary.c_str(),destination.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=FALSE;
 }
 }

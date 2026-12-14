@@ -13,6 +13,7 @@ namespace Horizon {
   public static Task Tray(string root){return MainWindow.TrayPreferenceChecks(root);}
   public static void Run(string root){
    PresetTests.Run(root);
+   CompactUpdateTests.Run(root);
    var activity=new SetupActivity();var start=new DateTime(2026,11,16,0,0,0,DateTimeKind.Utc);
    activity.Start("Reading interrupted update record",start);
    Check(activity.Timing(start.AddSeconds(12)).Contains("No new progress report for 0:12"),"Setup elapsed time remains visible without worker output");
@@ -25,9 +26,23 @@ namespace Horizon {
    var fileVersion=releaseVersion.Revision<0?SetupService.Version+".0":SetupService.Version;
    Check(System.Diagnostics.FileVersionInfo.GetVersionInfo(SetupService.ExePath).FileVersion==fileVersion,"Windows file version matches the app release");
    var catalog=Catalog.Load();Check(catalog.settings.Count>=200,"Catalog exports every visible renderer setting");
+   Check(catalog.presets.Select(p=>p.DisplayName).SequenceEqual(new[]{"Original","Low","Medium","High","High (Upscaled)","Ultra","Ultra (Upscaled)"}),"Graphics quality tiers and their upscaled variants in order");
+   Check(catalog.presets.All(p=>!p.values.ContainsKey("RVK_VisualStyle")&&!p.values.ContainsKey("RVK_StylePower")),"Quality presets preserve the selected visual style and strength");
+   var low=catalog.presets.Single(p=>p.name=="Low").values;
+   Check(low["RVK_FarScenery"]==0&&low["RVK_HDGround"]==0&&low["RVK_PbrSsr"]==0&&low["RVK_GrassDist"]<30&&low["RVK_WeatherOn"]==1&&low["RVK_ModernTex"]==2,"Low keeps modern textures, nearby grass and weather within lighter rendering budgets");
+   Check(new[]{"Low","Medium","High","Ultra"}.Select(name=>catalog.presets.Single(p=>p.name==name).values["RVK_PtShadows"]).SequenceEqual(new[]{2d,5d,10d,16d}),"Local shadow budgets increase with graphics quality");
+   Check(low["RVK_TerraBlend"]==catalog.presets.Single(p=>p.name=="Medium").values["RVK_TerraBlend"],"Low and Medium use the same terrain tile palette");
+   foreach(string quality in new[]{"High","Ultra"}){
+    var normal=catalog.presets.Single(p=>p.name==quality).values;
+    var upscaled=catalog.presets.Single(p=>p.name==quality+" Upscaled").values;
+    Check(upscaled["RVK_RenderScale"]==75&&upscaled["RVK_Upscaler"]==2&&upscaled["RVK_FrameGen"]==0&&
+     normal.All(entry=>entry.Key=="RVK_RenderScale"||entry.Key=="RVK_Upscaler"||upscaled[entry.Key]==entry.Value),quality+" Upscaled changes render resolution and upscaler only");
+   }
+   Check(catalog.settings.Single(s=>s.key=="RVK_Upscaler").Options().Select(o=>o.Label).SequenceEqual(new[]{"Built-in TAA","AMD FSR 2.2","AMD FSR 3.1"}),"Upscalers have names in the display category");
+   Check(catalog.OptionsInHierarchy().Select(s=>s.Category).Distinct().Take(4).SequenceEqual(new[]{"General","Display & performance","World & distance","Terrain & rocks"}),"App category order follows in-game graphics options");
    var distantGrass=catalog.settings.Single(s=>s.key=="RVK_GrassFar");
    Check(distantGrass.type==0&&distantGrass.parent=="RVK_GrassOn"&&distantGrass.defaultValue==0&&distantGrass.Quick,"Distant grass is available with ground grass and preserves existing settings");
-   Check(catalog.presets.Single(p=>p.name=="Ultra").values[distantGrass.key]==1&&catalog.presets.Where(p=>p.name!="Ultra").All(p=>!p.values.ContainsKey(distantGrass.key)||p.values[distantGrass.key]==0),"Only Ultra enables distant grass by default");
+   Check(catalog.presets.Where(p=>p.name.StartsWith("Ultra")).All(p=>p.values[distantGrass.key]==1)&&catalog.presets.Where(p=>!p.name.StartsWith("Ultra")).All(p=>!p.values.ContainsKey(distantGrass.key)||p.values[distantGrass.key]==0),"Only the Ultra presets enable distant grass by default");
    var tips=catalog.settings.Single(s=>s.key=="RVK_InstantTips");
    Check(tips.type==0&&tips.defaultValue==0&&tips.section=="General"&&tips.Title=="Instant tooltips"&&tips.Quick&&tips.help=="Show item and interface tooltips without the usual hover delay.","Instant tooltips is a visible default-off General checkbox with exact native-interface help");
    Check(catalog.presets.All(p=>!p.values.ContainsKey(tips.key)),"Graphics presets preserve the tooltip preference");
@@ -39,7 +54,7 @@ namespace Horizon {
    Check(catalog.settings.Single(s=>s.key=="RVK_VividAmt").defaultValue==.5,"Vivid Tone overall strength defaults to 0.5");
    Check(catalog.settings.Select(x=>x.key).Distinct().Count()==catalog.settings.Count,"Settings keys are unique");
    foreach(var s in catalog.settings){try{s.Normalize(s.defaultValue);}catch(Exception ex){throw new Exception("Invalid default for "+s.key,ex);}if(s.type==3)Check(s.Options().Count>0,"Choices: "+s.key);}
-   Check(catalog.presets.Count==4&&catalog.presets[0].values["RVK_Enhance"]==0,"Original preset disables enhancements");
+   Check(catalog.presets[0].values["RVK_Enhance"]==0,"Original preset keeps the original rendering budget");
    Check(catalog.presets.All(p=>!p.values.ContainsKey("RVK_ZoneClick")),"Presets preserve the click-to-continue preference");
    var art=catalog.settings.Single(s=>s.key=="RVK_CharacterStyle");
    Check(art.Quick&&catalog.settings.Single(s=>s.key=="RVK_AutoMat").Quick,"Character materials and artwork appear in common settings");
@@ -70,15 +85,17 @@ namespace Horizon {
    Check(SetupService.UsesSelectedFolder(client.ToUpperInvariant(),Path.Combine(client,"Anarchy.exe")),"The selected-client guard respects Windows path casing");
    var lite=new JavaScriptSerializer{MaxJsonLength=32000000}.Deserialize<Dictionary<string,object>>(App.ResourceText("lite-manifest.json"));
    Check(!lite.ContainsKey("materialDownload")&&!lite.ContainsKey("materialParts"),"Lite has no separate texture downloads");
-   Check(Convert.ToInt32(((Dictionary<string,object>)lite["preparedMaterials"])["files"])==10&&Convert.ToInt32(((Dictionary<string,object>)lite["preparedMaterials"])["recipes"])==41,"Lite embeds the ten shared tree cache payloads for all 41 tree recipes");
    var full=new JavaScriptSerializer{MaxJsonLength=32000000}.Deserialize<Dictionary<string,object>>(App.ResourceText("full-manifest.json"));
    var parts=((System.Collections.IList)full["materialParts"]).Cast<Dictionary<string,object>>().ToList();
-   Check(parts.Count==21&&parts.Count(p=>!p.ContainsKey("sourceVersion"))==19,"Full retains all 19 verified companions and adds two texture downloads");
-   Check(parts.Count(p=>p.ContainsKey("sourceVersion")&&(string)p["sourceVersion"]=="0.7.8")==2,"New texture downloads belong to 0.7.8");
-   Check(parts.Single(p=>(string)p["name"]=="ao-vk-live-0.7.8-materials-environment-001.zip")["files"] is System.Collections.IList&&
-    ((System.Collections.IList)parts.Single(p=>(string)p["name"]=="ao-vk-live-0.7.8-materials-environment-001.zip")["files"]).Count==3516&&
-    ((System.Collections.IList)parts.Single(p=>(string)p["name"]=="ao-vk-live-0.7.8-materials-characters-001.zip")["files"]).Count==1940,"Full includes every reviewed world and character texture map");
-   Check(Convert.ToInt32(((Dictionary<string,object>)full["preparedMaterials"])["files"])==14395,"Full retains 14,345 prepared cache files and adds 50 shared tree payloads");
+   if(full.ContainsKey("materialDelivery")){
+    var names=parts.SelectMany(p=>((System.Collections.IList)p["files"]).Cast<string>()).ToList();
+    Check((string)full["materialDelivery"]=="source-png-v1"&&names.Count==49495&&names.Distinct().Count()==names.Count&&names.All(p=>p.EndsWith(".png",StringComparison.Ordinal)),"Full downloads every official source texture with one copy of each path");
+    Check(names.Count(p=>p.StartsWith("randy-vk/packs/ao-penumbra-078/"))==3516&&names.Count(p=>p.StartsWith("randy-vk/packs/ao-reworked-characters/"))==1940,"Full keeps the complete reviewed environment and character overlays");
+    Check(new[]{lite,full}.All(m=>Convert.ToBoolean(m["localMaterialCache"])&&!m.ContainsKey("preparedMaterials")&&
+     ((Dictionary<string,object>)m["assets"]).Keys.All(p=>!p.StartsWith("randy-vk/cache/materials/"))),"Both editions prepare materials locally without downloading any cooked payloads");
+   }else{
+    Check(parts.Count==21&&parts.Count(p=>!p.ContainsKey("sourceVersion"))==19,"Legacy Full identifies its 21 pinned companion archives");
+   }
    string appDir=Path.Combine(root,"Installed Horizon"),shortcut=Path.Combine(root,"Horizon test.lnk");
    string installed=SetupService.InstallAppAt(appDir,shortcut,false);Check(SetupService.Hash(installed)==SetupService.Hash(SetupService.ExePath),"App installation preserves every bundled EXE byte");
    SetupService.InstallAppAt(appDir,shortcut,false);Check(File.Exists(shortcut)&&File.Exists(Path.Combine(appDir,"horizon-install.json")),"Repeated app installation keeps a valid shortcut and ownership record");

@@ -2512,7 +2512,8 @@ void RunNativeGroundTest(D& dev, int frames, const std::string& shot)
         if(g_profileWindow && frame==frames-1)dev.ProfileWindow(false,"terrain window: ");
         if (g_groundModeCycle) {
             // Keep the same captured data/resources while switching repeatedly.
-            if (frame==30 || frame==90 || frame==150) dev.SetKnob(rvk::Knob::TerraBlend,1);
+            if (frame==25 || frame==85 || frame==145) dev.SetKnob(rvk::Knob::TerraBlend,0);
+            if (frame==45 || frame==105 || frame==165) dev.SetKnob(rvk::Knob::TerraBlend,1);
             if (frame==60 || frame==120 || frame==180) dev.SetKnob(rvk::Knob::TerraBlend,2);
         }
         if (frame == frames - 1) {

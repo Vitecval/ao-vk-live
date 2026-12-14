@@ -14,8 +14,9 @@ using Microsoft.Win32;
 
 namespace Horizon {
  public static class SetupService {
-  public const string Version="0.8.12";
+  public const string Version="0.8.13";
   public static string PackageRoot=Path.Combine(App.StateRoot,"packages");
+  public static bool KeepMaterialDownloads=true;
   static JavaScriptSerializer Json(){return new JavaScriptSerializer{MaxJsonLength=32000000};}
   public static string ExePath{get{return Assembly.GetExecutingAssembly().Location;}}
   public static string Hash(string path){using(var s=File.OpenRead(path))using(var h=SHA256.Create())return BitConverter.ToString(h.ComputeHash(s)).Replace("-","").ToLowerInvariant();}
@@ -30,7 +31,7 @@ namespace Horizon {
    return full;
   }
   public static void CheckDirectorySafety(string path){for(var d=new DirectoryInfo(Path.GetFullPath(path));d!=null;d=d.Parent)if(d.Exists&&(d.Attributes&FileAttributes.ReparsePoint)!=0)throw new IOException("The folder passes through a link. Choose its actual location.");}
-  static void DeleteOwned(string root,string child){
+  internal static void DeleteOwned(string root,string child){
    string full=GuardUnder(root,child);if(!Directory.Exists(full))return;
    if((File.GetAttributes(full)&FileAttributes.ReparsePoint)!=0){Directory.Delete(full);return;}
    foreach(string f in Directory.GetFiles(full))File.Delete(f);
@@ -48,17 +49,22 @@ namespace Horizon {
    }
    foreach(string name in new[]{"ao-vk.dll","ddraw.dll","install-live.ps1","setup-safety.ps1","reset-settings.ps1","material-download.ps1"})if(!File.Exists(Path.Combine(directory,name)))throw new IOException("A required setup file is missing: "+name);
   }
+  internal static string CoreIdentity(){return (string)Json().Deserialize<Dictionary<string,object>>(App.ResourceText("engine.json"))["fullSetupSha256"];}
+  internal static string EngineFolder(string identity){
+   if(identity==null||identity.Length!=64||identity.Any(c=>!(c>='0'&&c<='9')&&!(c>='a'&&c<='f')))throw new IOException("Invalid engine identity.");
+   string root=Path.Combine(App.StateRoot,"engine");CheckDirectorySafety(root);return GuardUnder(root,Path.Combine(root,"r59-"+identity.Substring(0,16)));
+  }
   internal static string EnsureCore(Action<string,int> progress){
+   var pin=Json().Deserialize<Dictionary<string,object>>(App.ResourceText("engine.json"));
+   string engine=EngineFolder((string)pin["fullSetupSha256"]),engineRoot=Path.GetDirectoryName(engine);
+   if(Directory.Exists(engine)){VerifyCore(engine,progress);return engine;}
    using(var f=File.OpenRead(ExePath)){
     if(f.Length<56)throw new IOException("The setup payload is missing.");
     f.Position=f.Length-56;var reader=new BinaryReader(f,Encoding.UTF8,true);
     if(Encoding.ASCII.GetString(reader.ReadBytes(8))!="RKHCORE1")throw new IOException("Use the bundled Rubi-Ka Horizon Setup.exe to install or repair graphics.");
     long offset=reader.ReadInt64(),length=reader.ReadInt64();string expected=BitConverter.ToString(reader.ReadBytes(32)).Replace("-","").ToLowerInvariant();
-    var pin=Json().Deserialize<Dictionary<string,object>>(App.ResourceText("engine.json"));
     if(expected!=(string)pin["fullSetupSha256"]||length!=Convert.ToInt64(pin["fullSetupBytes"]))throw new IOException("The bundled engine differs from the approved graphics package.");
     if(offset<1024||length<1024||offset>f.Length-56||length!=f.Length-56-offset)throw new IOException("The setup payload is incomplete. Download a fresh installer.");
-    string engineRoot=Path.Combine(App.StateRoot,"engine");CheckDirectorySafety(engineRoot);string engine=GuardUnder(engineRoot,Path.Combine(engineRoot,"r59-"+expected.Substring(0,16)));
-    if(Directory.Exists(engine)){VerifyCore(engine,progress);return engine;}
     progress("Checking the bundled graphics files…",-1);f.Position=offset;if(Hash(f,length)!=expected)throw new IOException("The installer payload failed its integrity check.");
     Directory.CreateDirectory(engineRoot);string stage=GuardUnder(engineRoot,Path.Combine(engineRoot,"staging-"+Guid.NewGuid().ToString("N")));Directory.CreateDirectory(stage);
     try{
@@ -110,6 +116,33 @@ namespace Horizon {
      if(Map(entry).TryGetValue("ddraw.dll",out object hash)&&StringComparer.OrdinalIgnoreCase.Equals((string)hash,actual))return;
    throw new IOException("Another graphics mod uses "+wrapper+". dgVoodoo2 and other third-party DirectDraw wrappers are not supported with Horizon. Please uninstall the existing wrapper from this Anarchy Online folder and try again, or choose a separate game folder to keep using both mods.");
   }
+  public sealed class MaterialArchivePin {public string name{get;set;}public long bytes{get;set;}public string sha256{get;set;}}
+  internal static List<MaterialArchivePin> MaterialArchives(){
+   var manifest=Json().Deserialize<Dictionary<string,object>>(App.ResourceText("full-manifest.json"));object parts;
+   return manifest.TryGetValue("materialParts",out parts)?Json().ConvertToType<List<MaterialArchivePin>>(parts):new List<MaterialArchivePin>();
+  }
+  internal static long ClearMaterialDownloads(string root,Action<string,int> progress,IEnumerable<MaterialArchivePin> known=null){
+   string package=GuardUnder(root,Path.Combine(root,"Rubi-Ka Horizon r59 full"));
+   string cache=GuardUnder(package,Path.Combine(package,".ao-vk-downloads"));
+   if(!Directory.Exists(cache))return 0;
+   string marker=GuardUnder(package,Path.Combine(package,".horizon-owned"));
+   if(!File.Exists(marker)||new FileInfo(marker).Length>256||File.ReadAllText(marker)!="Rubi-Ka Horizon r59 full")throw new IOException("Horizon cannot verify ownership of this download folder.");
+   var pins=known??Json().Deserialize<List<MaterialArchivePin>>(App.ResourceText("legacy-material-downloads.json")).Concat(MaterialArchives());
+   long removed=0;
+   using(var setupLock=new FileStream(GuardUnder(root,Path.Combine(root,"horizon-setup.lock")),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None))
+   using(var downloadLock=new FileStream(GuardUnder(cache,Path.Combine(cache,"setup.lock")),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
+    foreach(var group in pins.GroupBy(p=>p.name,StringComparer.OrdinalIgnoreCase)){
+     string name=group.Key;
+      if(string.IsNullOrEmpty(name)||!System.Text.RegularExpressions.Regex.IsMatch(name,@"\A(?:ao-vk-live-[A-Za-z0-9.-]+|horizon-source-textures-[0-9]{3})\.zip\z"))continue;
+     string file=GuardUnder(cache,Path.Combine(cache,name));if(!File.Exists(file))continue;
+     long bytes=new FileInfo(file).Length;var matches=group.Where(p=>p.bytes==bytes).ToList();if(matches.Count==0)continue;
+     progress("Checking saved archive "+name+"…",-1);
+     string sha=Hash(file);if(!matches.Any(p=>p.sha256==sha))continue;
+     File.Delete(file);removed+=bytes;
+    }
+   }
+   return removed;
+  }
   public static async Task Run(string action,string client,string edition,Action<string,int> progress,bool skipMemoryChange=false){
    if(!new[]{"Install","Update","Update existing","Repair","Uninstall","Reset settings"}.Contains(action))throw new ArgumentException("Unknown setup action.");
    if(edition!="lite"&&edition!="full")throw new ArgumentException("Choose Lite or Full HD.");
@@ -158,7 +191,15 @@ namespace Horizon {
        using(var data=new MemoryStream(bytes)){if(Hash(data,data.Length)!=expected)throw new IOException("The Lite tree catalogue does not match its integrity pin.");}
        RefreshCachedFile(package,target,expected,p=>File.WriteAllBytes(p,bytes));continue;
       }
-      string resource=rel.Equals("install-live.ps1",StringComparison.OrdinalIgnoreCase)?"Horizon.InstallLive.ps1":rel.Equals("material-cache.ps1",StringComparison.OrdinalIgnoreCase)?"Horizon.MaterialCache.ps1":rel.Equals("setup-safety.ps1",StringComparison.OrdinalIgnoreCase)?"Horizon.SetupSafety.ps1":null;
+       string resource;
+       switch(rel.ToLowerInvariant()){
+        case "install-live.ps1":resource="Horizon.InstallLive.ps1";break;
+        case "material-cache.ps1":resource="Horizon.MaterialCache.ps1";break;
+        case "material-parts.ps1":resource="Horizon.MaterialParts.ps1";break;
+        case "material-download.ps1":resource="Horizon.MaterialDownload.ps1";break;
+        case "setup-safety.ps1":resource="Horizon.SetupSafety.ps1";break;
+        default:resource=null;break;
+       }
       if(resource!=null){
        // Installer resources are independently verified against the bundled
        // bootstrap. The legacy work bucket keeps existing ZIPs reusable.
@@ -208,6 +249,10 @@ namespace Horizon {
        }catch(Exception ex){File.AppendAllText(Path.Combine(App.StateRoot,"cleanup.log"),ex.Message+Environment.NewLine);}
       }setupLock.Dispose();
      }DeleteOwned(taskRoot,task);
+    }
+    if(!KeepMaterialDownloads&&edition=="full"&&new[]{"Install","Update","Update existing","Repair"}.Contains(action)){
+     try{ClearMaterialDownloads(PackageRoot,preparation);}
+     catch(Exception ex){File.AppendAllText(Path.Combine(App.StateRoot,"cleanup.log"),ex.Message+Environment.NewLine);}
     }
     }catch(Exception ex){File.AppendAllText(report,DateTime.UtcNow.ToString("o")+" ERROR "+ex.Message+Environment.NewLine);throw;}
    });

@@ -24,7 +24,7 @@ namespace Horizon {
    if(!App.RenderingPreview){Width=Math.Min(1280,SystemParameters.WorkArea.Width-32);Height=Math.Min(880,SystemParameters.WorkArea.Height-32);}
    FeatureCards.ItemsSource=FeatureOverview.All(catalog.settings.Any(x=>x.key=="RVK_UiStyle"));
    ArtworkSummary.Text=FeatureOverview.ArtworkSummary();
-   SectionFilter.Items.Insert(1,"Look & atmosphere");
+   SectionFilter.Items.Add("Look & atmosphere");
    try{looks=new StyleProfiles(App.StateRoot);}catch(Exception ex){App.Trace(ex.Message);}
    RefreshLookPicker();UiStylePicker.ItemsSource=new[]{"Original AO","Modern / Cyberpunk"};RefreshExperience();
   }

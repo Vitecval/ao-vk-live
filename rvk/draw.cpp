@@ -1,5 +1,6 @@
 // D3D7 state, Clear, and drawing.
 #include "internal.h"
+#include "tree_detail.h"
 #include "ship_shadow_policy.h"
 #include "lightning_policy.h"
 #include "building_weathering.h"
@@ -487,12 +488,13 @@ void Device::FillFrameLights(FrameLights* fl, bool dump)
     fl->taa[1] = TaaActive() ? m_taaJitter[1] : 0.0f;
     fl->taa[2] = FrameNoise();                   // noise patterns move on each frame (averaged by the TAA)
     fl->taa[3] = float(m_windTimePrev);         // the wind's time last frame (plants' motion vectors)
-    fl->shadowParams[0] = m_shadowValid ? 1.0f : 0.0f;
+    const bool sampleSunShadow = !m_previewFrame && m_shadowValid;
+    fl->shadowParams[0] = sampleSunShadow ? 1.0f : 0.0f;
     // (The moon's shadows come in with its light: at full strength from the first frame they switched on at dusk.)
-    fl->shadowParams[1] = m_shadowValid && m_shadowIsMoon ? (m_skyStyle>.5f?.70f:.8f) * m_shadowStrength * std::min(2.0f * m_moonFade, 1.0f)
+    fl->shadowParams[1] = sampleSunShadow && m_shadowIsMoon ? (m_skyStyle>.5f?.70f:.8f) * m_shadowStrength * std::min(2.0f * m_moonFade, 1.0f)
                                                           : m_shadowStrength;
     // (Unfaded: as the light nears the horizon they fade out by distance from the eye - frame_lights.glsl ShadowStrength.)
-    fl->shadowParams[2] = m_shadowValid ? float(m_cascadeCount) : 0.0f;   // (none: no map - the terrain's shade alone)
+    fl->shadowParams[2] = sampleSunShadow ? float(m_cascadeCount) : 0.0f; // (none: no map - the terrain's shade alone)
     fl->shadowParams[3] = PointShadowStrength();
     // Keep directional shadows readable under a bright sky rather than
     // multiplying the whole shaded surface into a dark silhouette.
@@ -689,7 +691,7 @@ void Device::FillFrameLights(FrameLights* fl, bool dump)
             (c.light.range<=3.f || c.light.range>24.f ||
              (LifeGroundAt(c.light.position.x,c.light.position.z,floor) && c.light.position.y<floor+.45f)) ? 1.f:0.f;
         fl->lights[k].ambient[3] = c.carried > 0.5f ? 1.0f : 0.0f;   // carried by a character (F_CHARACTER draws)
-        uint32_t cube = PointShadowLayer(c.light);
+        uint32_t cube = m_previewFrame ? 0 : PointShadowLayer(c.light);
         fl->lights[k].spot[2] = float(cube);                        // its cube shadow map + 1, 0 = none
         fl->lights[k].spot[3] = cube ? m_pointShadowLights[cube - 1].fade : 0.0f;   // how far its shadow faded in
     }
@@ -1076,7 +1078,7 @@ bool Device::CharacterDraw(uint32_t fvf, uint32_t vertexCount)
 float Device::TessellateDraw(uint32_t primitive, uint32_t fvf, uint32_t vertexCount)
 {
     const bool overPass = !m_rs[d3d::RS_ZWRITEENABLE] && m_rs[d3d::RS_ZFUNC] == d3d::CMP_EQUAL;
-    if (m_tessShape <= 0.0f || !m_tessSupported || !m_drawIsCharacter || primitive != d3d::TriangleList ||
+    if (m_previewFrame || m_tessShape <= 0.0f || !m_tessSupported || !m_drawIsCharacter || primitive != d3d::TriangleList ||
         !(m_rs[d3d::RS_ZWRITEENABLE] || overPass) || !(fvf & d3d::FVF_NORMAL) || vertexCount > 20000)
         return 0.0f;
     float c[3], e[3];
@@ -1991,8 +1993,8 @@ void Device::Clear(uint32_t count, const Rect* rects, uint32_t flags, uint32_t a
         return;
     // D3D clears the given rectangles (or the whole viewport), always clipped to the viewport. (RVK_RenderScale: the
     // game's rectangles are in back-buffer pixels, brought onto the smaller scene.)
-    const bool scaled = m_target == m_scene && SceneScaled();
-    const uint32_t tw = scaled ? m_ldrMain->m_width : m_target->m_width, th = scaled ? m_ldrMain->m_height : m_target->m_height;
+    const bool scaled = HasScaledCoordinates(m_target);
+    const uint32_t tw = scaled ? m_width : m_target->m_width, th = scaled ? m_height : m_target->m_height;
     int32_t vx0 = int32_t(std::min(m_viewport.x, tw));
     int32_t vy0 = int32_t(std::min(m_viewport.y, th));
     int32_t vx1 = int32_t(std::min(m_viewport.x + m_viewport.width, tw));
@@ -2009,7 +2011,7 @@ void Device::Clear(uint32_t count, const Rect* rects, uint32_t flags, uint32_t a
         if (c.right <= c.left || c.bottom <= c.top)
             continue;
         if (scaled) {
-            c = SceneRect(c);
+            c = ScaleTargetRect(m_target, c);
             c.right = std::min(c.right, int32_t(m_target->m_width));
             c.bottom = std::min(c.bottom, int32_t(m_target->m_height));
         }
@@ -2067,10 +2069,8 @@ void Device::CopyTexture(Texture* dst, const Rect* dstRect, Texture* src, const 
     Rect d = dstRect ? *dstRect : Rect{0, 0, int32_t(dst->m_width), int32_t(dst->m_height)};
     // RVK_RenderScale: the game's rectangles on the back buffer are in its pixels; the scene standing in for it is
     // smaller (the blit scales).
-    if (SceneScaled()) {
-        if (src == m_scene && srcRect) s = SceneRect(s);
-        if (dst == m_scene && dstRect) d = SceneRect(d);
-    }
+    if (srcRect && HasScaledCoordinates(src)) s = ScaleTargetRect(src, s);
+    if (dstRect && HasScaledCoordinates(dst)) d = ScaleTargetRect(dst, d);
     blit.srcOffsets[0] = {s.left, s.top, 0};
     blit.srcOffsets[1] = {s.right, s.bottom, 1};
     blit.dstOffsets[0] = {d.left, d.top, 0};
@@ -2145,8 +2145,9 @@ void Device::ViewportState(VkViewport* vp, VkRect2D* scissor) const
 {
     // RVK_RenderScale: the game's viewport is in back-buffer pixels; the scene is smaller (the half-pixel shift of
     // D3D's pixel centres stays half a scene pixel, as in the passes that draw into the scene themselves).
-    const bool scaled = m_target == m_scene && SceneScaled();
-    const float kx = scaled ? SceneScaleX() : 1.0f, ky = scaled ? SceneScaleY() : 1.0f;
+    const bool scaled = HasScaledCoordinates(m_target);
+    const float kx = scaled ? float(m_target->m_width) / float(m_width) : 1.0f;
+    const float ky = scaled ? float(m_target->m_height) / float(m_height) : 1.0f;
     vp->x = float(m_viewport.x) * kx + 0.5f;
     vp->y = float(m_viewport.y + m_viewport.height) * ky + 0.5f;
     vp->width = float(m_viewport.width) * kx;
@@ -2155,7 +2156,7 @@ void Device::ViewportState(VkViewport* vp, VkRect2D* scissor) const
     vp->maxDepth = m_viewport.maxZ;
     uint32_t w = m_target->m_width, h = m_target->m_height;
     if (scaled) {
-        Rect r = SceneRect({int32_t(m_viewport.x), int32_t(m_viewport.y), int32_t(m_viewport.x + m_viewport.width),
+        Rect r = ScaleTargetRect(m_target, {int32_t(m_viewport.x), int32_t(m_viewport.y), int32_t(m_viewport.x + m_viewport.width),
                             int32_t(m_viewport.y + m_viewport.height)});
         uint32_t sx = std::min(uint32_t(r.left), w), sy = std::min(uint32_t(r.top), h);
         *scissor = {{int32_t(sx), int32_t(sy)}, {std::min(uint32_t(r.right), w) - sx, std::min(uint32_t(r.bottom), h) - sy}};
@@ -2165,10 +2166,15 @@ void Device::ViewportState(VkViewport* vp, VkRect2D* scissor) const
     *scissor = {{int32_t(sx), int32_t(sy)}, {std::min(m_viewport.width, w - sx), std::min(m_viewport.height, h - sy)}};
 }
 
-// A rectangle in back-buffer pixels on the scene's (RVK_RenderScale): every scene pixel it touches.
-Device::Rect Device::SceneRect(const Rect& r) const
+bool Device::HasScaledCoordinates(const Texture* target) const
 {
-    const float kx = SceneScaleX(), ky = SceneScaleY();
+    return target == m_previewTarget || (target == m_scene && SceneScaled());
+}
+
+// Include every target pixel touched by the rectangle in back-buffer coordinates.
+Device::Rect Device::ScaleTargetRect(const Texture* target, const Rect& r) const
+{
+    const float kx = float(target->m_width) / float(m_width), ky = float(target->m_height) / float(m_height);
     return {int32_t(std::floor(float(r.left) * kx)), int32_t(std::floor(float(r.top) * ky)),
             int32_t(std::ceil(float(r.right) * kx - 1e-3f)), int32_t(std::ceil(float(r.bottom) * ky - 1e-3f))};
 }
@@ -3269,9 +3275,11 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
         dt.leaf[2] = m_drawLeaves->centre[2];
         dt.leaf[3] = m_drawLeaves->kind == Canopy::Palm ? -m_drawLeaves->radius : m_drawLeaves->radius;
         dt.leafSet[0] = m_drawLeaves->first;
-        dt.leafSet[1] = m_drawLeafCount | m_drawLeafFall << 16 | (m_drawLeaves->art ? 0x80000000u : 0u) | (m_drawLeaves->distant ? 0x40000000u:0u);   // (bit 31:
-                                                 // our own canopy - its cards fade out, ffp.vert)
-        dt.leafSet[2] = m_drawLeaves->count;
+        dt.leafSet[1] = m_drawLeafCount | m_drawLeafFall << 16 | m_drawLeafCoverage << 22 |
+            (m_drawLeaves->art ? 0x80000000u : 0u) | (m_drawLeaves->distant ? 0x40000000u : 0u);
+        const float appearance=foliage::CanopyAppearance(m_frameClock,m_drawLeaves->appearedAt,m_leaf.smooth);
+        dt.leafSet[2] = m_drawLeaves->count | (uint32_t(std::lround(appearance*255.f))<<16) |
+            (m_leaf.smooth ? 0x01000000u : 0u);
         std::memcpy(&dt.leafSet[3], &m_drawLeafGround, 4);
     }
     VkDeviceSize prevPositionsOffset = 0, prevPositionsBytes = 0;   // binding 8 (animated meshes' last positions)
@@ -3409,6 +3417,8 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
     // drawn after all base passes) takes its relief from its chunk's.
     m_drawBumpBase = nullptr;
     const bool combinedTerrain = terrain && IsCombinedTerrainPass();
+    const bool submittedTerrain = terrain && !m_native.drawing && !m_native.on && m_skyPlayfield &&
+        m_drawVisualKind == uint32_t(VisualKind::Terrain) && m_native.codes && m_native.ground;
     if (combinedTerrain && !m_native.drawing) {
         Texture* base = m_textures[1];           // stage 0 is the lightmap, not the material
         if (m_pixelLighting && ((m_normalMaps && base->m_normalMap) || (m_pbr.enabled && base->m_ormMap) || m_terrainHD > 0.0f || m_sharedTerrain > 0.0f))
@@ -3492,10 +3502,9 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
             }
         }
     }
-    if (terrain && SharedGroundPlus() && !m_native.drawing && m_native.codes && m_native.ground &&
-        dt.terrainAt[3] > 0.0f) {
-        // Original positions/indices/alpha stay intact. Fetch HD tiles by world
-        // position, independently of each near tile or far composite's UVs.
+    if (submittedTerrain && (combinedTerrain || m_drawTerrainBase || dt.terrainAt[3] > 0.0f)) {
+        // Sample the same cells in near tiles, transition tiles, and the far
+        // composite. The original draw still owns geometry, alpha and lightmaps.
         dt.terrain[0] = 1.0f / m_native.ground->cellX;
         const uint32_t codes = BindlessImage(m_native.codes) + 1;
         const uint32_t maps = m_native.maps ? BindlessImage(m_native.maps) + 1 : 0;
@@ -3505,6 +3514,7 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
         dt.terrain[3] = 0.0f;
         std::memcpy(&dt.terrainAt[0], &means, 4);
         dt.terrainAt[1] = 1.0f; // native materials on the original AO surface
+        dt.terrainAt[3] = !combinedTerrain && m_drawTerrainBase ? kTerrainBase : kTerrainLight;
     }
     uint32_t carrier = m_external ? 0 : CarriedLight(fvf, m_drawGpu ? nullptr : vertices, vertexCount, layout.stride);
     // The texture's own normal map (F_NORMALMAP), when it is the surface (stage 0, plain coordinates) of a per-pixel

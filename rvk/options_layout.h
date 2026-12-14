@@ -2,11 +2,28 @@
 #include "settings_presentation.h"
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <set>
 #include <string>
 #include <vector>
 
 namespace rvk::settings::menu {
+// Keep the preset IDs used by the renderer and saved Horizon selections.
+inline uint32_t PresetMenuIndex(uint32_t position, uint32_t count) {
+    if (count != 7) return position;
+    constexpr std::array<uint32_t,7> order={0,1,2,3,5,4,6};
+    return position < order.size() ? order[position] : position;
+}
+inline uint32_t PresetMenuPosition(uint32_t index, uint32_t count) {
+    for (uint32_t pos=0;pos<count;++pos) if (PresetMenuIndex(pos,count)==index) return pos;
+    return index;
+}
+inline const char* PresetLabel(const char* name) {
+    if (std::strcmp(name,"High Upscaled")==0) return "High (Upscaled)";
+    if (std::strcmp(name,"Ultra Upscaled")==0) return "Ultra (Upscaled)";
+    return name;
+}
+
 inline constexpr const char* categories[]={"General","Display & performance","World & distance","Terrain & rocks","Plants",
     "Lighting & shadows","Sky & sunlight","Water","Weather","Textures & materials","World activity","Colour & effects","Audio","Advanced"};
 struct Entry {const char* key;const char* label;const char* section;const char* parent;};
@@ -20,7 +37,7 @@ inline const char* Parent(const Entry& e){
 }
 inline int OwnCategory(const Entry& e){
     const auto k=e.key,s=e.section;
-    if(is(k,"RVK_RenderBg")||is(k,"RVK_PerfHud")||is(k,"RVK_UiRate")||is(k,"RVK_Aniso")||is(s,"Anti-aliasing"))return 1;
+    if(is(k,"RVK_RenderBg")||is(k,"RVK_TabPreview")||is(k,"RVK_PerfHud")||is(k,"RVK_UiRate")||is(k,"RVK_Aniso")||is(s,"Anti-aliasing"))return 1;
     if(is(k,"RVK_DetailRange")||is(k,"RVK_ViewRange")||is(k,"RVK_FarScenery")||is(k,"RVK_ImmersiveShips"))return 2;
     if(is(s,"Terrain")||SharedGroundLabel(k)||is(k,"RVK_TerraBlend")||is(k,"RVK_EnhancedRocks")||is(k,"RVK_TerrainHD"))return 3;
     if(is(s,"Plants"))return 4;
@@ -76,8 +93,9 @@ inline int Rank(const Entry& e){
 }
 inline std::vector<Row> Rows(const std::vector<Entry>& all,int category,const std::set<std::string>& collapsed={}){
     std::vector<size_t> candidates;for(size_t i=0;i<all.size();++i)if(Category(all,i)==category)candidates.push_back(i);
+    const auto sortTitle=[](const Entry& e){return is(e.key,"RVK_TabPreview")?"Render in Background (preview)":Title(e);};
     std::stable_sort(candidates.begin(),candidates.end(),[&](size_t a,size_t b){
-        if(Rank(all[a])!=Rank(all[b]))return Rank(all[a])<Rank(all[b]);return std::strcmp(Title(all[a]),Title(all[b]))<0;});
+        if(Rank(all[a])!=Rank(all[b]))return Rank(all[a])<Rank(all[b]);return std::strcmp(sortTitle(all[a]),sortTitle(all[b]))<0;});
     std::vector<Row> out;std::vector<bool> visited(all.size());
     auto append=[&](auto&& self,size_t i,unsigned depth)->void{
         if(visited[i]||depth>8)return;visited[i]=true;out.push_back({i,depth});

@@ -201,6 +201,7 @@ void Device::CanopyParams(uint32_t primitive, uint32_t fvf, const FvfLayout& lay
     m_drawLeafKey = 0;
     m_drawLeafCount = 0;
     m_drawLeafFall = 0;
+    m_drawLeafCoverage = 255;
     if ((!m_leaf.on && m_crownShade <= 0.0f) || m_external || m_drawGpu || !m_drawMesh || !m_leafPipelines[0] ||
         !m_drawMeshStatic || m_drawMesh->firstFrame + 2 > m_frameNumber || m_target != m_scene)
         return;
@@ -277,7 +278,10 @@ void Device::CanopyParams(uint32_t primitive, uint32_t fvf, const FvfLayout& lay
     m_drawLeaves = &set;
     m_drawLeafKey = key;
     set.distant=m_leaf.distant&&(set.art||m_leaf.volume)&&m_treePreviewCanopy.count(m_drawMesh->geo);
-    m_drawLeafCount = foliage::DetailCount(set.count,dist,m_leaf.distance,set.distant);
+    const float budget=foliage::DetailBudget(set.count,dist,m_leaf.distance,set.distant,m_leaf.smooth);
+    m_drawLeafCount=uint32_t(m_leaf.smooth ? std::ceil(budget) : budget);
+    if (m_leaf.smooth && m_drawLeafCount)
+        m_drawLeafCoverage=uint32_t(std::lround((budget-float(m_drawLeafCount-1))*255.f));
     // Falling leaves: a few slots a tree (one a shrub), each now and then a leaf drifting down (ffp.vert FallingLeaf).
     if (m_drawLeafCount && m_leaf.fall > 0.0f && !set.art) {   // (our own canopy: a whole sprig would fall - later)
         m_drawLeafFall = std::min<uint32_t>(uint32_t(std::lround((set.kind == Canopy::Shrub ? 1.0f : 5.0f) * m_leaf.fall * keep)), 60u);
@@ -461,6 +465,7 @@ bool Device::BakeLeaves(LeafSet& set, uint32_t primitive, const FvfLayout& layou
     Texture* tex = m_textures[0];
     FreeLeaves(set);
     set.baked = true;
+    set.appearedAt = m_frameClock;
     set.texVersion = tex->m_alphaVersion;
     set.settingsVersion = m_leafVersion;
     const auto& mask = tex->m_alphaMask;
@@ -817,7 +822,8 @@ void Device::DrawLeafShadows(VkCommandBuffer cmd)
             d2 += d * d;
         }
         const float keep = std::clamp((reach - std::sqrt(d2)) / (0.5f * reach), 0.0f, 1.0f);
-        const uint32_t count = foliage::DetailCount(set.count,std::sqrt(d2),m_leaf.distance,set.distant);
+        const uint32_t count = uint32_t(foliage::DetailBudget(set.count,std::sqrt(d2),m_leaf.distance,set.distant,m_leaf.smooth) *
+            foliage::CanopyAppearance(m_frameClock,set.appearedAt,m_leaf.smooth));
         if (!count)
             continue;
         if (!bound) {

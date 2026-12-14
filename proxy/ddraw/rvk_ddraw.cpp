@@ -224,7 +224,10 @@ void RvkState::SetWindow(HWND hwnd)
     if (!hwnd || !IsWindow(hwnd))
         return;
     InputAttach(hwnd); // observe minimize/restore before the first presented frame
-    if (window != hwnd) InputClearPresentationWindow(window);
+    if (window != hwnd) {
+        InputClearPresentationWindow(window);
+        nextPreview = 0;
+    }
     window = hwnd;
     AssociateBackendWindow(hwnd);
     if (device && device->Window() != hwnd) {
@@ -418,8 +421,28 @@ bool RvkState::Frame()
 {
     if(rvk::presentation::InsideWindowCallback())return false;
     rnative::randyinit::DrainPendingResize();
-    if (device && window && !device->InFrame() && WindowDrawable())
+    if (device && window && !device->InFrame())
     {
+        namespace policy = rvk::presentation;
+        const bool drawable = WindowDrawable();
+        bool previewRequested = false;
+        if (!drawable) {
+            previewRequested = policy::PreviewRequested(presentationSuspendedForFocus,
+                rvk_settings::Get("RVK_TabPreview") != 0, (GetAsyncKeyState(VK_MENU) & 0x8000) != 0,
+                (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0);
+        }
+        const uint64_t now = GetTickCount64();
+        if (!previewRequested) nextPreview = 0;
+        if (!drawable) {
+            if (!previewRequested) return false;
+            if (nextPreview == 0) nextPreview = now + GetCurrentProcessId() % 91;
+            if (now < nextPreview) return false;
+            nextPreview = now + policy::PreviewIntervalMs;
+            previewFrame = true;
+            device->BeginFrame(true);
+            return true;
+        }
+        previewFrame = false;
         static uint64_t contextSerial=0;static int previousContext=-1;
         const int context=rvk::presentation::LightingContext(RenderingSessionState(),previousContext,contextSerial==deviceSerial);
         if(contextSerial!=deviceSerial||context!=previousContext){
@@ -447,8 +470,17 @@ void RvkState::Present()
     rnative::HangBeat();                         // the game still runs normally while graphics are suspended
     rvk_settings::PollIni(device);              // background clients must still notice the option being disabled
     SoundFrame(RenderingSessionState()==2);
+    if (previewFrame) {
+        previewFrame = false;
+        if (device->InFrame()) {
+            ++presentCount;
+            device->EndFrame();
+        }
+        return;
+    }
     if (!WindowDrawable()) {
         if (device->InFrame()) device->EndFrame();   // finish work begun before minimization, once
+        device->ResetFrameTiming();
         // Avoid a busy game loop now that GPU presentation no longer paces it.
         // The game still handles simulation, networking and messages between calls.
         if (rvk_settings::Get("RVK_RenderBg") == 0) Sleep(16);

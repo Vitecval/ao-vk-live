@@ -50,7 +50,7 @@ void LoadLuts(rvk::ThreadedDevice* device);         // randy-vk-day/night.cube n
 void PollIni(rvk::ThreadedDevice* device);          // once a frame: randy-vk.ini edited by hand -> its changes applied
 void LogAll();
 const char* IniPath();                              // randy-vk.ini (other sections: [Particles])
-// Presets: 0 Original, 1 Classic+, 2 Modern, 3 Ultra; Current: the one the settings match, -1 custom.
+// Query the preset count and names. Current returns the matching preset or -1 for custom.
 uint32_t PresetCount();
 const char* PresetName(uint32_t i);
 bool PresetApply(uint32_t i);

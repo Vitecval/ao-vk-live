@@ -132,6 +132,7 @@ foreach ($target in $targets) {
 $assetHashes = @{}
 $newAssetHashes = @{}
 $oldAssetHashes = @{}
+$keptPreparedAssets = @{}
 if ($receipt -and $receipt.assets) {
     foreach ($item in $receipt.assets.PSObject.Properties) {
         $oldAssetHashes[$item.Name] = [string]$item.Value
@@ -157,6 +158,11 @@ foreach ($relative in $assetHashes.Keys) {
     $target = Join-Path $client $relative
     $newHash = $newAssetHashes[$relative]
     $oldHash = $oldAssetHashes[$relative]
+    if (!$Uninstall -and !$newHash -and $manifest.PSObject.Properties['localMaterialCache'] -and $manifest.localMaterialCache -eq $true -and
+        $relative -cmatch '^randy-vk/cache/materials/(?:[a-f0-9]{16}\.rvkm|(?:bindings|recipes|tree-recipes)\.tsv)$') {
+        $keptPreparedAssets[$relative]=$oldHash
+        continue
+    }
     $fileSpecs[$target] = @{ relative = $relative; hash = $newHash; oldHash = $oldHash; asset = $true; retire = (!$newHash -and !$Uninstall) }
     $targets.Add($target)
 }
@@ -391,32 +397,6 @@ foreach ($target in $targets) {
         }
     }
 }
-if ($manifest.materialParts) {
-    . (Join-Path $PSScriptRoot 'material-parts.ps1')
-    $neededAssets = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
-    foreach ($target in $changingTargets) {
-        $spec=$fileSpecs[$target]
-        if ($spec.asset -and !$spec.retire) { $null=$neededAssets.Add([string]$spec.relative) }
-    }
-    Expand-AoMaterialParts $package $manifest $client $ProgressCallback $neededAssets
-}
-$verifiedSourceFiles = 0
-foreach ($target in $targets) {
-    $spec = $fileSpecs[$target]
-    $verifiedSourceFiles++
-    if ($ProgressCallback -and $verifiedSourceFiles % 128 -eq 1) { & $ProgressCallback "Verifying textures and files: $verifiedSourceFiles / $($targets.Count)" -1 }
-    if ($spec.asset -and !$spec.generated -and !$spec.retire -and !$spec.unchanged -and (Get-AoSetupHash (Join-Path $package $spec.relative)) -ine $spec.hash) {
-        throw "Package integrity check failed for $($spec.relative)."
-    }
-}
-# Leave byte-identical DLLs in place, including a shared loader used by an unrelated installation.
-foreach ($target in $unchangedTargets) {
-    if ($fileSpecs[$target].asset) { continue } # No write is made to verified unchanged artwork.
-    $name = Split-Path -Leaf $target
-    if ((Get-AoSetupHash $target) -ine $fileSpecs[$target].hash) {
-        throw 'A graphics file changed during the preflight checks. Try the update again.'
-    }
-}
 # Prepare mandatory pipelines explicitly during installation, never in the first
 # populated scene. Only source-built code is shipped; the cache stays on this GPU.
 if ($manifest.cacheWarmup) {
@@ -437,8 +417,28 @@ if ($manifest.cacheWarmup) {
     $warmLog=Join-Path $warmFolder ('gpu-'+$warmToken+'.log')
     $warmError=Join-Path $warmFolder ('gpu-'+$warmToken+'.error.log')
     $warmArgs='--cache "'+($cacheArgument -replace '(\\+)$','$1$1')+'"'
+    if ($warm.PSObject.Properties['reuseFormat'] -and $warm.reuseFormat -eq 1) {
+        $rendererHash = [string]$manifest.addon.'ao-vk.dll'
+        if ($rendererHash -cnotmatch '^[a-f0-9]{64}$') { throw 'Invalid renderer hash for GPU preparation.' }
+        $warmArgs += ' --renderer ' + $rendererHash
+        $settings = Join-Path $client 'randy-vk.ini'
+        if (Test-Path -LiteralPath $settings -PathType Leaf) {
+            Assert-AoSetupPath $settings
+            $display = [regex]::Match([IO.File]::ReadAllText($settings),'(?im)^\[Display\][^\r\n]*\r?\n(?<body>[^\[]*)')
+            $gpu = [regex]::Match($display.Groups['body'].Value,'(?im)^[ \t]*GPU[ \t]*=[ \t]*(?<id>[a-z0-9:-]{1,63})[ \t]*\r?$').Groups['id'].Value
+            if ($gpu) { $warmArgs += ' --gpu ' + $gpu }
+        }
+    }
     $warmProcess=Start-AoSetupHelper $helper $warmArgs $warmLog $warmError $ProgressCallback
     Wait-AoSetupHelper $warmProcess $warmLog $warmError 'Preparing graphics pipelines on this GPU' $ProgressCallback
+}
+# Leave byte-identical DLLs in place, including a shared loader used by an unrelated installation.
+foreach ($target in $unchangedTargets) {
+    if ($fileSpecs[$target].asset) { continue } # No write is made to verified unchanged artwork.
+    $name = Split-Path -Leaf $target
+    if ((Get-AoSetupHash $target) -ine $fileSpecs[$target].hash) {
+        throw 'A graphics file changed during the preflight checks. Try the update again.'
+    }
 }
 Assert-AoClientClosed
 if ($ProgressCallback) { & $ProgressCallback 'Installing verified files safely...' -1 }
@@ -466,19 +466,37 @@ if ($preserveMeshIndex) {
     }
     $record.assets = $recordAssets
 }
+if ($keptPreparedAssets.Count) {
+    $recordAssets=@{}
+    foreach ($item in $record.assets.PSObject.Properties) { $recordAssets[$item.Name]=$item.Value }
+    foreach ($relative in $keptPreparedAssets.Keys) { $recordAssets[$relative]=$keptPreparedAssets[$relative] }
+    $record.assets=$recordAssets
+}
 $targets += $receiptPath
 try {
-    $stagingFiles = 0
+    $directStages=@{}
+    $completedAssets=@{}
     foreach ($target in $targets) {
-        $stagingFiles++
-        if ($ProgressCallback -and $stagingFiles % 128 -eq 1) { & $ProgressCallback "Preparing installation: $stagingFiles / $($targets.Count)" -1 }
-        $name = Split-Path -Leaf $target
-        if (!(Test-Path -LiteralPath (Split-Path -Parent $target))) {
-            New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
-        }
-        $temp = Join-Path (Split-Path -Parent $target) ('.' + $name + '.installing-' + [guid]::NewGuid().ToString('N'))
-        if ($fileSpecs[$target].retire) { $staged.Add($null); continue }
+        $spec=$fileSpecs[$target]
+        if ($spec.retire) { $staged.Add($null); continue }
+        $name=Split-Path -Leaf $target
+        $parent=Split-Path -Parent $target
+        $temp=Join-Path $parent ('.'+$name+'.installing-'+[guid]::NewGuid().ToString('N'))
         $staged.Add($temp)
+        if($spec.asset -and !$spec.generated){$directStages[$spec.relative]=$temp}
+    }
+    if ($manifest.materialParts -and $directStages.Count) {
+        . (Join-Path $PSScriptRoot 'material-parts.ps1')
+        Expand-AoMaterialParts $package $manifest $client $ProgressCallback $directStages $completedAssets $assetVerified
+    }
+    for ($i=0;$i -lt $targets.Count;$i++) {
+        $target=$targets[$i]
+        if ($ProgressCallback -and $i % 128 -eq 0) { & $ProgressCallback "Preparing installation: $($i+1) / $($targets.Count)" -1 }
+        $temp=$staged[$i]
+        if (!$temp) { continue }
+        $parent=Split-Path -Parent $target
+        Assert-AoSetupPath $parent
+        [IO.Directory]::CreateDirectory($parent) | Out-Null
         $preparedHash = $null
         if ($target -ieq $receiptPath) {
             [IO.File]::WriteAllText($temp, ($record | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
@@ -488,6 +506,8 @@ try {
             [IO.File]::WriteAllBytes($temp, $fileSpecs[$target].bytes)
             $preparedHash = (Get-AoSetupHash $temp)
             if ($preparedHash -ine $fileSpecs[$target].hash) { throw 'Executable memory-patch staging verification failed.' }
+        } elseif ($completedAssets.ContainsKey([string]$fileSpecs[$target].relative)) {
+            $preparedHash=$completedAssets[$fileSpecs[$target].relative]
         } else {
             Copy-Item -LiteralPath (Join-Path $package $fileSpecs[$target].relative) -Destination $temp
             $preparedHash = if ($fileSpecs[$target].asset -and $null -ne $assetVerified) {

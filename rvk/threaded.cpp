@@ -387,10 +387,11 @@ VkResult ThreadedDevice::WaitForPresentation()
 // ---------------------------------------------------------------------------------------------------
 // Frames and synchronous calls
 
-void ThreadedDevice::BeginFrame()
+void ThreadedDevice::BeginFrame(bool preview)
 {
     CheckWorkerFailed();
     m_inFrame = true;
+    m_previewFrame = preview;
     // The previous frame's time spent on this (the game) thread inside the renderer's call path.
     uint64_t callerNs = m_callerNs, records = m_frameRecords, bytes = m_frameBytes, repeats = m_frameRepeats;
     m_callerNs = 0;
@@ -427,12 +428,12 @@ void ThreadedDevice::BeginFrame()
     }
     DrawStats draws = m_drawStats;
     m_drawStats = {};
-    Enqueue([this, callerNs, records, bytes, repeats, sections, draws](const uint8_t*) {
+    Enqueue([this, callerNs, records, bytes, repeats, sections, draws, preview](const uint8_t*) {
         m_device.ProfileAddCaller(double(callerNs) * 1e-6);
         m_device.ProfileAddCallerQueue(records, bytes, repeats);
         m_device.ProfileAddCallerDraws(draws.copied, draws.vertexBytes, draws.shared, draws.skinned, draws.indexBytes,
                                        draws.retained, draws.handles);
-        m_device.BeginFrame();
+        m_device.BeginFrame(preview);
         for (uint32_t i = 0; i < sections.n; ++i)   // after BeginFrame: its log (if due) has gone out
             m_device.ProfileCpuAddMs(sections.s[i].first, sections.s[i].second);
     });
@@ -450,13 +451,14 @@ void ThreadedDevice::EndFrame()
     CheckWorkerFailed();
     m_inFrame = false;
     auto now = std::chrono::steady_clock::now();     // profiling: the game thread's whole frame
-    if (m_lastEndFrame.time_since_epoch().count()) {
+    if (!m_previewFrame && m_lastEndFrame.time_since_epoch().count()) {
         const double ms = std::chrono::duration<double, std::milli>(now - m_lastEndFrame).count();
         AddGameSection("game thread frame", ms);
         Device::LiveSmooth(m_liveFrameMs, ms);
         m_device.m_fgCpuProductionMs.store(float(std::max(0.0, ms - m_previousFrameWaitMs)), std::memory_order_relaxed);
     }
-    m_lastEndFrame = now;
+    if (m_previewFrame) ResetFrameTiming();
+    else m_lastEndFrame = now;
     Enqueue([this](const uint8_t*) {
         m_device.EndFrame();
         m_framesDone.fetch_add(1, std::memory_order_release);

@@ -4,10 +4,13 @@ $env:PSModulePath = (@($setupModules) + @($env:PSModulePath -split ';' | Where-O
 . (Join-Path $PSScriptRoot 'material-download.ps1')
 . (Join-Path $PSScriptRoot 'setup-safety.ps1')
 function Test-AoMaterialNeeded([string]$Relative,[string]$Package,$RequiredAssets,$PinnedHashes) {
-    if ($null -ne $RequiredAssets -and !$RequiredAssets.Contains($Relative)) { return $false }
+    if ($null -ne $RequiredAssets -and !$RequiredAssets.ContainsKey($Relative)) { return $false }
     return (Get-AoSetupHash (Join-Path $Package $Relative)) -ine $PinnedHashes[$Relative]
 }
-function Test-AoMaterialMember($Part, [string]$Relative) {
+function Test-AoMaterialMember($Part, [string]$Relative, [bool]$SourceOnly) {
+    if ($SourceOnly) {
+        return ($Relative -cmatch '^randy-vk/packs/ao-(modern-icc|icc-enhanced-original|cyber-icc|cyber-characters|cyber-world|penumbra-078|reworked-characters)/[A-Za-z0-9_-]+\.png$')
+    }
     if (Test-AoPublicMaterialPart $Part) {
         # Public overlays contain PNGs only. Manifests/licenses remain in the
         # small bootstrap; neither another pack nor a cache payload is allowed.
@@ -21,8 +24,9 @@ function Test-AoMaterialMember($Part, [string]$Relative) {
     }
     return ($Relative -match '^randy-vk/(packs/ao-((modern|cyber)-icc|icc-enhanced-original|cyber-characters|cyber-world)/[A-Za-z0-9_-]+\.png|cache/materials/[a-f0-9]{16}\.rvkm)$')
 }
-function Expand-AoMaterialParts($Package, $Manifest, [string]$Client = '', [scriptblock]$ProgressCallback, $RequiredAssets = $null) {
+function Expand-AoMaterialParts($Package, $Manifest, [string]$Client, [scriptblock]$ProgressCallback, $Stages, $Completed, $AssetVerified) {
     if (!$Manifest.materialParts) { return }
+    $sourceOnly=$Manifest.PSObject.Properties['materialDelivery'] -and $Manifest.materialDelivery -ceq 'source-png-v1'
     Assert-AoSetupPath $Package
     $pinnedHashes = @{}
     foreach ($entry in $Manifest.assets.PSObject.Properties) { $pinnedHashes[$entry.Name] = [string]$entry.Value }
@@ -47,7 +51,7 @@ function Expand-AoMaterialParts($Package, $Manifest, [string]$Client = '', [scri
         if ($part.sha256 -notmatch '^[a-f0-9]{64}$') { throw 'Invalid material package descriptor.' }
         Assert-AoMaterialRelease $Manifest $part
         if ((Test-AoPublicMaterialPart $part) -and !$Manifest.artworkLicense) { throw 'Public material overlays require the pinned Setup artwork license.' }
-        if (!(Test-AoPublicMaterialPart $part) -and $part.name -notmatch '^ao-vk-live-[A-Za-z0-9.-]+-materials-[0-9]+\.zip$') { throw 'Invalid material package descriptor.' }
+        if (!$sourceOnly -and !(Test-AoPublicMaterialPart $part) -and $part.name -notmatch '^ao-vk-live-[A-Za-z0-9.-]+-materials-[0-9]+\.zip$') { throw 'Invalid material package descriptor.' }
         if (!$identities.Add([string]$part.name)) { throw 'Duplicate material package descriptor.' }
         if ((Test-AoPublicMaterialPart $part) -and @($part.notices.PSObject.Properties | Where-Object { $null -ne $_ }).Count) { throw 'Public material archives contain PNG files only; their license belongs in Setup.' }
         foreach ($notice in @($part.notices.PSObject.Properties)) {
@@ -58,9 +62,9 @@ function Expand-AoMaterialParts($Package, $Manifest, [string]$Client = '', [scri
         foreach ($relative in $part.files) {
             $checkedMembers++
             if ($checkedMembers % 256 -eq 1) { Write-AoMaterialProgress "Checking HD texture list: $checkedMembers files ($($part.name))" -1 $ProgressCallback }
-            if (!(Test-AoMaterialMember $part ([string]$relative)) -or !$members.Add([string]$relative) -or $pinnedHashes[$relative] -notmatch '^[a-f0-9]{64}$') { throw 'Invalid or duplicate pinned material member.' }
+            if (!(Test-AoMaterialMember $part ([string]$relative) $sourceOnly) -or !$members.Add([string]$relative) -or $pinnedHashes[$relative] -notmatch '^[a-f0-9]{64}$') { throw 'Invalid or duplicate pinned material member.' }
         }
-        if (!@($part.files | Where-Object { Test-AoMaterialNeeded ([string]$_) $Package $RequiredAssets $pinnedHashes }).Count) { continue }
+        if (!@($part.files | Where-Object { Test-AoMaterialNeeded ([string]$_) $Package $Stages $pinnedHashes }).Count) { continue }
         $pending += $part
         $unpackedBytes += [long]$part.unpackedBytes
         Write-AoMaterialProgress 'Checking saved Full HD packs...' -1 $ProgressCallback
@@ -76,7 +80,7 @@ function Expand-AoMaterialParts($Package, $Manifest, [string]$Client = '', [scri
         Write-AoMaterialProgress 'Existing HD textures verified; no material download or unpacking is needed.' -1 $ProgressCallback
         return
     }
-    Assert-AoMaterialSpace $Package $Client ($downloadBytes + $unpackedBytes) ([long]$Manifest.installBytes)
+    Assert-AoMaterialSpace $Package $Client ($downloadBytes) ([long]$Manifest.installBytes)
     Write-Host ('Full HD: {0} material packs; {1:N2} GiB to download; {2:N2} GiB to prepare.' -f $pending.Count, ($downloadBytes / 1GB), ($unpackedBytes / 1GB))
     $index = 0
     foreach ($part in $pending) {
@@ -87,61 +91,43 @@ function Expand-AoMaterialParts($Package, $Manifest, [string]$Client = '', [scri
     foreach ($part in $pending) {
         $allowed = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
         foreach ($relative in $part.files) {
-            if (!(Test-AoMaterialMember $part ([string]$relative)) -or !$allowed.Add($relative)) { throw 'Invalid or duplicate material member.' }
+            if (!(Test-AoMaterialMember $part ([string]$relative) $sourceOnly) -or !$allowed.Add($relative)) { throw 'Invalid or duplicate material member.' }
         }
-        $needed = @($part.files | Where-Object { Test-AoMaterialNeeded ([string]$_) $Package $RequiredAssets $pinnedHashes })
+        $needed = @($part.files | Where-Object { Test-AoMaterialNeeded ([string]$_) $Package $Stages $pinnedHashes })
         foreach ($notice in @($part.notices.PSObject.Properties)) { if ($notice) { $null = $allowed.Add($notice.Name) } }
         if (!$needed.Count) { continue } # Installer separately verifies every decoded asset hash.
         $neededSet=New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
         foreach ($relative in $needed) { $null=$neededSet.Add($relative) }
         $archive = $archives[$part.name]
         Write-AoMaterialProgress "Preparing verified HD textures: $($part.name)" -1 $ProgressCallback
-        $stage = Join-Path $Package ('.material-stage-' + [guid]::NewGuid().ToString('N'))
-        $root = [IO.Path]::GetFullPath($stage) + '\'
-        New-Item -ItemType Directory -Path $stage | Out-Null
-        $zip = $null
+        $zip = [IO.Compression.ZipFile]::OpenRead($archive)
         try {
-            $zip = [IO.Compression.ZipFile]::OpenRead($archive)
-            $found = @{}
+            $found = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
             $prepared = 0
             foreach ($entry in $zip.Entries) {
                 $prepared++
-                if ($prepared % 64 -eq 1) { Write-AoMaterialProgress "Preparing HD textures: $prepared / $($allowed.Count)" ([Math]::Min(100,[int](100.0*$prepared/$allowed.Count))) $ProgressCallback }
+                if ($prepared % 64 -eq 1) { Write-AoMaterialProgress "Staging HD textures: $prepared / $($allowed.Count)" -1 $ProgressCallback }
                 $relative = $entry.FullName.Replace('\','/')
                 $expectedHash = if ($part.notices.$relative) { [string]$part.notices.$relative } else { $pinnedHashes[$relative] }
-                if (!$allowed.Contains($relative) -or !$expectedHash -or $found.ContainsKey($relative)) { throw 'Unexpected or duplicate companion archive entry.' }
-                $target = [IO.Path]::GetFullPath((Join-Path $stage $relative))
-                if (!$target.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { throw 'Unsafe companion archive path.' }
-                $found[$relative] = $true
-                if (!$neededSet.Contains($relative) -and !$part.notices.$relative) { continue }
-                $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $target))
-                [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $false)
-                if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ine $expectedHash) { throw 'Decoded material integrity check failed.' }
-                $found[$relative] = $true
+                if (!$allowed.Contains($relative) -or !$expectedHash -or !$found.Add($relative)) { throw 'Unexpected or duplicate companion archive entry.' }
+                if ($part.notices.$relative) {
+                    $inputStream=$entry.Open()
+                    try { $actual=(Get-FileHash -InputStream $inputStream -Algorithm SHA256).Hash.ToLowerInvariant() }
+                    finally { $inputStream.Dispose() }
+                } elseif ($neededSet.Contains($relative)) {
+                    $target=[string]$Stages[$relative]
+                    $parent=Split-Path -Parent $target
+                    Assert-AoSetupPath $parent
+                    [IO.Directory]::CreateDirectory($parent) | Out-Null
+                    Assert-AoSetupPath $target
+                    [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$target,$false)
+                    $actual=if($null -ne $AssetVerified){Get-AoIndexedAssetHash $target $relative $AssetVerified}else{Get-AoSetupHash $target}
+                } else { continue }
+                if ($actual -cne $expectedHash) { throw "Decoded material integrity check failed: $relative" }
+                if ($neededSet.Contains($relative)) { $Completed[$relative]=$actual }
             }
             if ($found.Count -ne $allowed.Count) { throw 'Incomplete companion material package.' }
-            $zip.Dispose(); $zip = $null
-            $preparedFiles = 0
-            foreach ($relative in $needed) {
-                $preparedFiles++
-                if ($preparedFiles % 64 -eq 1) { Write-AoMaterialProgress "Preparing verified HD textures: $preparedFiles / $($needed.Count)" ([Math]::Min(100,[int](100.0*$preparedFiles/$needed.Count))) $ProgressCallback }
-                $target = Join-Path $Package $relative
-                Assert-AoSetupPath $target
-                if (Test-Path -LiteralPath $target) {
-                    if ((Get-AoSetupHash $target) -ine $Manifest.assets.$relative) {
-                        [IO.File]::Replace((Join-Path $stage $relative),$target,[System.Management.Automation.Language.NullString]::Value)
-                    }
-                } else {
-                    $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $target))
-                    Move-Item -LiteralPath (Join-Path $stage $relative) -Destination $target
-                }
-            }
-        } finally {
-            if ($zip) { $zip.Dispose() }
-            if ([IO.Path]::GetFullPath($stage).StartsWith([IO.Path]::GetFullPath($Package).TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
-                try { Remove-Item -LiteralPath $stage -Recurse -Force } catch { Write-Warning "Could not clean temporary texture folder $stage : $_" }
-            }
-        }
+        } finally { $zip.Dispose() }
     }
     Write-Progress -Activity 'AO-VK Full HD Setup' -Completed
     } finally { if ($lock) { $lock.Dispose() } }

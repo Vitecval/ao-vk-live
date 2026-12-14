@@ -46,6 +46,9 @@ const uint32_t kSunFragSpirv[] = {             // the suns (sun.cpp)
 const uint32_t kSkyGlowFragSpirv[] = {         // the sky's twilight and the glow round the sun (sky.cpp)
 #include "sky_glow.frag.inc"
 };
+const uint32_t kSkyCloudCacheFragSpirv[] = {
+#include "sky_cloud_cache.frag.inc"
+};
 const uint32_t kSunVisCompSpirv[] = {          // how much of each sun is seen (sun.cpp)
 #include "sun_vis.comp.inc"
 };
@@ -291,7 +294,8 @@ bool Device::CreateCloudResources(std::string* error)
     };
     // Premultiplied over its targets; in the scene's rendering (its depth format) or its own (none).
     auto pipeline = [&](const uint32_t* vertCode, size_t vertSize, const uint32_t* fragCode, size_t fragSize,
-                        VkPipelineLayout layout, const VkFormat* formats, uint32_t count, VkFormat depth, VkPipeline* out) {
+                         VkPipelineLayout layout, const VkFormat* formats, uint32_t count, VkFormat depth,
+                         VkPipeline* out, bool boundedSky = false) {
         VkShaderModule vert = VK_NULL_HANDLE, frag = VK_NULL_HANDLE;
         bool ok = module(vertCode, vertSize, &vert) && module(fragCode, fragSize, &frag);
         if (ok) {
@@ -299,9 +303,9 @@ bool Device::CreateCloudResources(std::string* error)
                 {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_VERTEX_BIT, vert, "main", nullptr},
                 {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_FRAGMENT_BIT, frag, "main", nullptr},
             };
-            VkDynamicState dyn[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+            VkDynamicState dyn[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_DEPTH_BOUNDS};
             VkPipelineDynamicStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
-            ds.dynamicStateCount = 2;
+            ds.dynamicStateCount = boundedSky ? 3 : 2;
             ds.pDynamicStates = dyn;
             VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
             VkPipelineViewportStateCreateInfo vp{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
@@ -313,7 +317,7 @@ bool Device::CreateCloudResources(std::string* error)
             VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
             ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
             VkPipelineDepthStencilStateCreateInfo dss{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
-            // (No depth test: the sky is behind everything drawn after it.)
+            dss.depthBoundsTestEnable = boundedSky;
             VkPipelineColorBlendAttachmentState att[5] = {};
             for (auto& a : att) {
                 a.colorWriteMask = 0xF;
@@ -379,13 +383,14 @@ bool Device::CreateCloudResources(std::string* error)
             return false;
         // The sky's twilight and glow (sky.cpp DrawSkyGlow): the same, its push constants the sky model too.
         // (One image: our sky's view table - atmosphere.cpp.)
-        const VkDescriptorSetLayoutBinding skyBinding[3] = {
+        const VkDescriptorSetLayoutBinding skyBinding[] = {
             {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-            {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
+            {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+            {3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
         VkDescriptorSetLayoutCreateInfo skySet{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
         skySet.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
-        skySet.bindingCount = 3;
+        skySet.bindingCount = uint32_t(std::size(skyBinding));
         skySet.pBindings = skyBinding;
         if (!Check(vkCreateDescriptorSetLayout(m_device, &skySet, nullptr, &m_skyGlowSetLayout), "sky set layout", error))
             return false;
@@ -397,6 +402,12 @@ bool Device::CreateCloudResources(std::string* error)
             !pipeline(kFullscreenVertSpirv, sizeof(kFullscreenVertSpirv), kSkyGlowFragSpirv, sizeof(kSkyGlowFragSpirv),
                       m_skyGlowLayout, sceneFormats, 5, kDepthFormat, &m_skyGlowPipeline))
             return false;
+        if (m_depthBounds)
+            pipeline(kFullscreenVertSpirv, sizeof(kFullscreenVertSpirv), kSkyGlowFragSpirv, sizeof(kSkyGlowFragSpirv),
+                     m_skyGlowLayout, sceneFormats, 5, kDepthFormat, &m_skyBoundedPipeline, true);
+        pipeline(kFullscreenVertSpirv, sizeof(kFullscreenVertSpirv), kSkyCloudCacheFragSpirv,
+                 sizeof(kSkyCloudCacheFragSpirv), m_skyGlowLayout, &halfFormat, 1, VK_FORMAT_UNDEFINED,
+                 &m_skyCloudCachePipeline);
         // How much of each is seen (sun_vis.comp): depth, clouds, the result (pushed); the result read by the CPU.
         const VkShaderStageFlags comp = VK_SHADER_STAGE_COMPUTE_BIT;
         const VkDescriptorSetLayoutBinding vb[3] = {{0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, comp, nullptr},
@@ -669,6 +680,10 @@ void Device::DestroyCloudResources()
     m_sunVisCpu = nullptr;
     if (m_sunLayout) { vkDestroyPipelineLayout(m_device, m_sunLayout, nullptr); m_sunLayout = VK_NULL_HANDLE; }
     if (m_skyGlowPipeline) { vkDestroyPipeline(m_device, m_skyGlowPipeline, nullptr); m_skyGlowPipeline = VK_NULL_HANDLE; }
+    if (m_skyBoundedPipeline) { vkDestroyPipeline(m_device, m_skyBoundedPipeline, nullptr); m_skyBoundedPipeline = VK_NULL_HANDLE; }
+    if (m_skyCloudCachePipeline) { vkDestroyPipeline(m_device, m_skyCloudCachePipeline, nullptr); m_skyCloudCachePipeline = VK_NULL_HANDLE; }
+    if (m_skyCloudCache) { DestroyTexture(m_skyCloudCache); m_skyCloudCache = nullptr; }
+    m_skyCloudInputFrame = m_skyCloudFrame = ~0ull;
     if (m_skyGlowLayout) { vkDestroyPipelineLayout(m_device, m_skyGlowLayout, nullptr); m_skyGlowLayout = VK_NULL_HANDLE; }
     if (m_skyGlowSetLayout) { vkDestroyDescriptorSetLayout(m_device, m_skyGlowSetLayout, nullptr); m_skyGlowSetLayout = VK_NULL_HANDLE; }
     DestroyAtmosphere();

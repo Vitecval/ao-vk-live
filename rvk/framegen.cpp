@@ -509,7 +509,7 @@ Texture* Device::FgComposedFrame(VkCommandBuffer cmd)
     if (!m_fgUiLayer || !m_main || m_main->m_format != Format::A8R8G8B8 || !m_uiCompositePipeline)
         return nullptr;
     const uint32_t w = m_main->m_width, h = m_main->m_height;
-    const bool interface = m_uiLayer && m_uiLayerReady.load(std::memory_order_relaxed) && !m_hideInterface &&
+    const bool interface = !m_previewFrame && m_uiLayer && m_uiLayerReady.load(std::memory_order_relaxed) && !m_hideInterface &&
                            m_uiLayer->m_width == w && m_uiLayer->m_height == h;
     const bool labels = m_fgLabels && m_fgLabelsFrame == m_frameNumber && m_fgLabels->m_width == w &&
                         m_fgLabels->m_height == h;
@@ -559,7 +559,7 @@ void Device::FgBeforePresent(VkCommandBuffer cmd)
         config.swapChain = FfxSwapchain(m_swapchain);
         config.frameGenerationCallback = GenerateFrame;
         config.frameGenerationCallbackContext = &s.context;
-        config.frameGenerationEnabled = s.prepared;
+        config.frameGenerationEnabled = !m_previewFrame && s.prepared;
         config.allowAsyncWorkloads = false;
         // The part of the frame interpolated: all of it. (Pixels outside it are the real frame's - left empty, every
         // generated frame was a copy of the next real one.)
@@ -582,7 +582,7 @@ void Device::FgBeforePresent(VkCommandBuffer cmd)
     const bool labels = m_fgLabels && m_fgLabelsFrame == m_frameNumber && m_fgLabels->m_width == w &&
                         m_fgLabels->m_height == h;
     const bool top = m_fgTop && m_fgTopFrame == m_frameNumber && m_fgTop->m_width == w && m_fgTop->m_height == h;
-    const bool console = m_consoleH && m_consoleW == w && m_consoleH <= h && m_uiOverlayPipeline;
+    const bool console = !m_previewFrame && m_consoleH && m_consoleW == w && m_consoleH <= h && m_uiOverlayPipeline;
     Texture* overlay = interface ? m_uiLayer : nullptr;
     if (labels || console || top) {
         if (!m_fgOverlay || m_fgOverlay->m_width != w || m_fgOverlay->m_height != h) {
@@ -617,7 +617,7 @@ void Device::FgBeforePresent(VkCommandBuffer cmd)
     ffxRegisterFrameinterpolationUiResourceVK(FfxSwapchain(m_swapchain), ui,
                                               FFX_UI_COMPOSITION_FLAG_USE_PREMUL_ALPHA |
                                                   FFX_UI_COMPOSITION_FLAG_ENABLE_INTERNAL_UI_DOUBLE_BUFFERING);
-    if (s.prepared) ++s.generatedAsked;
+    if (!m_previewFrame && s.prepared) ++s.generatedAsked;
     s.prepared = false;
     m_liveShown.store(FgShownFrames(), std::memory_order_relaxed);   // (the readout's shown rate)
     const double rateNow = SwayClock();

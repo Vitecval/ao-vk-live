@@ -41,13 +41,18 @@ void Device::PollSharedTerrain()
 {
     if (m_native.on || m_sharedTerrain<=0 || !m_skyPlayfield) return;
     auto poll=[this](SharedTerrain& state,bool hd) {
-    if(state.uploaded==6)return;
-    if (!state.started) {
+    if(state.uploaded==6 || m_frameClock<state.retryAt)return;
+    if (!state.decoded && !state.pending.valid()) {
         MEMORYSTATUSEX memory{}; memory.dwLength=sizeof(memory);
-        if (GlobalMemoryStatusEx(&memory) && memory.ullAvailVirtual < (384ull<<20)) return;
-        state.started=true;
+        if (GlobalMemoryStatusEx(&memory) && memory.ullAvailVirtual < (384ull<<20)) {
+            state.retryAt=m_frameClock+5.;
+            return;
+        }
         try {state.pending=std::async(std::launch::async,DecodeSharedTerrain,hd);}
-        catch (const std::exception&) {Log("shared terrain: worker unavailable; original ground retained");}
+        catch (const std::exception&) {
+            state.retryAt=m_frameClock+10.;
+            Log("shared terrain: worker unavailable; retrying");
+        }
         return;
     }
     auto& pending=state.pending;
@@ -56,15 +61,19 @@ void Device::PollSharedTerrain()
         try {state.decoded=pending.get();} catch (const std::exception&) {}
     }
     auto maps=state.decoded;
-    if (!maps) {Log("shared terrain: insufficient memory; original ground retained");return;}
-    if (!maps->error.empty()) {Log("shared terrain: %s; original ground retained",maps->error.c_str());state.decoded.reset();return;}
+    if (!maps || !maps->error.empty()) {
+        Log("shared terrain: %s; retrying",maps ? maps->error.c_str() : "insufficient memory");
+        state.decoded.reset();
+        state.retryAt=m_frameClock+10.;
+        return;
+    }
     const unsigned stop=hd ? std::min(state.uploaded+1u,6u):6u;
     for (unsigned i=state.uploaded;i<stop;++i) {
         state.images[i]=maps::Upload(*this,maps->albedo[i]);
         if (!state.images[i]) {
-            for (Texture*& image:state.images) {if(image)DestroyTexture(image);image=nullptr;}
-            state.decoded.reset();state.uploaded=0;
-            Log("shared terrain: upload unavailable; original ground retained");return;
+            state.retryAt=m_frameClock+5.;
+            Log("shared terrain: upload unavailable; retrying at material %u",i);
+            return;
         }
         const uint32_t mean=maps->albedo[i].levels.back()[0];
         for (unsigned c=0;c<3;++c) state.means[i][c]=float(mean>>(16-8*c)&255u)/255.0f;
@@ -93,10 +102,18 @@ void Device::FillSharedTerrainLights(detail::FrameLights* fl)
         std::memcpy(&fl->nativeHeight[0],&slot,4);
         fl->nativeHeight[1]=1.f/m_native.ground->cellX;
         fl->nativeHeight[2]=1.f/m_native.ground->cellZ;fl->nativeHeight[3]=std::clamp(m_cliffJoin,0.f,1.f);
+        if (m_native.gradients && m_native.gradients->m_layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+            const uint32_t gradientSlot = BindlessImage(m_native.gradients) + 1;
+            std::memcpy(&fl->hdGroundConfig[2], &gradientSlot, sizeof(gradientSlot));
+        }
     }
     // Independent of master-texture upload readiness: no temporary native
     // sun/AO darkening while the five shared maps are still decoding.
     fl->sharedGroundConfig[3]=SharedGroundPlus() ? 1.0f : 0.0f;
+    if (m_native.ground) {
+        fl->nativeHeight[1]=1.f/m_native.ground->cellX;
+        fl->nativeHeight[2]=1.f/m_native.ground->cellZ;
+    }
     if (m_native.on || m_sharedTerrain<=0 || !m_skyPlayfield) return;
     for (Texture* t:m_sharedGround.images) if (!t) return;
     const uint32_t snowSlot=BindlessImage(m_sharedGround.images[5])+1;

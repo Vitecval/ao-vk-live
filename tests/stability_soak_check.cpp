@@ -74,6 +74,7 @@ struct StabilityAuditCheck {
        static constexpr uint32_t sizes[][2]={{384,256},{640,360},{320,240},{800,600}};
        if(!d.Resize(sizes[zone%4][0],sizes[zone%4][1])){okay=false;break;}
        d.SetHdr(zone%6!=5);d.SetRenderScale(zone%3==0?50:zone%3==1?75:100);
+       d.SetKnob(Knob::VisualStyle, float((zone/4)%3));
        Device::WeatherParams weather;weather.enable=true;weather.force=zone%4==1?1.f:0.f;weather.stormForce=zone%4==2?1.f:0.f;weather.strikeRate=60;d.SetWeatherParams(weather);
        d.SetSkyTime(double(zone%64)*400.);
      }
@@ -115,7 +116,12 @@ struct StabilityAuditCheck {
      std::fprintf(stats,"%.3f,%u,%llu,%.3f,%.3f,%lu,%u,%llu,%zu,%u,%zu,%zu,%u,%llu,%llu,%llu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,%u,%u,%llu,%llu\n",seconds,zone,(unsigned long long)frames,double(memory.PrivateUsage)/(1<<20),double(memory.WorkingSetSize)/(1<<20),handles,d.m_textureCount[0],(unsigned long long)d.m_textureBytes[0],d.m_deadTextures.size(),d.m_grassPoolBlades,d.m_grassTiles.size(),d.m_materialOwners.size(),d.m_textureCount[1],(unsigned long long)d.m_textureBytes[1],(unsigned long long)AoAuditHeapLiveBytes(),(unsigned long long)AoAuditHeapLiveCount(),d.m_casterCache.size(),d.m_coverMeshes.size(),d.m_casterStreaks.size(),d.m_terrainFits.size(),d.m_terrainBases.size(),d.m_meshInfo.size(),d.m_grassCovers.size(),d.m_grassChunks.size(),d.m_plantMeshes.size(),d.m_samplers.size(),d.m_staticGeometry.size(),allocationStats.total.statistics.blockCount,allocationStats.total.statistics.allocationCount,(unsigned long long)allocationStats.total.statistics.blockBytes,(unsigned long long)allocationStats.total.statistics.allocationBytes);std::fflush(stats);
      if(zone==10||zone%1000==0){char snapshot[64];std::snprintf(snapshot,sizeof(snapshot),"heap-zone-%u.csv",zone);AoAuditHeapSnapshot(snapshot);}
      if(zone%10==0)std::printf("soak: %.1f seconds, %u zones, %llu frames; %.1f MiB private; %lu handles; %s\n",seconds,zone,(unsigned long long)frames,double(memory.PrivateUsage)/(1<<20),handles,okay?"resources balanced":"FAILED");
-     std::fflush(stdout);if(!okay||d.m_deviceLost)break;
+     std::fflush(stdout);
+     if (d.m_deviceLost) {
+       std::puts("FAIL: the Vulkan device was lost");
+       okay=false;
+     }
+     if(!okay)break;
    }
    if(limited){vk::vkCmdPushDescriptorSetKHR=originalPushDescriptors;std::printf("conservative GPU profile: %u descriptor violations\n",descriptorViolations);okay &=descriptorViolations==0;}
    AoAuditHeapSnapshot("heap-final.csv");std::fclose(stats);std::printf("SOAK %s: %u zones, %llu frames, %.1f seconds\n",okay?"PASS":"FAIL",zone,(unsigned long long)frames,double(GetTickCount64()-started)/1000.);return okay&&zone>=5;

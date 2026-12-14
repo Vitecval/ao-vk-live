@@ -231,3 +231,66 @@ function Receive-AoMaterialArchiveUnderLock([string]$Cache, $Manifest, $Part, [s
     }
     throw "Cannot complete the material download. Check internet/proxy access and retry Install.cmd; valid packs and resumable data were saved. $lastError Your existing installation is unchanged."
 }
+
+function Receive-AoMaterialDownloads([string]$Cache, $Manifest, [object[]]$Missing, [scriptblock]$ProgressCallback) {
+    $paths = @{}
+    if ($Missing.Count -lt 2) {
+        foreach ($item in $Missing) {
+            $paths[$item.part.name] = Receive-AoMaterialArchive $Cache $Manifest $item.part $item.label $ProgressCallback
+        }
+        return $paths
+    }
+
+    $program = Join-Path $PSScriptRoot 'material-download.ps1'
+    $updates = [Collections.Concurrent.ConcurrentQueue[object]]::new()
+    $pool = [RunspaceFactory]::CreateRunspacePool(1, 2)
+    $running = [Collections.Generic.List[object]]::new()
+    $next = 0
+    $worker = {
+        param($program,$cache,$manifest,$item,$updates)
+        $ErrorActionPreference='Stop'
+        $ProgressPreference='SilentlyContinue'
+        . $program
+        $notify = { param($message,$percent) $updates.Enqueue(@{message=$message;percent=$percent}) }
+        Receive-AoMaterialArchive $cache $manifest $item.part $item.label $notify
+    }.ToString()
+    try {
+        $pool.Open()
+        while ($next -lt $Missing.Count -or $running.Count) {
+            while ($next -lt $Missing.Count -and $running.Count -lt 2) {
+                $item = $Missing[$next++]
+                $shell = [PowerShell]::Create()
+                $job = @{ shell=$shell; name=$item.part.name; task=$null }
+                $running.Add($job)
+                $shell.RunspacePool = $pool
+                $null=$shell.AddScript($worker).AddArgument($program).AddArgument($Cache).AddArgument($Manifest).AddArgument($item).AddArgument($updates)
+                $job.task=$shell.BeginInvoke()
+            }
+            $notice=$null
+            while ($updates.TryDequeue([ref]$notice)) {
+                Write-AoMaterialProgress $notice.message -1 $ProgressCallback
+            }
+            for ($i=$running.Count-1; $i -ge 0; $i--) {
+                $job=$running[$i]
+                if (!$job.task.IsCompleted) { continue }
+                $result=@($job.shell.EndInvoke($job.task))
+                if ($job.shell.HadErrors -or $result.Count -ne 1) {
+                    throw "Download failed for $($job.name): $($job.shell.Streams.Error | Select-Object -First 1)"
+                }
+                $paths[$job.name]=[string]$result[0]
+                $job.shell.Dispose()
+                $running.RemoveAt($i)
+            }
+            if ($running.Count -ge 2 -or ($running.Count -and $next -ge $Missing.Count)) {
+                Start-Sleep -Milliseconds 100
+            }
+        }
+    } finally {
+        foreach ($job in $running) {
+            if ($job.task -and !$job.task.IsCompleted) { $job.shell.Stop() }
+            $job.shell.Dispose()
+        }
+        $pool.Dispose()
+    }
+    return $paths
+}

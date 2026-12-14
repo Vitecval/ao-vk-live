@@ -109,6 +109,7 @@ def main():
             if record != manifest['addon'] and record not in manifest['previousAddons']:
                 manifest['previousAddons'].insert(0, record)
         manifest['cacheWarmup']['sha256'] = sha(folder / 'ao-vk-cache-warm.exe')
+        manifest['cacheWarmup']['reuseFormat'] = 1
         # Full's assets in companion archives keep their original pinned hashes.
         for file in folder.rglob('*'):
             if file.is_file() and file.name != 'manifest.json':

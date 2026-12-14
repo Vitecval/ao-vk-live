@@ -6,8 +6,10 @@ function Initialize-AoAssetIndex {
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Win32.SafeHandles;
 namespace AoVk {
  public sealed class AssetStampV1 {
   public long Length, Written, Created;
@@ -20,11 +22,106 @@ namespace AoVk {
   public AssetEntryV1(string hash,AssetStampV1 stamp) { Hash=hash; Stamp=stamp; VerifiedUtc=DateTime.UtcNow.Ticks; }
   public bool Matches(string hash,AssetStampV1 stamp) { return Hash==hash && Stamp.Same(stamp) && VerifiedUtc<=DateTime.UtcNow.Ticks && DateTime.UtcNow.Ticks-VerifiedUtc<=TimeSpan.FromDays(30).Ticks; }
  }
+ public sealed class AssetInventoryV1 {
+  public readonly Dictionary<string,AssetStampV1> Files=new Dictionary<string,AssetStampV1>(StringComparer.Ordinal);
+  public readonly HashSet<string> Missing=new HashSet<string>(StringComparer.Ordinal);
+ }
+ // A completed uninstall can discard the same backup handle that it checked
+ // and renamed. The handle excludes writers until the commit becomes durable.
+ // Recovery after interruption uses the journal's ordinary checksum checks.
+ public sealed class VerifiedArtworkRemoval : IDisposable {
+  const int MaxOpenFiles=16000;
+  const uint ReadAndDelete=0x80010000, ShareRead=1, OpenExisting=3;
+  const uint OpenReparsePoint=0x00200000, SequentialScan=0x08000000;
+  const int RenameInfo=3, DispositionInfo=4;
+  static readonly byte[] Empty=new byte[0], Delete=new byte[] {1};
+  readonly HashSet<string> eligible;
+  readonly Dictionary<string,SafeFileHandle> backups=new Dictionary<string,SafeFileHandle>(StringComparer.OrdinalIgnoreCase);
+  readonly byte[] buffer=new byte[262144];
+  readonly SHA256 digest=SHA256.Create();
+  public int Deleted { get; private set; }
+
+  [StructLayout(LayoutKind.Sequential)]
+  struct FileInfoByHandle {
+   public uint attributes;
+   public System.Runtime.InteropServices.ComTypes.FILETIME created, accessed, written;
+   public uint volume, sizeHigh, sizeLow, links, indexHigh, indexLow;
+  }
+  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+  static extern SafeFileHandle CreateFile(string name,uint access,uint share,IntPtr security,uint disposition,uint flags,IntPtr template);
+  [DllImport("kernel32.dll",SetLastError=true)]
+  static extern bool GetFileInformationByHandle(SafeFileHandle file,out FileInfoByHandle information);
+  [DllImport("kernel32.dll",SetLastError=true)]
+  static extern bool ReadFile(SafeFileHandle file,[Out] byte[] buffer,int count,out int read,IntPtr overlapped);
+  [DllImport("kernel32.dll",SetLastError=true)]
+  static extern bool SetFileInformationByHandle(SafeFileHandle file,int kind,byte[] information,int length);
+
+  public VerifiedArtworkRemoval(string[] paths) {
+   eligible=new HashSet<string>(paths,StringComparer.OrdinalIgnoreCase);
+  }
+
+  public bool Move(string target,string backup,string expected) {
+   if(backups.Count>=MaxOpenFiles || !eligible.Contains(target))return false;
+   var file=CreateFile(target,ReadAndDelete,ShareRead,IntPtr.Zero,OpenExisting,OpenReparsePoint|SequentialScan,IntPtr.Zero);
+   bool retained=false;
+   try {
+    FileInfoByHandle info;
+    if(file.IsInvalid || !GetFileInformationByHandle(file,out info) || info.links!=1 ||
+       (info.attributes&(uint)(FileAttributes.Directory|FileAttributes.ReparsePoint))!=0)return false;
+    digest.Initialize();
+    for(;;) {
+     int bytes;
+     if(!ReadFile(file,buffer,buffer.Length,out bytes,IntPtr.Zero))return false;
+     if(bytes==0)break;
+     digest.TransformBlock(buffer,0,bytes,buffer,0);
+    }
+    digest.TransformFinalBlock(Empty,0,0);
+    string actual=BitConverter.ToString(digest.Hash).Replace("-","").ToLowerInvariant();
+    if(actual!=expected)throw new IOException("An installation file changed after preflight; the previous installation was preserved.");
+
+    // FILE_RENAME_INFO, with a null RootDirectory and ReplaceIfExists=false.
+    byte[] name=Encoding.Unicode.GetBytes(backup);
+    int lengthOffset=2*IntPtr.Size, nameOffset=lengthOffset+sizeof(int);
+    byte[] rename=new byte[nameOffset+name.Length+sizeof(char)];
+    BitConverter.GetBytes(name.Length).CopyTo(rename,lengthOffset);
+    name.CopyTo(rename,nameOffset);
+    if(!SetFileInformationByHandle(file,RenameInfo,rename,rename.Length))return false;
+    backups.Add(backup,file);
+    retained=true;
+    return true;
+   } finally {
+    if(!retained)file.Dispose();
+   }
+  }
+
+  public bool DeleteBackup(string path) {
+   SafeFileHandle file;
+   if(!backups.TryGetValue(path,out file))return false;
+   backups.Remove(path);
+   using(file) {
+    if(!SetFileInformationByHandle(file,DispositionInfo,Delete,Delete.Length))return false;
+    Deleted++;
+    return true;
+   }
+  }
+
+  public void Dispose() {
+   foreach(var file in backups.Values)file.Dispose();
+   backups.Clear();
+   digest.Dispose();
+  }
+ }
  public static class AssetIndexV1 {
   public const string FileName=".ao-vk-asset-index-v1.bin";
   static void SafeDirectory(string path) {
-   for(var d=new DirectoryInfo(path); d!=null; d=d.Parent)
-    if(d.Exists && (d.Attributes&FileAttributes.ReparsePoint)!=0) throw new IOException("Linked asset directory.");
+   for(var d=new DirectoryInfo(path); d!=null; d=d.Parent) {
+    FileAttributes attributes;
+    try { attributes=File.GetAttributes(d.FullName); }
+    catch(FileNotFoundException) { continue; }
+    catch(DirectoryNotFoundException) { continue; }
+    if((attributes&FileAttributes.Directory)==0 || (attributes&FileAttributes.ReparsePoint)!=0)
+     throw new IOException("Linked asset directory or a folder occupied by a file.");
+   }
   }
   public static AssetStampV1 Stamp(string path) {
    var f=new FileInfo(path); f.Refresh();
@@ -32,22 +129,36 @@ namespace AoVk {
    return new AssetStampV1 { Length=f.Length, Written=f.LastWriteTimeUtc.Ticks, Created=f.CreationTimeUtc.Ticks };
   }
   public static Dictionary<string,AssetStampV1> Snapshot(string client,string[] relativePaths) {
-   var result=new Dictionary<string,AssetStampV1>(StringComparer.Ordinal);
+   return Inspect(client,relativePaths,false).Files;
+  }
+  public static AssetInventoryV1 Inspect(string client,string[] relativePaths,bool trackMissing) {
+   var result=new AssetInventoryV1();
    var folders=new Dictionary<string,Dictionary<string,string>>(StringComparer.OrdinalIgnoreCase);
+   string root=Path.GetFullPath(client).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
    foreach(string rel in relativePaths) {
-    string path=Path.Combine(client,rel.Replace('/',Path.DirectorySeparatorChar)), dir=Path.GetDirectoryName(path);
+    string local=rel.Replace('/',Path.DirectorySeparatorChar);
+    string path=Path.GetFullPath(Path.Combine(root,local));
+    if(!path.StartsWith(root,StringComparison.OrdinalIgnoreCase) || path!=root+local)
+     throw new IOException("An asset inventory record leaves its client folder or is not a canonical relative path.");
+    string dir=Path.GetDirectoryName(path);
     Dictionary<string,string> wanted;
     if(!folders.TryGetValue(dir,out wanted)) folders[dir]=wanted=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
     wanted.Add(Path.GetFileName(path),rel);
    }
    foreach(var folder in folders) {
     SafeDirectory(folder.Key);
-    if(!Directory.Exists(folder.Key)) continue;
-    foreach(var f in new DirectoryInfo(folder.Key).EnumerateFiles()) {
-     string rel;
-     if(folder.Value.TryGetValue(f.Name,out rel) && (f.Attributes&FileAttributes.ReparsePoint)==0)
-      result.Add(rel,new AssetStampV1 { Length=f.Length, Written=f.LastWriteTimeUtc.Ticks, Created=f.CreationTimeUtc.Ticks });
+    var directory=new DirectoryInfo(folder.Key);
+    if(directory.Exists) {
+     foreach(var child in directory.EnumerateFileSystemInfos()) {
+      string rel;
+      if(!folder.Value.TryGetValue(child.Name,out rel))continue;
+      if(trackMissing)folder.Value.Remove(child.Name);
+      var f=child as FileInfo;
+      if(f!=null && (f.Attributes&FileAttributes.ReparsePoint)==0)
+       result.Files.Add(rel,new AssetStampV1 { Length=f.Length, Written=f.LastWriteTimeUtc.Ticks, Created=f.CreationTimeUtc.Ticks });
+     }
     }
+    if(trackMissing)result.Missing.UnionWith(folder.Value.Values);
    }
    return result;
   }

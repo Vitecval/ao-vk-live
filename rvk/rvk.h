@@ -160,6 +160,7 @@ private:
     std::atomic<MaterialState> m_materialState{MaterialState::Original};
     std::atomic<uint64_t> m_materialDrawFrame{0};
     uint64_t m_materialResidentFrame=0;
+    double m_albedoReadyAt=0.0;
     VkImage m_image = VK_NULL_HANDLE;
     VkImageView m_view = VK_NULL_HANDLE;
     VmaAllocation_T* m_allocation = nullptr;
@@ -774,6 +775,8 @@ public:
     // (fsr2.cpp). At 100% the TAA either way.
     void SetUpscaler(uint32_t which) { m_upscaler = which; }
     const std::string& PipelineCacheFilePath() const { return m_pipelineCacheFile; }
+    bool PersistPreparedPipelineCache(uint64_t& hash);
+    bool DeviceLost() const { return m_deviceLost; }
     // RVK_FrameGen: AMD's FSR 3.1 frame generation (framegen.cpp) - the swapchain made again at the next frame.
     void SetFrameGen(bool enable) { if (enable != m_frameGenWanted) m_frameGenFailed = false; m_frameGenWanted = enable; }
     // Frames the frame interpolation swapchain has presented (generated ones too); 0 without frame generation.
@@ -1232,7 +1235,7 @@ private:
     uint64_t m_pipelineCacheHash = 0;
     size_t m_pipelineCacheSaved = 0;             // the size of what the file holds (loaded or last saved)
     void CreatePipelineCache();
-    void SavePipelineCache(const char* why);
+    bool SavePipelineCache(const char* why);
     bool CreateFrames(std::string* error);
     Texture* CreateImage(uint32_t width, uint32_t height, Format format, uint32_t levels, bool renderTarget,
                          bool storage = false);
@@ -3457,6 +3460,7 @@ private:
                         uint32_t& vertexCount, const uint16_t*& indices, uint32_t& indexCount);
     float m_drawSway[4] = {};                    // the current draw's sway (for its shadow caster)
     bool m_dynamicWriteMask = false;             // per-draw colour write masks (extended dynamic state 3)
+    bool m_unrestrictedTopology = false;         // points, lines and triangles can share a dynamic pipeline
     bool m_dynamicVertexInput = false;
     void FrameLightMask(uint32_t fvf, uint32_t stride, const void* vertices, uint32_t vertexCount, uint32_t out[4]);
     struct LightSphere { float x, y, z, r2; };
@@ -3893,7 +3897,7 @@ private:
     void PrepareDrawArenas();                    // reserve the arrays in the ring if the generation changed
     void FlushDrawArenas();                      // start the arrays over after a mid-frame submit (the GPU has read them)
     uint32_t AppendConstant(const detail::DrawConstants& c, size_t bytes);   // the first `bytes` (the lights in use)
-    uint32_t AppendRecord(uint32_t constIndex, const detail::DrawTransform& d);
+    uint32_t AppendRecord(uint32_t constIndex, const detail::DrawTransform& d, const uint32_t* recordExtra=nullptr);
     // M3: consecutive draws that share pipeline, dynamic state, descriptor bindings and vertex/index buffers are
     // recorded as indirect commands (one per draw, carrying its geometry and record index) and issued together.
     VkDeviceSize m_indirectBase = 0;             // this frame's indirect command array in the ring

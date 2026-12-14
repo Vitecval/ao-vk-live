@@ -3,8 +3,9 @@ $env:PSModulePath = (@($setupModules) + @($env:PSModulePath -split ';' | Where-O
 # Companion archives are complete material packages, each independently hashed.
 . (Join-Path $PSScriptRoot 'material-download.ps1')
 . (Join-Path $PSScriptRoot 'setup-safety.ps1')
-function Test-AoMaterialNeeded([string]$Relative,[string]$Package,$RequiredAssets,$PinnedHashes) {
+function Test-AoMaterialNeeded([string]$Relative,[string]$Package,$RequiredAssets,$PinnedHashes,$Absent) {
     if ($null -ne $RequiredAssets -and !$RequiredAssets.ContainsKey($Relative)) { return $false }
+    if ($null -ne $Absent -and $Absent.Contains($Relative)) { return $true }
     return (Get-AoSetupHash (Join-Path $Package $Relative)) -ine $PinnedHashes[$Relative]
 }
 function Test-AoMaterialMember($Part, [string]$Relative, [bool]$SourceOnly) {
@@ -24,20 +25,38 @@ function Test-AoMaterialMember($Part, [string]$Relative, [bool]$SourceOnly) {
     }
     return ($Relative -match '^randy-vk/(packs/ao-((modern|cyber)-icc|icc-enhanced-original|cyber-characters|cyber-world)/[A-Za-z0-9_-]+\.png|cache/materials/[a-f0-9]{16}\.rvkm)$')
 }
-function Copy-AoMaterialEntry($Entry, [string]$Target) {
-    $digest = [Security.Cryptography.SHA256]::Create()
+function Initialize-AoMaterialStaging {
+    if ('AoVk.MaterialStaging' -as [type]) { return }
+    Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Security.Cryptography;
+
+namespace AoVk {
+    public static class MaterialStaging {
+        static readonly byte[] Empty = new byte[0];
+
+        public static string Copy(Stream input, string path, byte[] buffer) {
+            using (var digest = SHA256.Create())
+            using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
+                int bytes;
+                while ((bytes = input.Read(buffer, 0, buffer.Length)) != 0) {
+                    digest.TransformBlock(buffer, 0, bytes, buffer, 0);
+                    output.Write(buffer, 0, bytes);
+                }
+                digest.TransformFinalBlock(Empty, 0, 0);
+                return BitConverter.ToString(digest.Hash).Replace("-", "").ToLowerInvariant();
+            }
+        }
+    }
+}
+'@
+}
+function Copy-AoMaterialEntry($Entry, [string]$Target, [byte[]]$Buffer) {
+    $inputStream = $Entry.Open()
     try {
-        $inputStream = $Entry.Open()
-        try {
-            $hashingStream = [Security.Cryptography.CryptoStream]::new($inputStream, $digest, [Security.Cryptography.CryptoStreamMode]::Read)
-            try {
-                $output = [IO.File]::Open($Target, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
-                try { $hashingStream.CopyTo($output, 262144) }
-                finally { $output.Dispose() }
-                $actual = [BitConverter]::ToString($digest.Hash).Replace('-', '').ToLowerInvariant()
-            } finally { $hashingStream.Dispose() }
-        } finally { $inputStream.Dispose() }
-    } finally { $digest.Dispose() }
+        $actual = [AoVk.MaterialStaging]::Copy($inputStream, $Target, $Buffer)
+    } finally { $inputStream.Dispose() }
     [IO.File]::SetLastWriteTime($Target, $Entry.LastWriteTime.DateTime)
     return $actual
 }
@@ -47,6 +66,11 @@ function Expand-AoMaterialParts($Package, $Manifest, [string]$Client, [scriptblo
     Assert-AoSetupPath $Package
     $pinnedHashes = @{}
     foreach ($entry in $Manifest.assets.PSObject.Properties) { $pinnedHashes[$entry.Name] = [string]$entry.Value }
+    $absent = $null
+    if ($sourceOnly -and $null -ne $Stages -and $Stages.Count -and ('AoVk.AssetIndexV1' -as [type])) {
+        try { $absent = [AoVk.AssetIndexV1]::Inspect($Package, [string[]]@($Stages.Keys), $true).Missing }
+        catch { } # Uncertain or linked paths still go through the guarded checks.
+    }
     if ($Manifest.artworkLicense) {
         if ($Manifest.artworkLicense.file -cne 'LICENSE-TEXTURES.md' -or $Manifest.artworkLicense.sha256 -cnotmatch '^[a-f0-9]{64}$' -or
             !(Test-Path -LiteralPath (Join-Path $Package 'LICENSE-TEXTURES.md')) -or
@@ -77,6 +101,8 @@ function Expand-AoMaterialParts($Package, $Manifest, [string]$Client, [scriptblo
             if ($notice.Name -cne 'LICENSE-TEXTURES.md' -or $notice.Value -cnotmatch '^[a-f0-9]{64}$' -or $notice.Value -cne $Manifest.artworkLicense.sha256) { throw 'Invalid companion artwork-license descriptor.' }
             $notices[$notice.Name] = [string]$notice.Value
         }
+        # Source PNG archives are PNG-only. Their license is verified once in
+        # the bootstrap above; only the older companions also carry a copy.
         if (!$sourceOnly -and !(Test-AoPublicMaterialPart $part) -and $Manifest.artworkLicense -and !$notices.ContainsKey('LICENSE-TEXTURES.md')) { throw 'Companion is missing the pinned artwork license.' }
         $allowed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         $needed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -85,7 +111,7 @@ function Expand-AoMaterialParts($Package, $Manifest, [string]$Client, [scriptblo
             if ($checkedMembers % 256 -eq 1) { Write-AoMaterialProgress "Checking HD texture list: $checkedMembers files ($($part.name))" -1 $ProgressCallback }
             if (!(Test-AoMaterialMember $part ([string]$relative) $sourceOnly) -or !$members.Add([string]$relative) -or $pinnedHashes[$relative] -notmatch '^[a-f0-9]{64}$') { throw 'Invalid or duplicate pinned material member.' }
             $null = $allowed.Add($relative)
-            if (Test-AoMaterialNeeded $relative $Package $Stages $pinnedHashes) { $null = $needed.Add($relative) }
+            if (Test-AoMaterialNeeded $relative $Package $Stages $pinnedHashes $absent) { $null = $needed.Add($relative) }
         }
         if (!$needed.Count) { continue }
         foreach ($name in $notices.Keys) { $null = $allowed.Add($name) }
@@ -107,11 +133,18 @@ function Expand-AoMaterialParts($Package, $Manifest, [string]$Client, [scriptblo
     Assert-AoMaterialSpace $Package $Client ($downloadBytes) ([long]$Manifest.installBytes)
     Write-Host ('Full HD: {0} material packs; {1:N2} GiB to download; {2:N2} GiB to prepare.' -f $pending.Count, ($downloadBytes / 1GB), ($unpackedBytes / 1GB))
     $index = 0
+    $missingArchives = [Collections.Generic.List[object]]::new()
     foreach ($plan in $pending) {
         $part = $plan.part
         $index++
-        if (!$archives.ContainsKey($part.name)) { $archives[$part.name] = Receive-AoMaterialArchive $cache $Manifest $part "Downloading HD $index of $($pending.Count)" $ProgressCallback }
+        if (!$archives.ContainsKey($part.name)) { $missingArchives.Add(@{part=$part;label="Downloading HD $index of $($pending.Count)"}) }
     }
+    $received = Receive-AoMaterialDownloads $cache $Manifest $missingArchives.ToArray() $ProgressCallback
+    foreach ($name in $received.Keys) { $archives[$name] = $received[$name] }
+    Initialize-AoMaterialStaging
+    # A reusable buffer avoids one large-object allocation for each of the tens
+    # of thousands of source PNGs. Every staged file still gets its own SHA-256.
+    $stagingBuffer = [byte[]]::new(262144)
     # No game file is changed until every required archive has passed its pin.
     foreach ($plan in $pending) {
         $part = $plan.part
@@ -141,7 +174,7 @@ function Expand-AoMaterialParts($Package, $Manifest, [string]$Client, [scriptblo
                     Assert-AoSetupPath $parent
                     [IO.Directory]::CreateDirectory($parent) | Out-Null
                     Assert-AoSetupPath $target
-                    $actual=Copy-AoMaterialEntry $entry $target
+                    $actual=Copy-AoMaterialEntry $entry $target $stagingBuffer
                 } else { continue }
                 if ($actual -cne $expectedHash) { throw "Decoded material integrity check failed: $relative" }
                 if ($neededSet.Contains($relative)) {

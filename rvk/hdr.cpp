@@ -8,6 +8,7 @@
 #include "area_haze.h"
 #include "area_fog.h"
 #include "cyberpunk_style.h"
+#include "copper_sky.h"
 
 #include <algorithm>
 #include <cmath>
@@ -850,8 +851,10 @@ void Device::TonemapInputsPass(VkCommandBuffer cmd, Texture* dst, VkPipeline pip
     std::memcpy(push, params, 16 * sizeof(float));
     // Reserved component of the existing post block: no layout/FrameLights ABI
     // change, extra pass or texture lookup. Interface and login never enter it.
-    push[86]=m_sceneSaw3D ? cyberpunk::GradeWeight(m_visualStyle,m_stylePower,m_skyPlayfield,m_indoors,m_loginScene>.5f):0.f;
+    const float copper=m_sceneSaw3D ? copper_sky::GradeWeight(m_visualStyle,m_stylePower,m_skyPlayfield,m_indoors,m_loginScene>.5f):0.f;
+    push[86]=m_sceneSaw3D ? cyberpunk::GradeWeight(m_visualStyle,m_stylePower,m_skyPlayfield,m_indoors,m_loginScene>.5f)-copper:0.f;
     if(m_dumpFile && push[86]>0.f)std::fprintf(m_dumpFile,"# Cyberpunk style: area %u; strength %.2f; world only\n",m_skyPlayfield,push[86]);
+    if(m_dumpFile && copper>0.f)std::fprintf(m_dumpFile,"# Copper Sky style: area %u; strength %.2f; world only\n",m_skyPlayfield,copper);
     if (depthView == m_depthView && m_aoProjValid) {
         push[7] = float(int(push[7]) | 16);      // (the depth is the scene's: the grading's distance, the land's haze)
         LandHaze(push + 16);
@@ -865,7 +868,8 @@ void Device::TonemapInputsPass(VkCommandBuffer cmd, Texture* dst, VkPipeline pip
     const bool climateAir=m_hazeMode>.5f && areas::HazeEnabled(m_skyPlayfield,m_indoors,m_loginScene>.5f,m_aoProjValid,
         std::max({m_farHaze,m_atmos?m_mist:0.f,m_atmos?m_fogBanks:0.f}));
     if(climateAir){
-        const auto haze=cyberpunk::Haze(m_skyPlayfield,m_rain,m_visualStyle,m_stylePower,m_indoors,NightAmount());
+        auto haze=cyberpunk::Haze(m_skyPlayfield,m_rain,m_visualStyle,m_stylePower,m_indoors,NightAmount());
+        if(copper>0.f)copper_sky::TintHaze(haze,copper,NightAmount());
         for(int i=0;i<3;++i)push[64+i]=haze.tint[i];
         push[67]=haze.density;push[68]=haze.height;
         const auto& view=m_aoView.m;

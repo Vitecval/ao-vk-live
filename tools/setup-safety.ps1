@@ -49,14 +49,36 @@ function Get-AoSetupHash([string]$Path) {
         if ($hash) { $hash.Dispose() }
     }
 }
+function Test-AoExitedProcess([Diagnostics.Process]$Process) {
+    try {
+        if ($Process.HasExited) { return $true }
+    } catch {
+        # Windows can retain a terminated process entry after denying access
+        # to the process object. Confirm that the leftover entry has no threads.
+    }
+    try {
+        if ($Process.Path -or $Process.HandleCount -ne 0 -or $Process.Threads.Count -ne 0) { return $false }
+        $processId = $Process.Id
+        $status = Get-CimInstance Win32_Process -Filter "ProcessId=$processId" -ErrorAction Stop
+        if (!$status) { return $true }
+        # A launcher can create a fresh entry before its threads appear.
+        if (!$status.CreationDate -or $status.CreationDate -gt (Get-Date).AddSeconds(-10) -or
+            $status.ExecutablePath -or $status.ThreadCount -ne 0 -or $status.HandleCount -ne 0) { return $false }
+        if (Get-CimInstance Win32_Thread -Filter "ProcessHandle='$processId'" -ErrorAction Stop) { return $false }
+        $Process.Refresh()
+        return !$Process.Path -and $Process.HandleCount -eq 0 -and $Process.Threads.Count -eq 0
+    } catch {
+        return $false
+    }
+}
 function Assert-AoSetupFolderIdle([string]$Directory) {
     # Recovery runs before the package can be read. It must still respect a
     # client using these files, including a process started from a shared loader.
     foreach($name in @('AnarchyOnline','Anarchy','AnarchyPatcher','randy_harness')) {
         foreach($process in @(Get-Process -Name $name -ErrorAction SilentlyContinue)) {
-            if ($process.HasExited) { continue }
+            if (Test-AoExitedProcess $process) { continue }
             try { $path=$process.Path; $modules=@($process.Modules | ForEach-Object { $_.FileName }) }
-            catch { if ($process.HasExited) { continue }; throw 'Close AO and its launcher before recovering the interrupted setup.' }
+            catch { if (Test-AoExitedProcess $process) { continue }; throw 'Close AO and its launcher before recovering the interrupted setup.' }
             if (!$path -or $path.StartsWith($Directory+'\',[StringComparison]::OrdinalIgnoreCase)) {
                 throw 'Close this AO client and its launcher before recovering the interrupted setup.'
             }
@@ -101,7 +123,11 @@ function Write-AoSetupFailure($ErrorRecord) {
     } catch { return '' } # Diagnostic logging must never replace the original error.
 }
 
+# The most common artwork paths are checked in bulk at install and recovery.
+# Exceptional asset families below keep their narrower path checks.
+$script:AoCommonAssetPath = [regex]::new('^randy-vk/(mesh-ids\.bin|cache/materials/([a-f0-9]{16}\.rvkm|(tree-)?recipes\.tsv|bindings\.tsv)|loading/[A-Za-z0-9_-]+\.png|packs/ao-((modern|cyber)-icc|icc-enhanced-original|cyber-characters|cyber-world|penumbra-078)/(source-art/)?[A-Za-z0-9_-]+\.(png|json|md)|living/[A-Za-z0-9_.-]+\.(lrs|lrm|lrg|ini|txt|json))$', [Text.RegularExpressions.RegexOptions]::Compiled)
 function Test-AoSetupAssetPath([string]$Relative) {
+    if($script:AoCommonAssetPath.IsMatch($Relative)){return $true}
     if($Relative -cmatch '^randy-vk/packs/fractured-rocks-preview/(fractured-rocks\.json|manifest\.json|SOURCE\.json|rock-(albedo|normal|orm)\.jpg)$'){return $true}
     if($Relative -cmatch '^randy-vk/packs/tree-bark-preview/(bark-ids\.bin|moss-ids\.bin|manifest\.json|moss/[a-f0-9]{16}\.rvt)$'){return $true}
     if($Relative -cmatch '^randy-vk/packs/ao-trees-083-preview/(1010004_[0-9]+_(d|leaves)\.png|oak-wood\.rvt|tree-library\.bin|manifest\.json|tree-library\.json|trunks/[a-f0-9]{16}\.rvt)$'){return $true}
@@ -114,7 +140,7 @@ function Test-AoSetupAssetPath([string]$Relative) {
     # Published078 character PNGs and the exact bootstrap metadata only. Keep
     # decoded native references, arbitrary subfolders and other file types out.
     if($Relative -cmatch '^randy-vk/packs/ao-reworked-characters/([A-Za-z0-9_-]+\.png|CREDITS\.txt|LICENSE-TEXTURES\.md|manifest\.json|prompts\.json|README\.md|SOURCE-ART-INVENTORY\.json)$'){return $true}
-    return $Relative -cmatch '^randy-vk/(mesh-ids\.bin|cache/materials/([a-f0-9]{16}\.rvkm|(tree-)?recipes\.tsv|bindings\.tsv)|loading/[A-Za-z0-9_-]+\.png|packs/ao-((modern|cyber)-icc|icc-enhanced-original|cyber-characters|cyber-world|penumbra-078)/(source-art/)?[A-Za-z0-9_-]+\.(png|json|md)|living/[A-Za-z0-9_.-]+\.(lrs|lrm|lrg|ini|txt|json))$'
+    return $false
 }
 function Assert-AoTransaction($Journal, [string]$Client, [scriptblock]$ProgressCallback) {
     if ($Journal.version -ne 1 -or $Journal.client -ine $Client -or $Journal.token -cnotmatch '^[a-f0-9]{32}$' -or !@($Journal.entries).Count) { throw 'Invalid interrupted setup record. Preserve it for diagnosis.' }
@@ -127,7 +153,7 @@ function Assert-AoTransaction($Journal, [string]$Client, [scriptblock]$ProgressC
         if ($target.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)) {
             $relative=$target.Substring($prefix.Length).Replace('\','/')
             $valid=$relative -cin @('ao-vk.dll','ddraw.dll','ao-vk-live.install.json','randy-vk.ini','AnarchyOnline.exe','Anarchy.exe') -or
-                (Test-AoSetupAssetPath $relative) -or $relative -cmatch '^\.ao-vk-laa/(client|loader)-Anarchy(Online)?\.exe\.[a-f0-9]{64}\.bak$' -or
+                $script:AoCommonAssetPath.IsMatch($relative) -or (Test-AoSetupAssetPath $relative) -or $relative -cmatch '^\.ao-vk-laa/(client|loader)-Anarchy(Online)?\.exe\.[a-f0-9]{64}\.bak$' -or
                 ($relative -cmatch '^(cd_image/sound|randy-vk/audio/originals)/sfx/(env|foots|spells|weapons)/[A-Za-z0-9_./-]+\.wav$' -and
                  !(@($relative.Split('/')|Where-Object {$_ -in @('','.', '..')}).Count))
         } else {
@@ -169,7 +195,7 @@ function Save-AoTransaction([string]$Path, $Journal) {
         else { Move-Item -LiteralPath $temp -Destination $Path }
     } finally { if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp } }
 }
-function Repair-AoTransaction($Journal, [string]$Path, [scriptblock]$ProgressCallback) {
+function Repair-AoTransaction($Journal, [string]$Path, [scriptblock]$ProgressCallback, $VerifiedArtwork) {
     $errors=New-Object 'Collections.Generic.List[string]'
     $entries=@($Journal.entries)
     for ($i=$entries.Count-1;$i -ge 0;$i--) {
@@ -177,6 +203,8 @@ function Repair-AoTransaction($Journal, [string]$Path, [scriptblock]$ProgressCal
         if ($ProgressCallback -and $i % 128 -eq 0) { $label=if ($Journal.committed) { 'Finishing setup safely' } else { 'Restoring previous installation' }; & $ProgressCallback ($label+": $($entries.Count-$i) / $($entries.Count)") -1 }
         try {
             $actual=Get-AoSetupHash $entry.target
+            if ($Journal.committed -and $null -ne $VerifiedArtwork -and !$actual -and !$entry.after -and
+                !$entry.stage -and $VerifiedArtwork.DeleteBackup($entry.backup)) { continue }
             $backup=Get-AoSetupHash $entry.backup
             if ($Journal.committed) {
                 if ([string]$actual -cne [string]$entry.after) { throw "Completed setup file changed: $($entry.target)" }
@@ -218,7 +246,7 @@ function Recover-AoSetupTransaction([string]$Client, [scriptblock]$ProgressCallb
         if ($ProgressCallback) { & $ProgressCallback 'Interrupted update recovered. Continuing with the requested operation...' -1 }
     } finally { if ($loaderLock) { $loaderLock.ReleaseMutex();$loaderLock.Dispose() } }
 }
-function Invoke-AoSetupTransaction([string]$Client,[string]$Loader,$Entries,[scriptblock]$ProgressCallback) {
+function Invoke-AoSetupTransaction([string]$Client,[string]$Loader,$Entries,[scriptblock]$ProgressCallback,$VerifiedArtwork) {
     $path=Join-Path $Client '.ao-vk-setup-transaction.json'
     $journal=[pscustomobject]@{version=1;client=$Client;loader=$Loader;token=[guid]::NewGuid().ToString('N');committed=$false;entries=@($Entries)}
     foreach ($entry in $journal.entries) { $entry.backup=$entry.target+'.upgrade-'+$journal.token; $entry.before=([string]$entry.before).ToLowerInvariant(); $entry.after=([string]$entry.after).ToLowerInvariant() }
@@ -230,6 +258,8 @@ function Invoke-AoSetupTransaction([string]$Client,[string]$Loader,$Entries,[scr
         $i=0
         foreach ($entry in $journal.entries) {
             if ($ProgressCallback -and $i % 128 -eq 0) { & $ProgressCallback "Installing verified files: $i / $($journal.entries.Count)" -1 };$i++
+            if ($null -ne $VerifiedArtwork -and $entry.before -and !$entry.after -and !$entry.stage -and
+                $VerifiedArtwork.Move($entry.target,$entry.backup,$entry.before)) { continue }
             if ([string](Get-AoSetupHash $entry.target) -cne [string]$entry.before) { throw 'An installation file changed after preflight; the previous installation was preserved.' }
             if ($entry.before) { [IO.File]::Move($entry.target, $entry.backup) }
             if ($entry.stage) { [IO.File]::Move($entry.stage, $entry.target) }
@@ -239,10 +269,11 @@ function Invoke-AoSetupTransaction([string]$Client,[string]$Loader,$Entries,[scr
     } catch {
         $original=$_
         $journal.committed=$false
+        if ($null -ne $VerifiedArtwork) { $VerifiedArtwork.Dispose() }
         try { Repair-AoTransaction $journal $path $ProgressCallback } catch { throw ($original.Exception.Message + "`r`n" + $_.Exception.Message) }
         throw $original
     }
-    try { Repair-AoTransaction $journal $path $ProgressCallback } catch { Write-Warning ("Setup finished. Temporary backup cleanup will be retried next time. " + $_.Exception.Message) }
+    try { Repair-AoTransaction $journal $path $ProgressCallback $VerifiedArtwork } catch { Write-Warning ("Setup finished. Temporary backup cleanup will be retried next time. " + $_.Exception.Message) }
 }
 
 function Assert-AoSetupManifest($Manifest) {

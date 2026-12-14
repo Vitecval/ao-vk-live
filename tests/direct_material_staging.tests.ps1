@@ -33,6 +33,7 @@ function SaveManifest([byte[]]$Expected,[string]$Build,[switch]$WithCache,[switc
         $manifest.materialDelivery='source-png-v1'
         $manifest.localMaterialCache=$true
         $manifest.materialDownload=@{repository='Vitecval/ao-vk-live';tag='v0.8.13-preview.1';baseUrl='https://github.com/Vitecval/ao-vk-live/releases/download/v0.8.13-preview.1/'}
+        $manifest.artworkLicense=@{file='LICENSE-TEXTURES.md';sha256=(FileHash (Join-Path $package 'LICENSE-TEXTURES.md'))}
     }
     $manifest|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $package 'manifest.json')
 }
@@ -69,7 +70,15 @@ SaveManifest $changed 'direct-stage-legacy-cache' -WithCache
 & $tool -ClientDir $client -PackageDir $package -Upgrade | Out-Null
 $name='horizon-source-textures-001.zip';$archive=Join-Path $package $name
 MakeArchive $old
+$license=Join-Path $package 'LICENSE-TEXTURES.md'
+[IO.File]::WriteAllText($license,'fixture artwork license')
 SaveManifest $old 'direct-stage-source-only' -SourceOnly
+$unchangedReceipt=FileHash $receipt
+[IO.File]::WriteAllText($license,'modified artwork license')
+try{& $tool -ClientDir $client -PackageDir $package -Upgrade | Out-Null;throw 'A modified bootstrap license was accepted.'}
+catch{if($_.Exception.Message -notlike '*HD artwork license is missing or modified*'){throw}}
+if ((FileHash $asset) -cne (BytesHash $changed) -or (FileHash $receipt) -cne $unchangedReceipt){throw 'A license failure altered the installation.'}
+[IO.File]::WriteAllText($license,'fixture artwork license')
 & $tool -ClientDir $client -PackageDir $package -Upgrade | Out-Null
 $updated=Get-Content -LiteralPath $receipt -Raw|ConvertFrom-Json
 if((FileHash $asset) -cne (BytesHash $old) -or (FileHash (Join-Path $client $cacheRelative)) -cne (FileHash $prepared) -or
@@ -115,4 +124,15 @@ $rejected=$false
 try { $null=Receive-AoMaterialArchiveUnderLock $downloadCache $manifest $part 'Corrupt download' $null }
 catch { $rejected=$_.Exception.Message -like '*failed its pinned SHA256 checksum*' }
 if (!$rejected -or (Test-Path -LiteralPath $file)) { throw 'Streaming verification accepted a corrupted download.' }
-Write-Output 'PASS: direct art staging, corruption rollback, preserved material caches, and streamed verification of fresh and resumed downloads.'
+
+$script:downloadBytes[0]=$script:downloadBytes[0] -bxor 1
+$other=[pscustomobject]@{name='horizon-source-textures-002.zip';bytes=$part.bytes;unpackedBytes=$part.unpackedBytes;sha256=$part.sha256}
+foreach($item in @($part,$other)){
+    [IO.File]::WriteAllBytes((Join-Path $downloadCache $item.name),$script:downloadBytes)
+}
+$requests=@(@{part=$part;label='First worker'},@{part=$other;label='Second worker'})
+$reused=Receive-AoMaterialDownloads $downloadCache $manifest $requests $null
+if($reused.Count -ne 2 -or $reused[$part.name] -ne (Join-Path $downloadCache $part.name) -or $reused[$other.name] -ne (Join-Path $downloadCache $other.name)){
+    throw 'The parallel workers did not return both verified cached archives.'
+}
+Write-Output 'PASS: transactional staging, streamed archive checks and two independent archive workers.'

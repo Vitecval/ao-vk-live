@@ -28,13 +28,15 @@ namespace Horizon {
    try{looks=new StyleProfiles(App.StateRoot);}catch(Exception ex){App.Trace(ex.Message);}
    RefreshLookPicker();UiStylePicker.ItemsSource=new[]{"Original AO","Modern / Cyberpunk"};RefreshExperience();
   }
-  void RefreshLookPicker(){syncingExperience=true;try{StylePicker.ItemsSource=new[]{"Horizon","Cyberpunk"}.Concat(looks==null?Enumerable.Empty<string>():looks.Looks.Select(x=>x.Name)).ToList();}finally{syncingExperience=false;}}
+  void RefreshLookPicker(){syncingExperience=true;try{StylePicker.ItemsSource=OptionPresentation.Choices("RVK_VisualStyle").Cast<object>().Concat(looks==null?Enumerable.Empty<object>():looks.Looks.Cast<object>()).ToList();}finally{syncingExperience=false;}}
   void RefreshExperience(){if(StylePicker==null||UiStylePicker==null||catalog==null)return;syncingExperience=true;try{
    var style=catalog.settings.First(x=>x.key=="RVK_VisualStyle");
    var ui=catalog.settings.FirstOrDefault(x=>x.key=="RVK_UiStyle");
    UiStyleCard.Visibility=ui==null?Visibility.Collapsed:Visibility.Visible;
    UiStyleColumn.Width=ui==null?new GridLength(0):new GridLength(.8,GridUnitType.Star);
-   StylePicker.SelectedItem=activeLook??(style.Value>.5?"Cyberpunk":"Horizon");
+   StylePicker.SelectedItem=activeLook==null
+    ? (object)StylePicker.Items.OfType<Choice>().FirstOrDefault(x=>x.Value==style.Value)
+    : StylePicker.Items.OfType<SavedLook>().FirstOrDefault(x=>x.Name==activeLook);
    UiStylePicker.SelectedIndex=ui==null?-1:ui.Value>.5?1:0;
    StylePicker.IsEnabled=store!=null&&!busy;
    UiStylePicker.IsEnabled=ui!=null&&StylePicker.IsEnabled;
@@ -42,16 +44,16 @@ namespace Horizon {
    var saved=looks?.Looks.FirstOrDefault(x=>x.Name==activeLook);bool edited=saved!=null&&saved.Values.Any(p=>{var option=catalog.settings.FirstOrDefault(x=>x.key==p.Key);return option!=null&&StyleProfiles.Includes(option)&&Math.Abs(option.Value-p.Value)>.000001;});
    SaveLookButton.Content=edited?"Save look changes…":"Save look…";
   }finally{syncingExperience=false;}}
-  void Style_Changed(object sender,SelectionChangedEventArgs e){if(syncingExperience||store==null||busy||!ready)return;string name=StylePicker.SelectedItem as string;if(name==null)return;
-   try{if(!SavePending())return;activeLook=null;if(name=="Horizon"||name=="Cyberpunk"){Change(catalog.settings.First(x=>x.key=="RVK_VisualStyle"),name=="Cyberpunk"?1:0);SavePending();looks?.Select(client,null);}
-    else{var look=looks.Looks.First(x=>x.Name==name);var values=looks.Values(look,catalog);store.Save(values);presets?.RecordEdits(client,values);activeLook=name;looks.Select(client,name);RefreshSettings(true);Status(name+" applied.","Quality and interface choices are kept.");}RefreshExperience();
+  void Style_Changed(object sender,SelectionChangedEventArgs e){if(syncingExperience||store==null||busy||!ready||StylePicker.SelectedItem==null)return;
+   try{if(!SavePending())return;activeLook=null;if(StylePicker.SelectedItem is Choice choice){Change(catalog.settings.First(x=>x.key=="RVK_VisualStyle"),choice.Value);SavePending();looks?.Select(client,null);}
+    else if(StylePicker.SelectedItem is SavedLook look){var values=looks.Values(look,catalog);store.Save(values);presets?.RecordEdits(client,values);activeLook=look.Name;looks.Select(client,look.Name);RefreshSettings(true);Status(look.Name+" applied.","Quality and interface choices are kept.");}RefreshExperience();
    }catch(Exception ex){Status("Could not apply this look.",ex.Message);RefreshExperience();}
   }
   void UiStyle_Changed(object sender,SelectionChangedEventArgs e){if(!syncingExperience&&ready&&store!=null&&UiStylePicker.SelectedIndex>=0)Change(catalog.settings.First(x=>x.key=="RVK_UiStyle"),UiStylePicker.SelectedIndex);}
   void CustomizeLook_Click(object sender,RoutedEventArgs e){Search.Text="";SectionFilter.SelectedItem="Look & atmosphere";}
   void FocusSettings_Click(object sender,RoutedEventArgs e){focusSettings=!focusSettings;FocusSettingsButton.Content=focusSettings?"Show presets":"Expand settings";Filter();}
   public void PreviewCategory(string category){if(SectionFilter.Items.Contains(category)){ShowPage("Graphics");SectionFilter.SelectedItem=category;}}
-  void SaveLook_Click(object sender,RoutedEventArgs e){if(store==null||looks==null||!SavePending())return;string name=AskName("Save your look",activeLook??"My "+(StylePicker.SelectedItem as string??"Horizon"));if(name==null)return;
+  void SaveLook_Click(object sender,RoutedEventArgs e){if(store==null||looks==null||!SavePending())return;string name=AskName("Save your look",activeLook??"My "+(StylePicker.SelectedItem?.ToString()??"Horizon"));if(name==null)return;
    try{looks.Save(name,catalog,activeLook);activeLook=name;looks.Select(client,name);RefreshLookPicker();RefreshExperience();Status("Look saved.","Choose it from World style whenever you like.");}catch(Exception ex){Status("Could not save this look.",ex.Message);}
   }
   string AskName(string title,string initial){

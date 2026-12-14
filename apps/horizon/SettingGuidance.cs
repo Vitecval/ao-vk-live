@@ -25,7 +25,7 @@ namespace Horizon {
    {"RVK_ViewRange","Scales how far you can see. At 1×, AO uses its original view distance."},
    {"RVK_DetailRange","Scales how far away AO shows rocks and shrubs. Higher values can cost performance."},
    {"RVK_SceneryDist","Extends scenery within loaded areas. Buildings and trees reach up to 3×, and rocks and shrubs up to 2×."},
-   {"RVK_VisualStyle","Horizon keeps Rubi-Ka's natural mood. Cyberpunk adds stronger city lighting, neon and atmosphere."},
+   {"RVK_VisualStyle","Horizon keeps Rubi-Ka’s natural mood. Cyberpunk adds neon and stronger city lighting. Copper Sky brings warm mineral daylight, copper dusk and cool blue shadows."},
    {"RVK_StylePower","How strongly the selected world style changes the lighting, colours and reflections."},
    {"RVK_Darkness","How much detail remains visible at night and in dim interiors. Brighter settings are easier to see; darker settings feel moodier."},
    {"RVK_PixelLight","Gives walls, armour and scenery more depth as lights move across their surfaces."},

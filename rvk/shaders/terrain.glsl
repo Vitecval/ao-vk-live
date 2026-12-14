@@ -181,10 +181,13 @@ TerrainMap TerrainMapAt(vec3 posW, vec2 uv, vec3 n)
         nf=SharedMaterialNormal(posW);
     }
     float fieldHeight=posW.y;
-    if(naturalShared && !flatField) {
+    vec4 fieldCorners=vec4(0.);
+    const bool fieldCornersReady=naturalShared && !flatField;
+    if(fieldCornersReady) {
         vec2 cell=posW.xz*FL.nativeHeight.yz;
         ivec2 at=ivec2(floor(cell));vec2 t=fract(cell);
-        vec4 h=vec4(RetailHeight(at),RetailHeight(at+ivec2(1,0)),RetailHeight(at+ivec2(0,1)),RetailHeight(at+ivec2(1,1)));
+        fieldCorners=vec4(RetailHeight(at),RetailHeight(at+ivec2(1,0)),RetailHeight(at+ivec2(0,1)),RetailHeight(at+ivec2(1,1)));
+        const vec4 h=fieldCorners;
         fieldHeight=mix(mix(h.x,h.y,t.x),mix(h.z,h.w,t.x),t.y);
         // Analytic derivatives of the same bilinear material height. Neither
         // the UV footprint nor its tangent basis can inherit triangle-flat Y.
@@ -251,7 +254,8 @@ TerrainMap TerrainMapAt(vec3 posW, vec2 uv, vec3 n)
         // Blend inside the slope, never out onto the horizontal floor. Smooth
         // vertex normals alone cannot identify the crest of a one-cell cliff.
         ivec2 cell=ivec2(floor(posW.xz*FL.nativeHeight.yz));
-        vec4 h=vec4(RetailHeight(cell),RetailHeight(cell+ivec2(1,0)),RetailHeight(cell+ivec2(0,1)),RetailHeight(cell+ivec2(1,1)));
+        vec4 h=fieldCornersReady ? fieldCorners :
+            vec4(RetailHeight(cell),RetailHeight(cell+ivec2(1,0)),RetailHeight(cell+ivec2(0,1)),RetailHeight(cell+ivec2(1,1)));
         float low=min(min(h.x,h.y),min(h.z,h.w)),high=max(max(h.x,h.y),max(h.z,h.w));
         if(high-low>.5) {
             float joinedHeight=naturalShared ? fieldHeight:posW.y;

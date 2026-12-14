@@ -29,6 +29,24 @@ vec3 CyberpunkGrade(vec3 c,float far)
     return clamp(c*mix(vec3(1.),tint,weight),0.,1.);
 }
 
+vec3 CopperSkyGrade(vec3 c, float far)
+{
+    float amount = -P.areaFogLamp.z;
+    if (amount <= 0.) return c;
+    float light = dot(c, vec3(.3, .59, .11));
+    float peak = max(c.r, max(c.g, c.b));
+    float chroma = (peak - min(c.r, min(c.g, c.b))) / max(peak, .001);
+    float neutral = 1. - .65 * smoothstep(.18, .75, chroma);
+    float night = clamp(FL.sunTrue.w, 0., 1.);
+    float mid = smoothstep(.07, .26, light) * (1. - .72 * smoothstep(.62, .95, light));
+    float shade = (1. - smoothstep(.07, .44, light)) * smoothstep(.012, .085, light);
+    float dusk = clamp(FL.dawn[1].w, 0., 1.);
+    vec3 mineral = vec3(.18, .06, -.16) * mid * (1. - .45 * night) * (1. + .24 * dusk);
+    vec3 blueShade = vec3(-.085, .018, .13) * shade * (.32 + .68 * night);
+    float weight = amount * neutral * (1. - .28 * smoothstep(.62, 1., far));
+    return clamp(c * (vec3(1.) + (mineral + blueShade) * weight), 0., 1.);
+}
+
 // Colour grading of the tone mapped colour (0..1): white balance, a cooler, paler night, contrast (in a perceptual
 // square-root space, around its middle), saturation, the day / night lookup tables, vignette. far: 0 near .. 1 at
 // the far clip and the sky - the warmth is for what's near; the distance and the sky lean cool, as the air makes
@@ -71,7 +89,7 @@ vec3 Grade(vec3 c, float far)
         vec3 night = texture(lutNight, c * (size - 1.0) / size + 0.5 / size).rgb;
         c = mix(c, mix(day, night, P.grade2.x), P.grade.w);
     }
-    c=CyberpunkGrade(c,far);
+    c = P.areaFogLamp.z < 0. ? CopperSkyGrade(c,far) : CyberpunkGrade(c,far);
     if (P.grade2.z > 0.0) {
         vec2 uv = gl_FragCoord.xy / vec2(textureSize(scene, 0)) - 0.5;
         c *= 1.0 - P.grade2.z * smoothstep(0.35, 0.9, length(uv * vec2(1.0, 0.75)) * 1.4);

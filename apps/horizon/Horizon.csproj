@@ -46,6 +46,11 @@
     <EmbeddedResource Include="..\..\tools\material-cache.ps1"><LogicalName>Horizon.MaterialCache.ps1</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\..\tools\material-parts.ps1"><LogicalName>Horizon.MaterialParts.ps1</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\..\tools\material-download.ps1"><LogicalName>Horizon.MaterialDownload.ps1</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="..\..\tools\asset-index.ps1"><LogicalName>Horizon.AssetIndex.ps1</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="..\..\tools\mesh-index.ps1"><LogicalName>Horizon.MeshIndex.ps1</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="..\..\tools\large-address-aware.ps1"><LogicalName>Horizon.LargeAddressAware.ps1</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="..\..\tools\native-audio.ps1"><LogicalName>Horizon.NativeAudio.ps1</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="..\..\tools\reset-settings.ps1"><LogicalName>Horizon.ResetSettings.ps1</LogicalName></EmbeddedResource>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets"/>
 </Project>

@@ -140,6 +140,12 @@ vec4 Sample(uint stage)
     if (!bound) return vec4(0.0, 0.0, 0.0, 1.0);
     vec4 result = stage == 0u && gParallax ? textureGrad(TEX0, gUv0, gUv0Dx, gUv0Dy)
                                          : stage == 0u ? texture(TEX0, tc.xy) : texture(TEX1, tc.xy);
+    if (stage == 0u && (D.mat.z & MAT_ALBEDO_ARRIVAL) != 0u) {
+        uint image = gRecords.records[gRecord].pad[0];
+        uint samplerSlot = gRecords.records[gRecord].pad[1];
+        vec3 original = texture(sampler2D(texImages[image], bindlessSamplers[samplerSlot]), tc.xy).rgb;
+        result.rgb = mix(original, result.rgb, uintBitsToFloat(gRecords.records[gRecord].pad[2]));
+    }
     // Character alpha can carry self-illumination rather than coverage. Keep it from
     // the live original texture; no original game pixels are bundled with the artwork.
     uint originalAlpha = stage == 0u ? MAT_ORIGINAL_ALPHA : MAT_ORIGINAL_ALPHA1;
@@ -882,6 +888,8 @@ void main()
     ground.rip.smallDepth = ground.rip.bigDepth = 0.0;
     const bool terrainMapped = TerrainMapped();
     vec4 terrainBase = vec4(0.0);
+    const bool terrainUsesPbrAlbedo = (D.mat.z & (MAT_PBR | MAT_BASE)) == (MAT_PBR | MAT_BASE) &&
+        (C.flags.x & (F_PERPIXEL | F_SHADOWCHEAP)) == F_PERPIXEL && FL.pbr2.y > .5;
     vec4 combinedBase = vec4(0.0);
     bool combinedBaseReady = false;
     const uvec3 oneSlots = uvec3(gRecords.records[gRecord].pad[0], gRecords.records[gRecord].pad[1],
@@ -928,17 +936,21 @@ void main()
             // The top-only path leaves the mapping unchanged. Keep each
             // stage's original tile/sampler and share just their world-space
             // master samples when the combined draw needs both colours.
-            combinedBaseReady = (D.mat.z & MAT_COMBINED) != 0u && ClassicNativeLighting() &&
-                                terrain.w.x >= 0.998 && !terrain.clutter && !NativeCellSnow(terrain) &&
-                                FL.sharedGroundConfig.x > 0.0;
+            combinedBaseReady = terrainUsesPbrAlbedo && (D.mat.z & MAT_COMBINED) != 0u &&
+                                ClassicNativeLighting() && terrain.w.x >= 0.998 &&
+                                !terrain.clutter && !NativeCellSnow(terrain) && FL.sharedGroundConfig.x > 0.0;
             if (combinedBaseReady) {
                 TerrainHDReads reads;
                 reads.present = 0u;
                 terrainBase = TerrainBase077(D.texIdx.z, bindlessSamplers[D.sampIdx.x], terrain, true, reads);
                 combinedBase = D.sampIdx.x == D.sampIdx.y ? terrainBase :
                     TerrainBase077(D.texIdx.y, bindlessSamplers[D.sampIdx.y], terrain, true, reads);
-            } else {
+            } else if (terrainUsesPbrAlbedo) {
                 terrainBase = TerrainBase(D.texIdx.z, bindlessSamplers[D.sampIdx.x], terrain);
+            } else if (!TerrainNative() && !terrain.clutter) {
+                // Non-PBR light only needs the paired face's relief weights.
+                // Keep the same settled weights without reading the unused colour.
+                TerrainSettle(texImages[terrain.rock ? TerrainRockImage(0) : D.texIdx.z], terrain);
             }
         }
         else if (D.terrainAt.w > 1.5 && terrain.rock && !terrain.pebble)   // (no maps of the base's own: only the rock's relief)

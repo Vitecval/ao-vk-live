@@ -29,7 +29,7 @@ inline constexpr Override kOverrides[] = {
     {"RVK_Knee",.8f,false},{"RVK_VividTone",0,true}
 };
 inline float Strength(float mode,float power) {
-    return mode>.5f && std::isfinite(power) ? std::clamp(power,0.f,1.f):0.f;
+    return mode>.5f && mode<1.5f && std::isfinite(power) ? std::clamp(power,0.f,1.f):0.f;
 }
 inline float Effective(const char* key,float saved,float mode,float power) {
     const float strength=Strength(mode,power);

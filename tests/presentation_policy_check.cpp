@@ -43,6 +43,20 @@ int main()
     std::puts("Presentation: login stays live; background restriction follows the current local character, focus and preference; logout resumes");
 
     using namespace rvk::presentation;
+    assert(PreviewIntervalMs == 333);
+    assert(PreviewRequested(true, true, true, false));
+    assert(!PreviewRequested(false, true, true, false));
+    assert(!PreviewRequested(true, false, true, false));
+    assert(!PreviewRequested(true, true, false, false));
+    assert(!PreviewRequested(true, true, true, true));
+    const auto landscapePreview = PreviewSize(1920, 1080);
+    assert(landscapePreview.width == 480 && landscapePreview.height == 270);
+    const auto portraitPreview = PreviewSize(1080, 1920);
+    assert(portraitPreview.width == 270 && portraitPreview.height == 480);
+    const auto smallPreview = PreviewSize(320, 200);
+    assert(smallPreview.width == 320 && smallPreview.height == 200);
+    std::puts("Alt+Tab preview obeys the preference, updates at 3 Hz, and preserves the window's aspect ratio");
+
     const auto native=AspectFit(3840,2160,3840,2160);
     assert(native.x==0 && native.y==0 && native.width==3840 && native.height==2160);
     const auto wide=AspectFit(1920,1080,2560,1080);

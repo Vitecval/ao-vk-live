@@ -1059,6 +1059,7 @@ void RunSunnyDayScene(D& dev, int frames, const std::string& shot)
     const bool icc = g_visualCase == 13 || g_visualCase == 14;
     const bool night = g_visualCase == 8 || g_visualCase == 14;
     const bool skyOnly = g_visualCase == 9;
+    const bool streamedColour = g_visualCase == 30;
     dev.SetSkyPlayfield(g_areaZone);
     dev.SetKnob(Knob::DayCycle,(g_visualToggle&1) ? 2.f:0.f);
     dev.SetKnob(Knob::DayLook,0);
@@ -1076,6 +1077,9 @@ void RunSunnyDayScene(D& dev, int frames, const std::string& shot)
     dev.SetSkyColours(keys);
     auto pixels=Checker(128,16,0xFF989289,0xFF8F8980);
     Texture* ground=dev.CreateTexture(128,128,pixels.data());
+    const uint32_t nativePaint=0xFFB04832u,hdPaint=0xFF246CB0u;
+    Texture* prop=streamedColour ? dev.CreateTexture(1,1,&nativePaint) : nullptr;
+    if(streamedColour){Device::PbrSettings pbr;pbr.albedoMaps=true;dev.SetPbr(pbr);}
     std::vector<VtxMesh> dome,boxes;std::vector<uint16_t> di,bi;
     for(int i=0;i<=8;++i)for(int j=0;j<=16;++j) {
         float el=(float(i)/8-.5f)*kPi,az=float(j)/16*2*kPi;
@@ -1095,6 +1099,7 @@ void RunSunnyDayScene(D& dev, int frames, const std::string& shot)
     const Vector eye=huge ? Vector{0,12,-35}:Vector{0,3,-9};
     Material mat{{1,1,1,1},{1,1,1,1},{0,0,0,0},{0,0,0,0},0};
     for(int frame=0;frame<frames;++frame) {
+        if(prop && frame==4)dev.SetMaterialMaps(prop,nullptr,dev.CreateTexture(1,1,&hdPaint));
         if(g_profileWindow && frame==frames/2)dev.ProfileWindow(true,"");
         if(g_profileWindow && frame==frames-1)dev.ProfileWindow(false,"window: ");
         if(frame==frames-1){dev.RequestScreenshot(shot);dev.RequestFrameDump("visual-frame.txt");}
@@ -1146,7 +1151,7 @@ void RunSunnyDayScene(D& dev, int frames, const std::string& shot)
             dev.SetTextureStageState(0,TSS_COLORARG1,TA_TEXTURE);
             dev.DrawPrimitive(TriangleStrip,kFvfMesh,floor,4);
             mat.diffuse=mat.ambient={.65f,.66f,.67f,1};dev.SetMaterial(mat);
-            dev.SetTexture(0,nullptr);dev.SetTextureStageState(0,TSS_COLOROP,TOP_SELECTARG2);
+            dev.SetTexture(0,prop);dev.SetTextureStageState(0,TSS_COLOROP,prop ? TOP_MODULATE:TOP_SELECTARG2);
             dev.SetDrawVisual(uint32_t(VisualKind::Static),"sunny-facades");
             dev.DrawIndexedPrimitive(TriangleList,kFvfMesh,boxes.data(),uint32_t(boxes.size()),bi.data(),uint32_t(bi.size()));
             mat.diffuse=mat.ambient={1,1,1,1};
@@ -1159,6 +1164,7 @@ void RunSunnyDayScene(D& dev, int frames, const std::string& shot)
         dev.SetDrawVisual(0,nullptr);dev.EndFrame();
     }
     dev.DestroyTexture(ground);
+    if(prop)dev.DestroyTexture(prop);
 }
 // Turn-away regression: the only visible surface is terrain, which is not a
 // caster. Off-screen scenery must retain its shadow even after one observed frame.
@@ -1288,7 +1294,7 @@ void RunVisualCorrection(D& dev, int frames, const std::string& shot)
     if(g_visualCase==28){RunScannedCliffScene(dev,frames,shot);return;}
     if(g_visualCase==29){RunRockClusterScene(dev,frames,shot);return;}
     if(g_visualCase==19){RunShadowStability(dev,frames,shot);return;}
-    if((g_visualCase>=7 && g_visualCase<=9) || g_visualCase==13 || g_visualCase==14 || g_visualCase==15){RunSunnyDayScene(dev,frames,shot);return;}
+    if((g_visualCase>=7 && g_visualCase<=9) || g_visualCase==13 || g_visualCase==14 || g_visualCase==15 || g_visualCase==30){RunSunnyDayScene(dev,frames,shot);return;}
     // Actual renderer exercise: a zero-ambient creation studio, an exterior
     // daylight reference, or an intentionally mismatched HD/original pattern.
     auto original=Checker(128,4,0xFF807060u,0xFF304860u);
@@ -1906,6 +1912,12 @@ float g_cyberpunkStyle=0.f,g_stylePower=1.f;
 // Same profile table as the production settings overlay. Only render fixture
 // controls are supplied here; game quality/resource budgets are left alone.
 template<typename D>void ApplyDemoCyberpunk(D& dev){
+    if(g_cyberpunkStyle>=1.5f){
+        dev.SetKnob(Knob::VisualStyle,g_cyberpunkStyle);
+        dev.SetKnob(Knob::StylePower,g_stylePower);
+        dev.SetHdr(true);
+        return;
+    }
     if(cyberpunk::Strength(g_cyberpunkStyle,g_stylePower)<=0.f)return;
     auto e=[](const char* key,float saved){return cyberpunk::Effective(key,saved,g_cyberpunkStyle,g_stylePower);};
     dev.SetKnob(Knob::VisualStyle,g_cyberpunkStyle);dev.SetKnob(Knob::StylePower,g_stylePower);
@@ -4494,6 +4506,8 @@ bool g_waterWalker = false;       // --water-walker: a "character" standing in t
 bool g_waterJump = false;         // --water-jump: the walker jumps out of the water and lands (RVK_WakeSplash)
 float g_waterSwim = 1.0f;         // --water-swim S: strength of those ripples (RVK_WaterSwim)
 float g_waterRipples = 1.0f;      // --water-ripples S: controlled ripple-normal regression
+float g_waterReflections = 1.0f;  // --water-reflections S: isolate the reflection cost in a fixture
+float g_waterCaustics = 1.0f;     // --water-caustics S: isolate the underwater caustic cost
 std::string g_waterMesh;          // --water-mesh FILE: the water mesh from a dump of the game's (count, index count, the
                                   // vertices as Device::WaterVertex, the 16-bit indices), the part within 150 units of
                                   // --water-mesh-at X Y Z moved to the lake's far side (that point to 0 0 60)
@@ -4846,6 +4860,8 @@ void RunWaterScene(D& dev, int frames, const std::string& shot)
     wp.waves = g_waterWaves;
     wp.swimRipples = g_waterSwim;
     wp.ripples = g_waterRipples;
+    wp.reflections = g_waterReflections;
+    wp.caustics = g_waterCaustics;
     wp.quality = uint32_t(g_waterQuality);
     dev.SetWaterParams(wp);
     if(g_areaLight>0.f)dev.SetPointShadows(4); // regional molten-light fixture matches the live lamp budget
@@ -6896,6 +6912,8 @@ int main(int argc, char** argv)
         else if (a == "--water-jump") { g_waterWalker = true; g_waterJump = true; }
         else if (a == "--water-swim" && i + 1 < argc) g_waterSwim = float(std::atof(argv[++i]));
         else if (a == "--water-ripples" && i + 1 < argc) g_waterRipples = float(std::atof(argv[++i]));
+        else if (a == "--water-reflections" && i + 1 < argc) g_waterReflections = std::max(0.0f,float(std::atof(argv[++i])));
+        else if (a == "--water-caustics" && i + 1 < argc) g_waterCaustics = std::max(0.0f,float(std::atof(argv[++i])));
         else if (a == "--water-shadows") shadows = true;   // (the coast's camera then goes wrong from frame 2: not the water's)
         else if (a == "--water-style" && i + 1 < argc) g_waterStyle = float(std::atof(argv[++i]));
         else if (a == "--water-yaw" && i + 1 < argc) g_waterYaw = float(std::atof(argv[++i]));
@@ -7141,6 +7159,7 @@ int main(int argc, char** argv)
         else if (a == "--ui-atlas") { g_uiWindow = true;g_uiAtlas=true; }
         else if (a == "--ui-atlas-cached") { g_uiWindow=true;g_uiAtlas=true;g_uiAtlasCached=true; }
         else if (a == "--cyberpunk-style" && i+1<argc)g_cyberpunkStyle=float(std::atof(argv[++i]));
+        else if (a == "--copper-sky") {g_cyberpunkStyle=2.f;hdr=true;}
         else if (a == "--style-power" && i+1<argc)g_stylePower=float(std::atof(argv[++i]));
         else if (a == "--shine-pass" && i + 1 < argc) g_shinePass = std::atoi(argv[++i]);
         else if (a == "--frame-gen-toggle" && i + 1 < argc) g_frameGenToggle = std::atoi(argv[++i]);

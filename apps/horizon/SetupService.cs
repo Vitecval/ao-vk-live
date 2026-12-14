@@ -14,7 +14,7 @@ using Microsoft.Win32;
 
 namespace Horizon {
  public static class SetupService {
-  public const string Version="0.8.15";
+  public const string Version="0.8.16";
   public static string PackageRoot=Path.Combine(App.StateRoot,"packages");
   public static bool KeepMaterialDownloads=true;
   static JavaScriptSerializer Json(){return new JavaScriptSerializer{MaxJsonLength=32000000};}
@@ -54,6 +54,50 @@ namespace Horizon {
    if(identity==null||identity.Length!=64||identity.Any(c=>!(c>='0'&&c<='9')&&!(c>='a'&&c<='f')))throw new IOException("Invalid engine identity.");
    string root=Path.Combine(App.StateRoot,"engine");CheckDirectorySafety(root);return GuardUnder(root,Path.Combine(root,"r59-"+identity.Substring(0,16)));
   }
+  // ZIP entry offsets are relative to the bundled payload, not to the EXE.
+  sealed class PayloadStream:Stream {
+   readonly FileStream source;
+   readonly long start,length;
+   public PayloadStream(FileStream source,long start,long length){this.source=source;this.start=start;this.length=length;Position=0;}
+   public override bool CanRead=>true;
+   public override bool CanSeek=>true;
+   public override bool CanWrite=>false;
+   public override long Length=>length;
+   public override long Position{get{return source.Position-start;}set{if(value<0||value>length)throw new IOException("The ZIP moved outside its bundled payload.");source.Position=start+value;}}
+   public override long Seek(long offset,SeekOrigin origin){
+    Position=checked(offset+(origin==SeekOrigin.Begin?0:origin==SeekOrigin.Current?Position:length));return Position;
+   }
+   public override int Read(byte[] buffer,int offset,int count){return source.Read(buffer,offset,(int)Math.Min(count,Length-Position));}
+   public override void Flush(){}
+   public override void SetLength(long value){throw new NotSupportedException();}
+   public override void Write(byte[] buffer,int offset,int count){throw new NotSupportedException();}
+  }
+  internal static void CopyVerified(Stream input,string target,string expected){
+   using(var output=new FileStream(target,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+   using(var hash=SHA256.Create())
+   using(var verifying=new CryptoStream(output,hash,CryptoStreamMode.Write,true)){
+    input.CopyTo(verifying,131072);verifying.FlushFinalBlock();
+    if(BitConverter.ToString(hash.Hash).Replace("-","").ToLowerInvariant()!=expected)throw new IOException("A setup file failed verification: "+Path.GetFileName(target));
+   }
+  }
+  static void ExtractCore(FileStream source,long offset,long length,string stage,Action<string,int> progress){
+   var files=Json().Deserialize<Dictionary<string,string>>(App.ResourceText("core-files.json"));
+   using(var payload=new PayloadStream(source,offset,length))using(var zip=new ZipArchive(payload,ZipArchiveMode.Read)){
+    var verified=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    foreach(var entry in zip.Entries){
+     if(entry.FullName.EndsWith("/",StringComparison.Ordinal))continue;
+     var parts=entry.FullName.Split('/');
+     if(parts.Length<2||parts.Any(p=>p.Length==0||p=="."||p==".."||p.Contains(":")||p.Contains("\\")))throw new IOException("Unsafe path in setup payload.");
+     string relative=string.Join("/",parts.Skip(1)),checksum;
+     if(!files.TryGetValue(relative,out checksum)||!verified.Add(relative))throw new IOException("Unexpected setup file: "+relative);
+     if(verified.Count%16==1)progress("Extracting verified setup files: "+verified.Count+" / "+files.Count,100*verified.Count/Math.Max(1,files.Count));
+     string target=GuardUnder(stage,Path.Combine(stage,relative.Replace('/',Path.DirectorySeparatorChar)));
+     Directory.CreateDirectory(Path.GetDirectoryName(target));
+     using(var input=entry.Open())CopyVerified(input,target,checksum);
+    }
+    if(verified.Count!=files.Count)throw new IOException("A required file is missing from the setup payload.");
+   }
+  }
   internal static string EnsureCore(Action<string,int> progress){
    var pin=Json().Deserialize<Dictionary<string,object>>(App.ResourceText("engine.json"));
    string engine=EngineFolder((string)pin["fullSetupSha256"]),engineRoot=Path.GetDirectoryName(engine);
@@ -68,27 +112,44 @@ namespace Horizon {
     progress("Checking the bundled graphics files…",-1);f.Position=offset;if(Hash(f,length)!=expected)throw new IOException("The installer payload failed its integrity check.");
     Directory.CreateDirectory(engineRoot);string stage=GuardUnder(engineRoot,Path.Combine(engineRoot,"staging-"+Guid.NewGuid().ToString("N")));Directory.CreateDirectory(stage);
     try{
-     // Copy only the verified overlay, not the executable, into a temporary ZIP.
-     string zip=Path.Combine(stage,"payload.zip");f.Position=offset;
-     using(var z=File.Create(zip)){var b=new byte[65536];long remaining=length;while(remaining>0){int n=f.Read(b,0,(int)Math.Min(remaining,b.Length));if(n==0)throw new EndOfStreamException();z.Write(b,0,n);remaining-=n;}}
-     using(var z=ZipFile.OpenRead(zip)){
-      foreach(var e in z.Entries){if(e.FullName.EndsWith("/"))continue;var parts=e.FullName.Split('/');if(parts.Length<2||parts.Any(x=>x==".."||x.Contains(":")))throw new IOException("Unsafe path in setup payload.");
-       string rel=string.Join("/",parts.Skip(1));if(rel.Length==0)continue;string target=GuardUnder(stage,Path.Combine(stage,rel.Replace('/',Path.DirectorySeparatorChar)));Directory.CreateDirectory(Path.GetDirectoryName(target));
-       using(var input=e.Open())using(var output=File.Create(target))input.CopyTo(output);
-      }
-     }File.Delete(zip);VerifyCore(stage,progress);
+     ExtractCore(f,offset,length,stage,progress);
      try{Directory.Move(stage,engine);}catch(IOException){if(!Directory.Exists(engine))throw;VerifyCore(engine,progress);DeleteOwned(engineRoot,stage);}
      return engine;
     }catch{if(Directory.Exists(stage))DeleteOwned(engineRoot,stage);throw;}
    }
   }
   static string PS(string text){return "'"+text.Replace("'","''")+"'";}
-  internal static void RefreshCachedFile(string root,string target,string expected,Action<string> write){
+  static void RefreshCachedFileCore(string root,string target,string expected,Action<string> writeVerified){
    target=GuardUnder(root,target);Directory.CreateDirectory(Path.GetDirectoryName(target));if(File.Exists(target)&&Hash(target)==expected)return;
    string stage=GuardUnder(root,Path.Combine(Path.GetDirectoryName(target),".horizon-"+Guid.NewGuid().ToString("N")+".staging"));
-   try{write(stage);if(Hash(stage)!=expected)throw new IOException("The refreshed setup file failed verification: "+Path.GetFileName(target));
+   try{writeVerified(stage);
     if(File.Exists(target)){string backup=GuardUnder(root,target+".previous-"+Guid.NewGuid().ToString("N"));File.Replace(stage,target,backup);}else File.Move(stage,target);
    }finally{if(File.Exists(stage))File.Delete(GuardUnder(root,stage));}
+  }
+  internal static void RefreshCachedFile(string root,string target,string expected,Action<string> write){
+   RefreshCachedFileCore(root,target,expected,stage=>{
+    write(stage);
+    if(Hash(stage)!=expected)throw new IOException("The refreshed setup file failed verification: "+Path.GetFileName(target));
+   });
+  }
+  static void RefreshCachedCopy(string root,string target,string source,string expected){
+   RefreshCachedFileCore(root,target,expected,stage=>{using(var input=File.OpenRead(source))CopyVerified(input,stage,expected);});
+  }
+  static void PrepareMaintenance(string task,string action,string edition){
+   var scripts=action=="Reset settings"
+    ?new[]{"reset-settings.ps1","ResetSettings","setup-safety.ps1","SetupSafety"}
+    :new[]{"install-live.ps1","InstallLive","setup-safety.ps1","SetupSafety","asset-index.ps1","AssetIndex",
+           "mesh-index.ps1","MeshIndex","large-address-aware.ps1","LargeAddressAware","native-audio.ps1","NativeAudio"};
+   var assembly=Assembly.GetExecutingAssembly();
+   for(int i=0;i<scripts.Length;i+=2){
+    using(var source=assembly.GetManifestResourceStream("Horizon."+scripts[i+1]+".ps1"))
+    using(var target=new FileStream(GuardUnder(task,Path.Combine(task,scripts[i])),FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+     if(source==null)throw new IOException("A maintenance tool is missing: "+scripts[i]+". Use a fresh Horizon copy.");
+     source.CopyTo(target);
+    }
+   }
+   if(action=="Uninstall")
+    File.WriteAllText(GuardUnder(task,Path.Combine(task,"manifest.json")),App.ResourceText(edition+"-manifest.json"),new UTF8Encoding(false));
   }
   [DllImport("kernel32.dll",SetLastError=true)]static extern IntPtr OpenProcess(uint access,bool inherit,int pid);
   [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern bool QueryFullProcessImageName(IntPtr process,int flags,StringBuilder name,ref int size);
@@ -157,22 +218,29 @@ namespace Horizon {
     AssertSelectedClientClosed(client);
     if(action=="Update existing"&&UpdateService.InstalledGraphicsEdition(client)!=edition)throw new IOException("The existing graphics installation changed or was removed. Nothing was installed.");
     if(action=="Install"||action=="Update"||action=="Repair")CheckFirstInstallWrapper(client,edition);
-    string core=EnsureCore(preparation),taskRoot=Path.Combine(App.StateRoot,"tasks");Directory.CreateDirectory(taskRoot);
+    bool maintenance=action=="Uninstall"||action=="Reset settings";
+    string core=maintenance?null:EnsureCore(preparation),taskRoot=Path.Combine(App.StateRoot,"tasks");Directory.CreateDirectory(taskRoot);
     string task=GuardUnder(taskRoot,Path.Combine(taskRoot,Guid.NewGuid().ToString("N")));Directory.CreateDirectory(task);
-    CheckDirectorySafety(PackageRoot);Directory.CreateDirectory(PackageRoot);
-    string package=GuardUnder(PackageRoot,Path.Combine(PackageRoot,"Rubi-Ka Horizon r59 "+edition));
+    string package=task;
     FileStream setupLock=null;
     try{
+     if(maintenance){
+      preparation("Preparing the graphics maintenance tools…",-1);
+      PrepareMaintenance(task,action,edition);
+     }else{
+     CheckDirectorySafety(PackageRoot);Directory.CreateDirectory(PackageRoot);
+     package=GuardUnder(PackageRoot,Path.Combine(PackageRoot,"Rubi-Ka Horizon r59 "+edition));
      setupLock=new FileStream(Path.Combine(PackageRoot,"horizon-setup.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
      string marker=GuardUnder(package,Path.Combine(package,".horizon-owned"));
      if(Directory.Exists(package)&&(!File.Exists(marker)||File.ReadAllText(marker)!="Rubi-Ka Horizon r59 "+edition))throw new IOException("The work folder already contains unrecognized files. Choose another download/work folder.");
      Directory.CreateDirectory(package);File.WriteAllText(marker,"Rubi-Ka Horizon r59 "+edition);
      preparation("Preparing "+(edition=="lite"?"Lite — no texture downloads":"Full HD — existing downloads will be reused"),-1);
      var coreHashes=Json().Deserialize<Dictionary<string,string>>(App.ResourceText("core-files.json"));
-     string[] coreFiles=Directory.GetFiles(core,"*",SearchOption.AllDirectories);int preparedFiles=0;
-     foreach(string file in coreFiles){
-      if(preparedFiles%16==0)preparation("Preparing saved setup files: "+preparedFiles+" / "+coreFiles.Length,100*preparedFiles/Math.Max(1,coreFiles.Length));preparedFiles++;
-      string rel=file.Substring(core.Length+1),target=GuardUnder(package,Path.Combine(package,rel));Directory.CreateDirectory(Path.GetDirectoryName(target));
+     int preparedFiles=0;
+     foreach(var item in coreHashes){
+      if(preparedFiles%16==0)preparation("Preparing saved setup files: "+preparedFiles+" / "+coreHashes.Count,100*preparedFiles/Math.Max(1,coreHashes.Count));preparedFiles++;
+      string rel=item.Key.Replace('/',Path.DirectorySeparatorChar);
+      string file=GuardUnder(core,Path.Combine(core,rel)),target=GuardUnder(package,Path.Combine(package,rel));
       if(rel.Equals("manifest.json",StringComparison.OrdinalIgnoreCase)){
        byte[] manifestBytes=new UTF8Encoding(false).GetBytes(App.ResourceText(edition+"-manifest.json"));using(var manifestStream=new MemoryStream(manifestBytes)){string pin=Hash(manifestStream,manifestStream.Length);RefreshCachedFile(package,target,pin,p=>File.WriteAllBytes(p,manifestBytes));}continue;
       }
@@ -209,7 +277,8 @@ namespace Horizon {
         }
        }continue;
       }
-      string expectedCore=coreHashes[rel.Replace('\\','/')];RefreshCachedFile(package,target,expectedCore,p=>File.Copy(file,p));
+      RefreshCachedCopy(package,target,file,item.Value);
+     }
      }
      if(action=="Update existing"&&UpdateService.InstalledGraphicsEdition(client)!=edition)throw new IOException("The existing graphics installation changed or was removed. Nothing was installed.");
      string script=Path.Combine(task,"operation.ps1"),installer=Path.Combine(package,action=="Reset settings"?"reset-settings.ps1":"install-live.ps1");

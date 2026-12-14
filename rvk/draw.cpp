@@ -2236,7 +2236,7 @@ void Device::ApplyDynamicState(uint32_t primitive, uint32_t fvf, uint32_t stride
 {
     VkCommandBuffer cmd = m_frames[m_frameIndex].main;
     StateCache& c = m_cache;
-    uint32_t topoClass = TopologyClass(primitive);
+    uint32_t topoClass = m_unrestrictedTopology ? 2u : TopologyClass(primitive);
     bool hdrTarget = m_target->m_format == Format::RGBA16F;
     // Pipeline classes: 0-2 points / lines / triangles, 3-5 the same for the float target, 6 / 7 tessellated; +12
     // for the no-discard variant (a draw that never cuts out keeps early-Z).
@@ -4604,7 +4604,25 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
     if(m_textures[0] && (dt.mat[2]&kMatAlbedo) &&
        foliage::PreviewLeafSurface(m_textures[0]->m_rdbType,m_textures[0]->m_rdbId))
         dt.mat[2]|=kMatLeafSurface;
-    uint32_t recordIndex = AppendRecord(constIndex, dt);
+    // Newly streamed colour on opaque world props can blend with AO's resident
+    // texture. Terrain records and every alpha/overlay path retain their own slots.
+    uint32_t arrival[3]{};
+    Texture* retailColour=m_textures[0];
+    if ((dt.mat[2]&kMatAlbedo) && !(dt.mat[2]&(kMatSky|kMatLeafSurface|kMatOriginalAlpha|kMatReadableSign|kMatLitSign)) &&
+        m_target==m_scene && !terrain && !m_native.drawing && !m_drawFoliage && !m_drawSplit && !m_drawLeafCount &&
+        !m_drawIsCharacter && !m_drawIsLabel && !m_drawBumpBase && m_loginScene<.5f &&
+        (fvf&d3d::FVF_POSITION_MASK)!=d3d::FVF_XYZRHW && retailColour && retailColour->m_opaque &&
+        retailColour->m_albedoReadyAt>0.0 && m_frameClock-retailColour->m_albedoReadyAt<.42 &&
+        m_rs[d3d::RS_ZWRITEENABLE] && !m_rs[d3d::RS_ALPHABLENDENABLE] && !m_rs[d3d::RS_ALPHATESTENABLE]) {
+        const float age=std::clamp(float((m_frameClock-retailColour->m_albedoReadyAt)/.42),0.f,1.f);
+        const float blend=age*age*(3.f-2.f*age);
+        arrival[0]=BindlessImage(retailColour);
+        arrival[1]=StageSamplerSlot(0,false,false);
+        std::memcpy(&arrival[2],&blend,sizeof(blend));
+        dt.mat[2]|=kMatAlbedoArrival;
+        if(m_dumpFile)std::fprintf(m_dumpFile,"  streamed colour fade: %u:%u, amount %.3f\n",retailColour->m_rdbType,retailColour->m_rdbId,blend);
+    }
+    uint32_t recordIndex = AppendRecord(constIndex, dt, (dt.mat[2]&kMatAlbedoArrival) ? arrival : nullptr);
     // A tree's own canopy (leaves.cpp): its sprigs drawn with the type's atlas - their own record, the canopy's but for
     // the textures (its material maps are laid on the game's cards, not on the atlas).
     uint32_t leafRecord = recordIndex;

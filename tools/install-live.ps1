@@ -149,8 +149,24 @@ if ($manifest.assets) {
         if ($ProgressCallback -and $listedAssets % 5000 -eq 0) { & $ProgressCallback "Listing installed assets: $listedAssets" -1 }
     }
 }
+$absentOnUninstall = $null
+$installedArtwork = $null
+if ($Uninstall -and $assetHashes.Count) {
+    try {
+        if ($ProgressCallback) { & $ProgressCallback 'Finding the artwork installed in this folder...' -1 }
+        . (Join-Path $PSScriptRoot 'asset-index.ps1')
+        Initialize-AoAssetIndex
+        $inventory = [AoVk.AssetIndexV1]::Inspect($client, [string[]]@($assetHashes.Keys), $true)
+        $absentOnUninstall = $inventory.Missing
+        $installedArtwork = $inventory.Files
+    } catch {
+        # Invalid, blocked or linked folders use the existing per-file guards.
+        Write-Warning 'The artwork inventory was unavailable. Setup will check individual paths.'
+    }
+}
 foreach ($relative in $assetHashes.Keys) {
-    if (!(Test-AoSetupAssetPath $relative) -or $assetHashes[$relative] -notmatch '^[a-fA-F0-9]{64}$') {
+    if ($null -ne $absentOnUninstall -and $absentOnUninstall.Contains($relative)) { continue }
+    if ((!$script:AoCommonAssetPath.IsMatch($relative) -and !(Test-AoSetupAssetPath $relative)) -or $assetHashes[$relative] -notmatch '^[a-fA-F0-9]{64}$') {
         if ($Uninstall) { Write-Warning "Left unrecognized asset record unchanged: $relative"; continue }
         throw "Invalid optional material pack path or hash: $relative."
     }
@@ -225,6 +241,7 @@ $preservedTargets = New-Object 'Collections.Generic.List[string]'
 $assetIndex = $null
 $assetVerified = $null
 $assetSnapshot = $null
+$missingArtwork = $null
 $uninstallHashes = $null
 $indexHits = 0
 $presenceHits = 0
@@ -254,16 +271,19 @@ if ($Uninstall) {
         . (Join-Path $PSScriptRoot 'asset-index.ps1')
         Initialize-AoAssetIndex
         $assetVerified = [AoVk.AssetIndexV1]::Empty()
+        if ($ProgressCallback) { & $ProgressCallback 'Checking which artwork files are present...' -1 }
+        $inventory = [AoVk.AssetIndexV1]::Inspect($client, [string[]]@($assetHashes.Keys), $true)
+        $missingArtwork = $inventory.Missing
         if ($Upgrade -and !$VerifyAllAssets -and $receiptObserved) {
             $assetIndex = [AoVk.AssetIndexV1]::Load($client, $receiptObserved)
-            if ($ProgressCallback) { & $ProgressCallback 'Checking which installed artwork files are present...' -1 }
-            $assetSnapshot = [AoVk.AssetIndexV1]::Snapshot($client, [string[]]@($assetHashes.Keys))
+            $assetSnapshot = $inventory.Files
         }
     } catch {
         # Missing, unreadable, or unsupported indexes only lose acceleration.
         $assetIndex = $null
         $assetVerified = $null
         $assetSnapshot = $null
+        $missingArtwork = $null
         Write-Warning 'The asset index is unavailable. Files will be checked in full.'
     }
 }
@@ -283,6 +303,9 @@ foreach ($target in $targets) {
                 $assetVerified[$spec.relative] = $cached
                 $indexHits++
             } else { $presenceHits++ }
+        } elseif ($spec.asset -and $null -ne $missingArtwork -and $missingArtwork.Contains($spec.relative)) {
+            # The commit still checks for a file appearing at the destination after preflight.
+            $observed = $null
         } elseif ($spec.asset -and $null -ne $uninstallHashes -and $uninstallHashes.ContainsKey($spec.relative)) {
             $observed = $uninstallHashes[$spec.relative]
         } elseif ($spec.asset -and $null -ne $assetVerified) {
@@ -310,13 +333,13 @@ function Assert-AoClientClosed {
 foreach ($name in @('AnarchyOnline', 'Anarchy', 'AnarchyPatcher', 'randy_harness')) {
     # Windows can keep terminated processes in its list while another program holds a handle.
     foreach ($running in @(Get-Process -Name $name -ErrorAction SilentlyContinue)) {
-        if ($running.HasExited) { continue }
+        if (Test-AoExitedProcess $running) { continue }
         # Other AO installations may stay open, provided none of their loaded files are being changed.
         # The renderer's path also identifies clients relaunched from a shared AppData executable.
         try {
             $processPath = $running.Path
             $modulePaths = @($running.Modules | ForEach-Object { $_.FileName })
-        } catch { if ($running.HasExited) { continue }; throw 'Close the game, launcher and patcher first; a running client could not be inspected.' }
+        } catch { if (Test-AoExitedProcess $running) { continue }; throw 'Close the game, launcher and patcher first; a running client could not be inspected.' }
         $usesClient = !$processPath -or $processPath.StartsWith($client + '\', [StringComparison]::OrdinalIgnoreCase)
         $knownRenderer = $false
         foreach ($modulePath in $modulePaths) {
@@ -350,8 +373,11 @@ if ($Uninstall) {
         }
     }
     $restoreStages = @{}
+    $verifiedArtwork = $null
+    $verifiedRemovals = 0
     try {
         $entries = New-Object 'Collections.Generic.List[object]'
+        $lockEligible = [Collections.Generic.List[string]]::new()
         foreach ($target in $targets) {
             if ($preservedTargets.Contains($target)) { continue }
             $stage=$null;$after=$null
@@ -364,18 +390,25 @@ if ($Uninstall) {
             }
             if ($fileSpecs[$target].observedHash -or $stage) {
                 $entries.Add(@{target=$target;stage=$stage;before=$fileSpecs[$target].observedHash;after=$after})
+                if (!$stage -and $null -ne $installedArtwork -and $fileSpecs[$target].asset) {
+                    $art = $installedArtwork[$fileSpecs[$target].relative]
+                    if ($art -and $art.Length -ge 256KB) { $lockEligible.Add($target) }
+                }
             }
         }
         if ($receiptObserved) { $entries.Add(@{target=$receiptPath;stage=$null;before=$receiptObserved;after=$null}) }
         Assert-AoClientClosed
-        if ($entries.Count) { Invoke-AoSetupTransaction $client $loader ($entries.ToArray()) $ProgressCallback }
+        if ($lockEligible.Count) { $verifiedArtwork=[AoVk.VerifiedArtworkRemoval]::new($lockEligible.ToArray()) }
+        if ($entries.Count) { Invoke-AoSetupTransaction $client $loader ($entries.ToArray()) $ProgressCallback $verifiedArtwork }
+        if ($null -ne $verifiedArtwork) { $verifiedRemovals=$verifiedArtwork.Deleted }
     } finally {
+        if ($null -ne $verifiedArtwork) { $verifiedArtwork.Dispose() }
         if (!(Test-Path -LiteralPath (Join-Path $client '.ao-vk-setup-transaction.json'))) {
             foreach ($temp in $restoreStages.Values) { if (Test-Path -LiteralPath $temp) { try { Remove-Item -LiteralPath $temp } catch { Write-Warning "Temporary setup file retained: $temp" } } }
         }
     }
     Write-Output 'Recognized AO-VK files removed. Unrecognized files and settings were left unchanged.'
-    Write-Output ([pscustomobject]@{ AoVkSetupResult=$true; preservedFiles=@($preservedTargets.ToArray()); memoryStatus=$memoryPlan.status; memoryWarnings=@($memoryPlan.warnings); checkedAssetsInBulk=$(if ($null -ne $uninstallHashes) { $uninstallHashes.Count } else { 0 }) })
+    Write-Output ([pscustomobject]@{ AoVkSetupResult=$true; preservedFiles=@($preservedTargets.ToArray()); memoryStatus=$memoryPlan.status; memoryWarnings=@($memoryPlan.warnings); checkedAssetsInBulk=$(if ($null -ne $uninstallHashes) { $uninstallHashes.Count } else { 0 }); closedVerifiedArtworkBackups=$verifiedRemovals })
     return
 }
 foreach ($item in $manifest.client.PSObject.Properties) {
@@ -393,6 +426,7 @@ foreach ($name in @('ddraw.dll', 'ao-vk.dll')) {
 }
 foreach ($target in $targets) {
     if ($Upgrade -and $fileSpecs[$target].unchanged) { continue }
+    if ($null -ne $missingArtwork -and $fileSpecs[$target].asset -and $missingArtwork.Contains($fileSpecs[$target].relative)) { continue }
     if (Test-Path -LiteralPath $target) {
         $spec = $fileSpecs[$target]
         $name = Split-Path -Leaf $target
@@ -499,9 +533,9 @@ try {
     foreach ($target in $targets) {
         $spec=$fileSpecs[$target]
         if ($spec.retire) { $staged.Add($null); continue }
-        $name=Split-Path -Leaf $target
-        $parent=Split-Path -Parent $target
-        $temp=Join-Path $parent ('.'+$name+'.installing-'+[guid]::NewGuid().ToString('N'))
+        $name=[IO.Path]::GetFileName($target)
+        $parent=[IO.Path]::GetDirectoryName($target)
+        $temp=[IO.Path]::Combine($parent, '.'+$name+'.installing-'+[guid]::NewGuid().ToString('N'))
         $staged.Add($temp)
         if($spec.asset -and !$spec.generated){$directStages[$spec.relative]=$temp}
     }
@@ -514,10 +548,13 @@ try {
         if ($ProgressCallback -and $i % 128 -eq 0) { & $ProgressCallback "Preparing installation: $($i+1) / $($targets.Count)" -1 }
         $temp=$staged[$i]
         if (!$temp) { continue }
-        $parent=Split-Path -Parent $target
-        Assert-AoSetupPath $parent
-        [IO.Directory]::CreateDirectory($parent) | Out-Null
         $preparedHash = $null
+        $direct = $completedAssets.ContainsKey([string]$fileSpecs[$target].relative)
+        if (!$direct) {
+            $parent=[IO.Path]::GetDirectoryName($target)
+            Assert-AoSetupPath $parent
+            [IO.Directory]::CreateDirectory($parent) | Out-Null
+        }
         if ($target -ieq $receiptPath) {
             [IO.File]::WriteAllText($temp, ($record | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
         } elseif ($fileSpecs[$target].generated) {
@@ -526,7 +563,7 @@ try {
             [IO.File]::WriteAllBytes($temp, $fileSpecs[$target].bytes)
             $preparedHash = (Get-AoSetupHash $temp)
             if ($preparedHash -ine $fileSpecs[$target].hash) { throw 'Executable memory-patch staging verification failed.' }
-        } elseif ($completedAssets.ContainsKey([string]$fileSpecs[$target].relative)) {
+        } elseif ($direct) {
             $preparedHash=$completedAssets[$fileSpecs[$target].relative]
         } else {
             Copy-Item -LiteralPath (Join-Path $package $fileSpecs[$target].relative) -Destination $temp
@@ -574,7 +611,7 @@ try {
     }
 } finally {
     if (!(Test-Path -LiteralPath (Join-Path $client '.ao-vk-setup-transaction.json'))) {
-        foreach ($temp in $staged) { if ($temp -and (Test-Path -LiteralPath $temp)) { try { Remove-Item -LiteralPath $temp } catch { Write-Warning "Temporary setup file retained: $temp" } } }
+        foreach ($temp in $staged) { if ($temp -and [IO.File]::Exists($temp)) { try { Remove-Item -LiteralPath $temp } catch { Write-Warning "Temporary setup file retained: $temp" } } }
     }
 }
 Write-Output 'Installed the classic live addon. Start AO with the normal launcher; randy31.dll is unchanged.'

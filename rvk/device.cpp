@@ -397,10 +397,26 @@ bool Device::Init(HWND window, uint32_t width, uint32_t height, std::string* err
 namespace {
 
 std::string g_pipelineCachePath;
-uint64_t CacheHash(const std::vector<uint8_t>& data) {
-    uint64_t h=14695981039346656037ull;
-    for (uint8_t b:data) { h ^= b; h *= 1099511628211ull; }
+uint64_t CacheHash(const void* bytes, size_t size, uint64_t h = 14695981039346656037ull)
+{
+    const auto* data = static_cast<const uint8_t*>(bytes);
+    for (size_t i = 0; i < size; ++i) { h ^= data[i]; h *= 1099511628211ull; }
     return h;
+}
+
+uint64_t SceneShaderCacheKey()
+{
+    // A new scene shader set gets its own cache. The previous renderer still
+    // uses its existing file, and a full older cache cannot crowd out a new set.
+    const auto vert = CacheHash(kVertSpirv, sizeof(kVertSpirv));
+    const auto fixed = CacheHash(kFixedVertSpirv, sizeof(kFixedVertSpirv), vert);
+    const auto leaf = CacheHash(kLeafVertSpirv, sizeof(kLeafVertSpirv), fixed);
+    const auto tesc = CacheHash(kTescSpirv, sizeof(kTescSpirv), leaf);
+    const auto tese = CacheHash(kTeseSpirv, sizeof(kTeseSpirv), tesc);
+    const auto frag = CacheHash(kFragSpirv, sizeof(kFragSpirv), tese);
+    const auto hdr = CacheHash(kFragGlowSpirv, sizeof(kFragGlowSpirv), frag);
+    const auto opaque = CacheHash(kFragNoCutSpirv, sizeof(kFragNoCutSpirv), hdr);
+    return CacheHash(kFragGlowNoCutSpirv, sizeof(kFragGlowNoCutSpirv), opaque);
 }
 
 // Where the cache lives: what the proxy set, else RANDYVK_PIPELINE_CACHE ("off" = none).
@@ -431,7 +447,9 @@ void Device::CreatePipelineCache()
             std::snprintf(key,sizeof(key),"\\%08x-%08x-%08x-",m_props.vendorID,m_props.deviceID,m_props.driverVersion);
             base += key;
             for (uint8_t b : m_props.pipelineCacheUUID) { char hex[3]; std::snprintf(hex,sizeof(hex),"%02x",b); base += hex; }
-            base += ".cache";
+            char scene[24];
+            std::snprintf(scene, sizeof(scene), "-%016llx.cache", static_cast<unsigned long long>(SceneShaderCacheKey()));
+            base += scene;
         }
     }
     m_pipelineCacheFile = base == "off" ? std::string() : base;
@@ -453,10 +471,14 @@ void Device::CreatePipelineCache()
             wrapped=true;
             uint32_t meta[8]; std::memcpy(meta,data.data(),32);
             const uint64_t expected=uint64_t(meta[4]) | uint64_t(meta[5])<<32;
-            std::vector<uint8_t> payload(data.begin()+32,data.end());
-            if (meta[2]!=payload.size() || meta[3]!=1 || meta[6]!=m_props.driverVersion || CacheHash(payload)!=expected) {
+            const size_t payload = data.size() - sizeof(meta);
+            if (meta[2]!=payload || meta[3]!=1 || meta[6]!=m_props.driverVersion ||
+                CacheHash(data.data() + sizeof(meta), payload)!=expected) {
                 Log("pipeline cache: corrupt/incompatible envelope; rebuilding locally"); data.clear();
-            } else data.swap(payload);
+            } else {
+                std::memmove(data.data(), data.data() + sizeof(meta), payload);
+                data.resize(payload);
+            }
         }
         // The header (Vulkan spec): size, version 1, vendor, device, the driver's cache UUID. Anything else is not ours.
         uint32_t header[4] = {};
@@ -485,30 +507,34 @@ void Device::CreatePipelineCache()
         return;
     }
     m_pipelineCacheSaved = wrapped ? data.size() : 0; // upgrade compatible legacy files with a checksum envelope
-    m_pipelineCacheHash = CacheHash(data);
+    m_pipelineCacheHash = CacheHash(data.data(), data.size());
     Log("pipeline cache: GPU=%04x:%04x driver=%08x SPIR-V-keyed driver cache (compatible shader entries retained)",m_props.vendorID,m_props.deviceID,m_props.driverVersion);
     if (!file.empty())
         Log("pipeline cache: %zu bytes loaded from %s", data.size(), file.c_str());
 }
 
 // Write the cache whenever its content changed, even at the same byte size. Through a temporary file, so a crash can't leave half of one.
-void Device::SavePipelineCache(const char* why)
+bool Device::SavePipelineCache(const char* why)
 {
     const std::string file = m_pipelineCacheFile;
     if (!m_pipelineCache || file.empty())
-        return;
+        return false;
     size_t size = 0;
-    if (vkGetPipelineCacheData(m_device, m_pipelineCache, &size, nullptr) != VK_SUCCESS || size == 0 || size >= (256u << 20))
-        return;
+    if (vkGetPipelineCacheData(m_device, m_pipelineCache, &size, nullptr) != VK_SUCCESS || size == 0)
+        return false;
+    if (size >= (256u << 20) - 32) {
+        Log("pipeline cache: %zu bytes exceeds the on-disk limit (%s)", size, why);
+        return false;
+    }
     std::vector<uint8_t> data(size);
     if (vkGetPipelineCacheData(m_device, m_pipelineCache, &size, data.data()) != VK_SUCCESS)
-        return;
+        return false;
     data.resize(size);
-    const uint64_t hash = CacheHash(data);
-    if (data.size() == m_pipelineCacheSaved && hash == m_pipelineCacheHash) return;
+    const uint64_t hash = CacheHash(data.data(), data.size());
+    if (data.size() == m_pipelineCacheSaved && hash == m_pipelineCacheHash) return true;
     const std::string temp = file + "." + std::to_string(GetCurrentProcessId()) + ".tmp";   // (two clients in one folder)
     FILE* f = win32::OpenFile(temp,L"wb");
-    if (!f) { Log("pipeline cache: cannot write %s (errno %d); next launch may rebuild",temp.c_str(),errno); return; }
+    if (!f) { Log("pipeline cache: cannot write %s (errno %d); next launch may rebuild",temp.c_str(),errno); return false; }
     uint32_t meta[8]={}; std::memcpy(meta,"AOVKPC23",8);
     meta[2]=uint32_t(data.size()); meta[3]=1; meta[4]=uint32_t(hash); meta[5]=uint32_t(hash>>32); meta[6]=m_props.driverVersion;
     const bool written = std::fwrite(meta,1,sizeof(meta),f)==sizeof(meta) && std::fwrite(data.data(), 1, data.size(), f) == data.size();
@@ -518,10 +544,23 @@ void Device::SavePipelineCache(const char* why)
         m_pipelineCacheSaved = data.size();
         m_pipelineCacheHash = hash;
         Log("pipeline cache: %zu bytes saved (%s)", data.size(), why);
+        return true;
     } else {
         Log("pipeline cache: persistence failed for %s (Windows error %lu)",file.c_str(),GetLastError());
         DeleteFileW(win32::FilePath(temp).c_str());
     }
+    return false;
+}
+
+bool Device::PersistPreparedPipelineCache(uint64_t& hash)
+{
+    if (vkDeviceWaitIdle(m_device) != VK_SUCCESS) {
+        m_deviceLost = true;
+        return false;
+    }
+    if (m_deviceLost || !SavePipelineCache("setup validation")) return false;
+    hash = m_pipelineCacheHash;
+    return true;
 }
 
 bool Device::CreateInstance(std::string* error)
@@ -725,10 +764,16 @@ bool Device::CreateLogicalDevice(std::string* error)
     // Quad operations in fragment shaders (ffp_main.glsl: a 2x2 block of cut-out pixels stops before the lighting).
     VkPhysicalDeviceVulkan11Properties p11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_PROPERTIES};
     VkPhysicalDeviceVulkan12Properties p12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES};
+    VkPhysicalDeviceExtendedDynamicState3PropertiesEXT dynamicProperties{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_3_PROPERTIES_EXT};
     p11.pNext = &p12;
+    p12.pNext = &dynamicProperties;
     VkPhysicalDeviceProperties2 props2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
     props2.pNext = &p11;
     vkGetPhysicalDeviceProperties2(m_physical, &props2);
+    const std::string restrictedTopology = win32::EnvironmentUtf8(L"RANDYVK_RESTRICTED_TOPOLOGY");
+    m_unrestrictedTopology = dynamicProperties.dynamicPrimitiveTopologyUnrestricted == VK_TRUE && restrictedTopology != "1";
+    Log("scene topology pipelines: %s", m_unrestrictedTopology ? "shared dynamic" : "separate by primitive class");
     bool quad = (p11.subgroupSupportedStages & VK_SHADER_STAGE_FRAGMENT_BIT) &&
                 (p11.subgroupSupportedOperations & VK_SUBGROUP_FEATURE_QUAD_BIT);
     if (!quad || !v13.dynamicRendering || !v13.synchronization2 || !eds3.extendedDynamicState3ColorBlendEnable ||
@@ -1432,7 +1477,7 @@ bool Device::CreatePipelines(std::string* error)
     // draws that never cut out).
     for (int set = 0; set < 2 && ok; ++set)
     for (int nc = 0; nc < 2 && ok; ++nc)
-    for (int c = 0; c < 3 && ok; ++c) {
+    for (int c = m_unrestrictedTopology ? 2 : 0; c < 3 && ok; ++c) {
         colorFormats[0] = set ? GetFormatInfo(Format::RGBA16F).vk : kColorFormat;
         rendering.colorAttachmentCount = cb.attachmentCount = set ? 5 : 1;
         stages[1].module = nc ? (set ? fragGlowNoCut : fragNoCut) : (set ? fragGlow : frag);
@@ -1453,7 +1498,7 @@ bool Device::CreatePipelines(std::string* error)
         ci.layout = m_pipelineLayout;
         VkPipeline* dst = set ? (nc ? &m_pipelinesHdrNoCut[c] : &m_pipelinesHdr[c])
                               : (nc ? &m_pipelinesNoCut[c] : &m_pipelines[c]);
-        ok = createScenePipeline(ci, dst, set, nc, kClassName[c]);
+        ok = createScenePipeline(ci, dst, set, nc, m_unrestrictedTopology ? "dynamic topology" : kClassName[c]);
     }
     // Characters' Phong tessellation: triangles as 3-point patches, through ffp.tesc / ffp.tese (both targets).
     VkShaderModule tesc = VK_NULL_HANDLE, tese = VK_NULL_HANDLE;
@@ -1886,12 +1931,13 @@ uint32_t Device::AppendConstant(const DrawConstants& c, size_t bytes)
     return index;
 }
 
-uint32_t Device::AppendRecord(uint32_t constIndex, const DrawTransform& d)
+uint32_t Device::AppendRecord(uint32_t constIndex, const DrawTransform& d, const uint32_t* recordExtra)
 {
     uint32_t index = m_recordCount++;
     // Straight into the ring (a record built and copied was two passes over ~250 bytes a draw).
     uint8_t* dst = m_frames[m_frameIndex].ringData + m_recordsBase + VkDeviceSize(index) * sizeof(DrawRecord);
-    const uint32_t head[4] = {constIndex, m_recordExtra[0], m_recordExtra[1], m_recordExtra[2]};
+    const uint32_t* extra = recordExtra ? recordExtra : m_recordExtra;
+    const uint32_t head[4] = {constIndex, extra[0], extra[1], extra[2]};
     std::memcpy(dst, head, sizeof(head));
     std::memcpy(dst + offsetof(DrawRecord, d), &d, sizeof(d));
     return index;

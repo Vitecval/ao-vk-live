@@ -57,13 +57,15 @@ float PushSpring(float age)
 // says a character went through a little while ago. h: how far up the blade (0 root, 1 tip), plantHeight its height
 // in world units - the top bends most and the base stays.
 // layDir / layAmount: which way and how far (0..1) the trail lays it (the lawn-stripe shading).
-vec3 PusherOffset(vec3 posW, float h, float plantHeight, vec2 trailPush, out vec2 layDir, out float layAmount)
+vec2 TrailAt(vec2 xz);
+vec3 PusherOffset(vec3 posW, float h, float plantHeight, vec2 root, out vec2 layDir, out float layAmount)
 {
     layDir = vec2(0.0);
     layAmount = 0.0;
     float amount = FL.effects.w;
     if (amount <= 0.0 || h <= 0.0)
         return vec3(0.0);
+    vec2 trailPush = TrailAt(root);
     uint count = min(FL.info.y, 16u);
     float reach = 0.7 * sqrt(amount);            // the game's plants use 1.4; the grass bends over a smaller radius
     vec2 push = vec2(0.0), rustle = vec2(0.0);
@@ -221,6 +223,10 @@ void main()
     const uint bi = uint(gl_VertexIndex) >> 3u, vi = uint(gl_VertexIndex) & 7u;
     Blade bl = blades[bi];
     BladeAt b = ShapeBlade(bl, vi, GF.camera.xyz, GF.viewport.z, GF.lod.z, GF.wind, GF.viewport.w, GF.look.w, FL.windFrame.xy, floatBitsToUint(GF.trail2.y));
+    if (b.fade <= 0.0) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+    }
     vec3 root = b.root, up = b.up, upV = b.upV, rr = b.rr, pos = b.pos, bendNow = b.bendNow, bendBefore = b.bendBefore;
     float height = b.height, halfW = b.halfW, droop = b.droop, t = b.t, profile = b.profile, side = b.side;
     float fade = b.fade, widen = b.widen, gust = b.gust;
@@ -235,7 +241,7 @@ void main()
     // the motion vectors would smear it.
     vec2 layDir;
     float layAmount;
-    vec3 axis = pos + bendNow + PusherOffset(pos, t, height, TrailAt(root.xz), layDir, layAmount);
+    vec3 axis = pos + bendNow + PusherOffset(pos, t, height, root.xz, layDir, layAmount);
     vec3 Vd = normalize(axis - GF.camera.xyz);
     // Billboard about the blade's own axis: the width is spread square to it and to the view, so a blade is never
     // edge-on (about the vertical when it is seen straight along its axis).
@@ -331,9 +337,9 @@ void main()
     vec3 extra = vec3(0.0);
     float lit = 1.0;
     const vec3 kLuma = vec3(0.3, 0.59, 0.11);
-    if (GF.look.z > 0.0) {
-        vec3 Ls = -normalize(FL.sunDir.xyz + vec3(0.0, -1e-6, 0.0));
-        float sunOn = clamp(dot(FL.sunColor.rgb, kLuma) * 2.5, 0.0, 1.0) * smoothstep(0.0, 0.1, Ls.y);
+    vec3 Ls = -normalize(FL.sunDir.xyz + vec3(0.0, -1e-6, 0.0));
+    float sunOn = clamp(dot(FL.sunColor.rgb, kLuma) * 2.5, 0.0, 1.0) * smoothstep(0.0, 0.1, Ls.y);
+    if (GF.look.z > 0.0 && sunOn > 0.0) {
         float canopyShade = mix(1.0, smoothstep(0.0, 0.75, t), canopy * 0.7 * (1.0 - Ls.y));
         // (Low sun: the eye's place under the mountains hiding it - grass is drawn near the eye - rvk terrain_sun.cpp.)
         float sunlit = shade * sunOn * canopyShade * GF.look.z * terrainLit;

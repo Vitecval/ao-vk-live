@@ -90,7 +90,7 @@ def stage(a):
    item={'ao-vk.dll':sha(p),'ddraw.dll':sha(build/'ddraw.dll')}
    if item not in prior:prior.insert(0,item)
   m['previousAddons']=prior;m['addon']={n:sha(folder/n) for n in ['ao-vk.dll','ddraw.dll']}
-  m['cacheWarmup']=dict(helper='ao-vk-cache-warm.exe',sha256=sha(folder/'ao-vk-cache-warm.exe'),relativeCache='auto')
+  m['cacheWarmup']=dict(helper='ao-vk-cache-warm.exe',sha256=sha(folder/'ao-vk-cache-warm.exe'),relativeCache='auto',reuseFormat=1)
   m.pop('setupSourceCommit',None);m['assets']=assets
   m['payload']={p.relative_to(folder).as_posix():sha(p) for p in sorted(folder.rglob('*')) if p.is_file() and p.relative_to(folder).as_posix() not in assets and p!=folder/'manifest.json'}
   m['payload'].update(assets);m['installBytes']=sum((folder/n).stat().st_size for n in set(assets)|set(m['addon']))

@@ -985,6 +985,7 @@ void Device::SetMaterialMaps(Texture* texture, Texture* orm, Texture* albedo, bo
 {
     if (!texture)
         return;
+    if (texture->m_albedoMap != albedo) texture->m_albedoReadyAt = albedo ? SwayClock() : 0.0;
     for (auto [map, now] : {std::pair{&texture->m_ormMap, orm}, std::pair{&texture->m_albedoMap, albedo}})
         if (*map != now) {
             if (*map) DestroyTexture(*map);
@@ -1036,6 +1037,8 @@ void Device::ShareMaterialMaps(Texture* texture, Texture* source)
     FlushGroup();
     // Called in command order, just like map replacement/destruction. Retain
     // before releasing the previous map, including when two slots alias it.
+    if (texture->m_albedoMap != source->m_albedoMap)
+        texture->m_albedoReadyAt = source->m_albedoMap ? SwayClock() : 0.0;
     for (auto [slot, next] : {
             std::pair{&texture->m_normalMap,source->m_normalMap},
             std::pair{&texture->m_ormMap,source->m_ormMap},

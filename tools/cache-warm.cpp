@@ -13,13 +13,13 @@ static std::filesystem::path Receipt(const std::string& cachePath,const std::str
     return rvk::win32::FilePath(cachePath+".ready-"+renderer);
 }
 
-static void RecordWarmup(const std::string& cachePath,const std::string& renderer)
+static void RecordWarmup(const std::string& cachePath,const std::string& renderer,uint64_t verifiedHash)
 {
     std::ifstream data(std::filesystem::path(rvk::win32::FilePath(cachePath)),std::ios::binary);
     char magic[8];uint32_t bytes=0,version=0;uint64_t hash=0;
     if (!data.read(magic,8) || std::memcmp(magic,"AOVKPC23",8)!=0 ||
         !data.read(reinterpret_cast<char*>(&bytes),4) || !data.read(reinterpret_cast<char*>(&version),4) ||
-        !data.read(reinterpret_cast<char*>(&hash),8) || !bytes || version!=1) return;
+        !data.read(reinterpret_cast<char*>(&hash),8) || !bytes || version!=1 || hash!=verifiedHash) return;
     const auto receipt=Receipt(cachePath,renderer);
     auto temporary=receipt;temporary+=L"."+std::to_wstring(GetCurrentProcessId())+L".tmp";
     std::ofstream out(temporary,std::ios::binary|std::ios::trunc);
@@ -65,6 +65,8 @@ int wmain(int argc,wchar_t** argv) {
     rvk::SetPipelineCachePath(automatic ? "" : requested.c_str());
     LogHostMemory("before Vulkan setup");
     std::string cachePath;
+    uint64_t preparedHash=0;
+    bool saved=false;
     {
         rvk::Device device;std::string error;
         bool reused=false;
@@ -105,9 +107,18 @@ int wmain(int argc,wchar_t** argv) {
             device.DrawPrimitive(TriangleList,0x152,vertices,3);device.EndFrame();
         }
         device.DestroyTexture(stone);
+        saved=device.PersistPreparedPipelineCache(preparedHash);
+        if (device.DeviceLost()) {
+            LogHostMemory("after Vulkan sample rendering failed");
+            std::fprintf(stderr,"GPU validation failed while drawing the test frames.\n");
+            return 1;
+        }
     } // Serialize after startup and after the representative HDR/post passes.
     std::ifstream cache(std::filesystem::path(rvk::win32::FilePath(cachePath)),std::ios::binary|std::ios::ate);
-    if(!cache || cache.tellg()<32 || cache.tellg()>=(256ll<<20)){std::fprintf(stderr,"Cache was not saved within the supported bound.\n");return 1;}
-    if (!renderer.empty()) RecordWarmup(cachePath,renderer);
+    if(!saved || !cache || cache.tellg()<32 || cache.tellg()>=(256ll<<20)){
+        std::puts("GPU validation passed. The local pipeline cache could not be saved. AO may compile shaders again at startup.");
+        return 0;
+    }
+    if (!renderer.empty()) RecordWarmup(cachePath,renderer,preparedHash);
     std::puts("GPU cache prepared locally. No game process or proprietary game data was used.");return 0;
 }

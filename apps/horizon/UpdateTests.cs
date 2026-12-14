@@ -79,6 +79,23 @@ namespace Horizon {
    string work=Path.Combine(root,"cached-setup-refresh");Directory.CreateDirectory(work);string script=Path.Combine(work,"install-live.ps1");File.WriteAllText(script,"older setup version");string archive=Path.Combine(work,"verified-materials.zip");File.WriteAllText(archive,"reusable texture bytes");string archiveHash=SetupService.Hash(archive);byte[] latest=Encoding.UTF8.GetBytes("new verified setup version");
    SetupService.RefreshCachedFile(work,script,Sha(latest),p=>File.WriteAllBytes(p,latest));Check(File.ReadAllText(script)=="new verified setup version"&&Directory.GetFiles(work,"install-live.ps1.previous-*").Any(p=>File.ReadAllText(p)=="older setup version")&&SetupService.Hash(archive)==archiveHash,"Refreshing owned setup code preserves its older copy and leaves reusable texture archives untouched");
    Refused(()=>SetupService.RefreshCachedFile(work,script,new string('a',64),p=>File.WriteAllText(p,"wrong replacement")),"A bad refreshed setup file cannot replace the working cached version");Check(File.ReadAllText(script)=="new verified setup version","Failed setup refresh preserves the last verified cached file");
+   string maintenance=Path.Combine(root,"maintenance fixture"),settings=Path.Combine(maintenance,"randy-vk.ini"),baseGame=Path.Combine(maintenance,"AnarchyOnline.exe");
+   Directory.CreateDirectory(maintenance);File.WriteAllText(baseGame,"game fixture");File.WriteAllText(settings,"fixture settings");
+   var maintenanceClock=System.Diagnostics.Stopwatch.StartNew();
+   await SetupService.Run("Reset settings",maintenance,"full",(m,p)=>{});
+   double resetSeconds=maintenanceClock.Elapsed.TotalSeconds;
+   Check(!File.Exists(settings)&&!Directory.Exists(Path.Combine(root,"engine")),"Reset settings runs without extracting the graphics engine");
+   var shippedManifest=json.Deserialize<Dictionary<string,object>>(App.ResourceText("full-manifest.json"));
+   string oldReceipt=Path.Combine(maintenance,"ao-vk-live.install.json");
+   string owned=Path.Combine(maintenance,"randy-vk","packs","ao-cyber-world","fixture.png"),modified=Path.Combine(maintenance,"randy-vk","packs","ao-cyber-world","modified.png");
+   Directory.CreateDirectory(Path.GetDirectoryName(owned));File.WriteAllText(owned,"owned fixture");File.WriteAllText(modified,"player change");File.WriteAllText(settings,"keep settings");
+   var oldAssets=new Dictionary<string,string>{{"randy-vk/packs/ao-cyber-world/fixture.png",SetupService.Hash(owned)},{"randy-vk/packs/ao-cyber-world/modified.png",new string('a',64)}};
+   File.WriteAllText(oldReceipt,json.Serialize(new{product="AO-VK Live",clientDirectory=maintenance,edition="full",addon=shippedManifest["addon"],assets=oldAssets}));
+   maintenanceClock.Restart();
+   await SetupService.Run("Uninstall",maintenance,"full",(m,p)=>{},true);
+   double uninstallSeconds=maintenanceClock.Elapsed.TotalSeconds;
+   Check(!File.Exists(oldReceipt)&&!File.Exists(owned)&&File.Exists(modified)&&File.Exists(settings)&&File.Exists(baseGame)&&!Directory.Exists(Path.Combine(root,"engine")),"Uninstall verifies ownership and preserves modified art, settings and the game without extracting the graphics engine");
+   File.WriteAllText(Path.Combine(root,"MAINTENANCE-TIMINGS.json"),json.Serialize(new{resetSeconds,uninstallSeconds}));
    // A matching receipt skips a full texture scan during app-only updates.
    var lite=json.Deserialize<Dictionary<string,object>>(App.ResourceText("lite-manifest.json"));var addon=(Dictionary<string,object>)lite["addon"];
    var coreIndex=json.Deserialize<Dictionary<string,string>>(App.ResourceText("core-files.json"));Check(coreIndex.ContainsKey("ao-vk.dll"),"The update keeps the renderer's pinned bootstrap integrity index");

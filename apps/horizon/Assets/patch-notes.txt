@@ -1,3 +1,11 @@
+Rubi-Ka Horizon 0.8.16
+
+- Added Copper Sky to the app and in-game Visual style menus. It adds warm mineral daylight, copper sunsets and cooler shadows across all graphics presets.
+- Reduced terrain and grass rendering work. Newly streamed HD colour fades into eligible scenery to soften texture pop-in.
+- Improved shader-cache reuse and reduced startup pipeline work on compatible GPUs.
+- Full HD can download two missing packs at once and verifies files during staging. Uninstall and Reset settings use the maintenance tools without extracting the full setup.
+- Setup can recover when Windows still lists an exited game process. Running clients and player-modified files remain protected.
+
 Rubi-Ka Horizon 0.8.15
 
 - The renderer refreshes the GPU memory budget during long sessions and releases idle HD textures when the cache grows. Currently visible textures keep their full detail.

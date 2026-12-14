@@ -24,8 +24,8 @@ namespace Horizon {
   static void WriteFile(ZipArchiveEntry entry,string path,string expected,long limit){
    if(entry.Length<0||entry.Length>limit)throw new IOException("Invalid compact update entry length.");
    Directory.CreateDirectory(Path.GetDirectoryName(path));
-   using(var input=entry.Open())using(var output=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None))input.CopyTo(output);
-   if(new FileInfo(path).Length!=entry.Length||SetupService.Hash(path)!=expected)throw new IOException("Compact update integrity check failed.");
+   using(var input=entry.Open())SetupService.CopyVerified(input,path,expected);
+   if(new FileInfo(path).Length!=entry.Length)throw new IOException("Compact update integrity check failed.");
   }
   static void VerifyEngine(string root,Dictionary<string,string> files,CancellationToken cancel){
    foreach(var entry in files){cancel.ThrowIfCancellationRequested();string file=EnginePath(root,entry.Key);
@@ -64,8 +64,8 @@ namespace Horizon {
        if(entries.TryGetValue("engine/"+pin.Key,out changed))WriteFile(changed,dest,pin.Value,512L*1024*1024);
        else{
         string source=EnginePath(baseCore,pin.Key);
-        Directory.CreateDirectory(Path.GetDirectoryName(dest));File.Copy(source,dest);
-        if(SetupService.Hash(dest)!=pin.Value)throw new IOException("The base setup files differ from the compact update.");
+        Directory.CreateDirectory(Path.GetDirectoryName(dest));
+        using(var input=File.OpenRead(source))SetupService.CopyVerified(input,dest,pin.Value);
        }
       }
      }

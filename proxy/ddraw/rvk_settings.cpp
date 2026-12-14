@@ -3,6 +3,7 @@
 #include "../../rvk/sky_styles.h"
 #include "../../rvk/settings_presentation.h"
 #include "../../rvk/cyberpunk_style.h"
+#include "../../rvk/copper_sky.h"
 
 #include "rvk_backend.h"
 #include "native/mesh.h"
@@ -49,8 +50,8 @@ struct Setting {
 Setting g_settings[] = {
     // name               label                                                     section             type    min    max    step   default env                        value parent           choices
     {"RVK_Enhance",    "All enhancements (Ctrl+Shift+E)", "General", Bool, 0, 1, 1, 1, nullptr, 0},
-    {"RVK_VisualStyle", "Visual style", "General", Choice, 0, 1, 1, 0, nullptr, 0, nullptr, "0 1",
-        "Horizon or Cyberpunk-inspired lighting, reflections, neon and atmosphere. Cyberpunk keeps area colours, weather and quality settings. Switching back restores your individual effect preferences."},
+    {"RVK_VisualStyle", "Visual style", "General", Choice, 0, 2, 1, 0, nullptr, 0, nullptr, "0 1 2",
+        "Horizon, Cyberpunk or Copper Sky. Copper Sky gives Rubi-Ka warm mineral daylight, copper dusk and cooler blue shadows."},
     {"RVK_StylePower", "Style strength", "General", Float, 0, 1, .05f, 1, nullptr, 0, "RVK_VisualStyle"},
     {"RVK_ReworkSound","Reworked Sound","Audio",Bool,0,1,1,0,nullptr,0,nullptr,nullptr,"Adds enhanced regional ambience. Original music, combat sounds and voices are unchanged."},
     {"RVK_SoundVol","Ambience volume","Audio",Float,0,1,.05f,.6f,nullptr,0,nullptr,nullptr,"Volume of the reworked ambience only. Original music, effects and system volume are unchanged."},
@@ -684,6 +685,7 @@ float V(const char* name)
     Setting* s = Find(name);
     if (!s) return 0.0f;
     if(std::strcmp(name,"RVK_VisualStyle")==0)return s->value;
+    if(std::strcmp(name,"RVK_Hdr")==0 && rvk::copper_sky::Strength(Stored("RVK_VisualStyle"),Stored("RVK_StylePower"))>0.f)return 1.f;
     const float styled=Styled(name);
     // Original keeps its game geometry, materials and lighting. Cyberpunk can
     // still apply a lightweight colour grade and emissive bloom to that image.

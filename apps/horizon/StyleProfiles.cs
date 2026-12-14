@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Web.Script.Serialization;
 namespace Horizon {
- public sealed class SavedLook {public string Name{get;set;}public Dictionary<string,double> Values{get;set;}public override string ToString(){return Name;}}
+ public sealed class SavedLook {public string Name{get;set;}public Dictionary<string,double> Values{get;set;}public override string ToString(){return StyleProfiles.BuiltInName(Name)?Name+" (saved)":Name;}}
  public sealed class StyleProfiles {
   readonly string path,selectionPath;Dictionary<string,string> selected=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);public List<SavedLook> Looks{get;private set;}=new List<SavedLook>();
   static readonly HashSet<string> sections=new HashSet<string>{"Lighting","Sunlight","Colour grading","Vivid Tone"};
@@ -21,9 +21,10 @@ namespace Horizon {
   public void Select(string client,string name){var next=new Dictionary<string,string>(selected,StringComparer.OrdinalIgnoreCase);if(name==null)next.Remove(Path.GetFullPath(client));else{if(!Looks.Any(x=>x.Name==name))throw new ArgumentException("Choose an existing look.");next[Path.GetFullPath(client)]=name;}Write(selectionPath,new JavaScriptSerializer().Serialize(next));selected=next;}
   static void Write(string file,string body){string temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";try{File.WriteAllText(temp,body);if(File.Exists(file))File.Replace(temp,file,null);else File.Move(temp,file);}finally{if(File.Exists(temp))File.Delete(temp);}}
   static bool ValidName(string name){return !string.IsNullOrWhiteSpace(name)&&name.Length<=60&&!name.Any(char.IsControl)&&name!="Horizon"&&name!="Cyberpunk";}
+  internal static bool BuiltInName(string name){return OptionPresentation.Choices("RVK_VisualStyle").Any(choice=>choice.Label.Equals(name,StringComparison.OrdinalIgnoreCase));}
   public Dictionary<string,double> Values(SavedLook look,Catalog catalog){return catalog.settings.Where(Includes).Where(s=>look.Values.ContainsKey(s.key)).ToDictionary(s=>s.key,s=>s.Normalize(look.Values[s.key]));}
   public SavedLook Save(string name,Catalog catalog,string replacing=null){
-   name=(name??"").Trim();if(!ValidName(name)||name.Equals("Horizon",StringComparison.OrdinalIgnoreCase)||name.Equals("Cyberpunk",StringComparison.OrdinalIgnoreCase))throw new ArgumentException("Choose a name for your own look, such as My Cyberpunk.");
+   name=(name??"").Trim();if(!ValidName(name)||(BuiltInName(name)&&!name.Equals(replacing,StringComparison.OrdinalIgnoreCase)))throw new ArgumentException("Choose a different name for your own look.");
    if(Looks.Any(x=>x.Name.Equals(name,StringComparison.OrdinalIgnoreCase)&&x.Name!=replacing))throw new ArgumentException("That look already exists. Select it before saving changes, or use a different name.");
    var value=new SavedLook{Name=name,Values=catalog.settings.Where(Includes).ToDictionary(s=>s.key,s=>s.Normalize(s.Value))};
    var next=Looks.Where(x=>x.Name!=replacing).Concat(new[]{value}).ToList();Write(path,new JavaScriptSerializer().Serialize(next));Looks=next;return value;

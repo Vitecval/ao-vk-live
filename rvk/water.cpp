@@ -1626,7 +1626,9 @@ void Device::DrawWater(const WaterVertex* vertices, uint32_t vertexCount, const 
     Frame& f = m_frames[m_frameIndex];
     VkCommandBuffer cmd = f.main;
     FlushGroup();                                // the scene's batched draws go first (and its profile class ends)
-    ProfileSceneClass(8);
+    if (!m_sceneProfile || m_sceneClass == 0 || m_sceneClassMarks >= kSceneClassMarks)
+        ProfileMark("scene");                    // close any unclassified work before timing the water copy
+    ProfileSceneClass(0);
     if (!CopySceneForWater(cmd, map))
         return;
 

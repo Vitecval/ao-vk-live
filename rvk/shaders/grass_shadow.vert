@@ -24,6 +24,10 @@ void main()
     const uint bi = uint(gl_VertexIndex) >> 3u, vi = uint(gl_VertexIndex) & 7u;
     uint arrivalMode=floatBitsToUint(P.cascade.w);
     BladeAt b = ShapeBlade(blades[bi], vi, P.camera.xyz, P.camera.w, P.camera.w, P.wind, P.wind.x, P.sun.w, P.cascade.yz, arrivalMode>>1u);
+    if (b.fade <= 0.0) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+    }
     vec4 rc = P.lightViewProj * vec4(b.root, 1.0);
     const bool point = (arrivalMode&1u)!=0u;
     float keep = point ? 1.0 : 1.0 - smoothstep(0.75, 0.95, max(abs(rc.x), abs(rc.y)) / max(rc.w, 1e-6));

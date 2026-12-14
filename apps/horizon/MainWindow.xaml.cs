@@ -31,6 +31,7 @@ namespace Horizon {
   string reportSetupClient,reportSetupGpuLog;
   internal Func<IssueReport,CancellationToken,Task<string>> ReportSender=IssueReports.Send;
   internal Func<string,bool> ConfirmSetupReport;
+  internal Func<string,string,bool> ConfirmMaintenance;
   internal Func<string> AppInstaller=SetupService.InstallApp;
   internal Action<string> ClientClosedCheck=SetupService.AssertSelectedClientClosed;
   internal Func<string,string,string,Action<string,int>,bool,Task> GraphicsSetupRunner=SetupService.Run;
@@ -46,6 +47,7 @@ namespace Horizon {
   public MainWindow(){
    InitializeComponent();UpdateWindowCloser=Close;
    ConfirmSetupReport=message=>MessageBox.Show(this,message,"Horizon setup",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
+   ConfirmMaintenance=(message,title)=>MessageBox.Show(this,message,title,MessageBoxButton.OKCancel,MessageBoxImage.Question)==MessageBoxResult.OK;
    App.Trace("Interface loaded");catalog=Catalog.Load();optionRows=catalog.OptionsInHierarchy();App.Trace("Settings catalogue loaded");
    foreach(var s in catalog.settings)s.Value=s.defaultValue;
    AddNav("Graphics","\uE713");AddNav("Display","\uE7F4","Display Settings");AddNav("Installation","\uE896");AddNav("Updates","\uE895");AddNav("Patch notes","\uE8A5");AddNav("Suggestions","\uE82F");AddNav("Report issue","\uE90A");AddNav("About","\uE946");
@@ -77,7 +79,7 @@ namespace Horizon {
    var button=new Button{Content=line,HorizontalContentAlignment=HorizontalAlignment.Left,Padding=new Thickness(12,11,12,11),Margin=new Thickness(0,0,0,7),BorderBrush=Brushes.Transparent,Background=Brushes.Transparent};button.Click+=(s,e)=>ShowPage(title);Navigation.Children.Add(button);nav.Add(title,button);
   }
   void StartSetupActivity(string message){activity.Start(message,DateTime.UtcNow);SetupActivityPanel.Visibility=Visibility.Visible;DismissSetupButton.IsEnabled=false;SetupProgress.Visibility=Visibility.Visible;ReportSetupActivity(message,-1);activityTimer.Start();}
-  void ReportSetupActivity(string message,int percent){activity.Report(message,percent,DateTime.UtcNow);OperationText.Text=message;OperationTiming.Text=activity.Timing(DateTime.UtcNow);SetupProgress.IsIndeterminate=percent<0;if(percent>=0)SetupProgress.Value=Math.Max(0,Math.Min(100,percent));if(trayIcon!=null){string label="Rubi-Ka Horizon: "+message.Replace('\r',' ').Replace('\n',' ');trayIcon.Text=label.Substring(0,Math.Min(63,label.Length));}}
+  void ReportSetupActivity(string message,int percent){activity.Report(message,percent,DateTime.UtcNow);OperationText.Text=message;OperationTiming.Text=activity.Timing(DateTime.UtcNow);SetupProgress.IsIndeterminate=activity.Percent<0;if(activity.Percent>=0)SetupProgress.Value=activity.Percent;if(trayIcon!=null){string label="Rubi-Ka Horizon: "+message.Replace('\r',' ').Replace('\n',' ');trayIcon.Text=label.Substring(0,Math.Min(63,label.Length));}}
   void StopSetupActivity(){activity.Stop(DateTime.UtcNow);activityTimer.Stop();OperationTiming.Text=activity.Timing(DateTime.UtcNow);DismissSetupButton.IsEnabled=true;SetupProgress.IsIndeterminate=false;SetupProgress.Visibility=Visibility.Collapsed;}
   void DismissSetup_Click(object s,RoutedEventArgs e){if(!busy)SetupActivityPanel.Visibility=Visibility.Collapsed;}
   void OpenSetupLog_Click(object s,RoutedEventArgs e){try{string path=Path.Combine(App.StateRoot,"last-setup.log");if(File.Exists(path))Process.Start(new ProcessStartInfo(path){UseShellExecute=true});else OpenData_Click(s,e);}catch(Exception ex){MessageBox.Show(this,ex.Message,"Setup log",MessageBoxButton.OK,MessageBoxImage.Information);}}
@@ -95,7 +97,7 @@ namespace Horizon {
     trayIcon.Visible=true;Hide();
    }catch(Exception ex){App.Trace("Tray icon unavailable; using taskbar minimization: "+ex.Message);}
   }
-  internal void PreviewSetupActivity(){var now=DateTime.UtcNow;StartSetupActivity("Restoring previous installation: 14,345 / 58,475 files");activity.Start(OperationText.Text,now.AddSeconds(-85));activity.Report(OperationText.Text,24,now.AddSeconds(-12));SetupProgress.IsIndeterminate=false;SetupProgress.Value=24;OperationTiming.Text=activity.Timing(now);}
+  internal void PreviewSetupActivity(){var now=DateTime.UtcNow;StartSetupActivity("Restoring previous installation: 14,345 / 58,475");activity.Start("Restoring previous installation: 0 / 58,475",now.AddSeconds(-85));activity.Report(OperationText.Text,24,now.AddSeconds(-12));SetupProgress.IsIndeterminate=false;SetupProgress.Value=activity.Percent;OperationTiming.Text=activity.Timing(now);}
   void ShowPage(string page){
    currentPage=page;RefreshNotice();
    GraphicsPage.Visibility=page=="Graphics"?Visibility.Visible:Visibility.Collapsed;
@@ -138,10 +140,23 @@ namespace Horizon {
     if(save)SavePreferences();
     FolderPath.Text=client;SidebarClient.Text=client;
     RefreshSettings(true);RefreshDisplayPreferences();LoadPresetSelection();Status("Settings ready.","Saved changes are picked up by AO, usually within half a second.");
-    LiteChoice.IsChecked=false;FullChoice.IsChecked=false;
-    var receipt=Path.Combine(client,"ao-vk-live.install.json");if(File.Exists(receipt)){try{var m=new JavaScriptSerializer{MaxJsonLength=32000000}.Deserialize<Dictionary<string,object>>(File.ReadAllText(receipt));if(m.ContainsKey("edition")){FullChoice.IsChecked=(string)m["edition"]=="full";LiteChoice.IsChecked=(string)m["edition"]=="lite";}}catch{}}
+    ReadSelectedEdition();
    }catch(Exception ex){Status("Could not open this AO installation.",ex.Message);}
    UpdateState();var ignored=RefreshInstalled(true);
+  }
+  void ReadSelectedEdition(){
+   LiteChoice.IsChecked=false;FullChoice.IsChecked=false;
+   var receipt=Path.Combine(client,"ao-vk-live.install.json");if(File.Exists(receipt)){try{var m=new JavaScriptSerializer{MaxJsonLength=32000000}.Deserialize<Dictionary<string,object>>(File.ReadAllText(receipt));if(m.ContainsKey("edition")){FullChoice.IsChecked=(string)m["edition"]=="full";LiteChoice.IsChecked=(string)m["edition"]=="lite";}}catch{}}
+  }
+  bool RestoreSelectedClientSettings(){
+   if(store!=null)return true;
+   if(client.Length==0){Status("Choose an AO folder first.","Use Choose folder on the Installation page.");return false;}
+   try{store=new SettingsStore(client,catalog.settings);}
+   catch(Exception ex){Status("Could not open the selected AO installation.",ex.Message);return false;}
+   client=store.DirectoryPath;FolderPath.Text=SidebarClient.Text=client;activeLook=looks?.Selected(client);
+   RefreshSettings(true);RefreshDisplayPreferences();RefreshPresetChoices();ReadSelectedEdition();
+   UpdateState();
+   return true;
   }
   void UpdateState(){
    UpdateDisplayState();
@@ -198,13 +213,13 @@ namespace Horizon {
   void Preset_Click(object s,RoutedEventArgs e){ApplySelectedPreset();}
   void Undo_Click(object s,RoutedEventArgs e){if(store==null||busy||!SavePending())return;try{store.Undo();RefreshSettings(true);if(presets?.ActiveCustom(client)!=null)presets.RecordEdits(client,catalog.settings.Where(x=>!x.NeedsReview).ToDictionary(x=>x.key,x=>x.Value));RefreshPresetReview();Status("Previous settings restored.","AO will pick up the restored values automatically.");UpdateState();}catch(Exception ex){Status("Undo paused to preserve newer settings.",ex.Message);}}
   internal async Task Operation(string action,string existingEdition=null){
-   if(busy)return;if(store==null){Status("Choose an AO folder first.","Use Change folder or Browse on the Installation page.");return;}if(!SavePending())return;
+   if(busy||!RestoreSelectedClientSettings()||!SavePending())return;
    if((action=="Install"||action=="Update"||action=="Repair")&&LiteChoice.IsChecked!=true&&FullChoice.IsChecked!=true){ShowPage("Installation");Status("Choose Lite or Full HD first.","Lite keeps most original textures. Full HD installs extra artwork.");return;}
    try{ClientClosedCheck(client);}catch(Exception ex){Status("Close this AO client before setup.",ex.Message);return;}
-   if((action=="Uninstall"||action=="Reset settings")&&MessageBox.Show(this,action=="Uninstall"?"Remove the graphics add-on from this AO folder? Personal files and preferences are kept.":"Reset graphics preferences to their defaults? The current settings file is backed up first. Close AO and its launcher before continuing.",action=="Uninstall"?"Remove graphics":"Reset settings",MessageBoxButton.OKCancel,MessageBoxImage.Question)!=MessageBoxResult.OK)return;
+   if((action=="Uninstall"||action=="Reset settings")&&!ConfirmMaintenance(action=="Uninstall"?"Remove the graphics add-on from this AO folder? Personal files and preferences are kept.":"Reset graphics preferences to their defaults? The current settings file is backed up first. Close AO and its launcher before continuing.",action=="Uninstall"?"Remove graphics":"Reset settings"))return;
    busy=true;ShowPage("Installation");StartSetupActivity("Checking saved setup files before "+action.ToLowerInvariant()+"…");UpdateState();
-   OperationText.Text=action=="Repair"?"Checking the installed graphics files and artwork. This can take several minutes.":"Preparing setup…";
-   Status(action=="Repair"?"Repair in progress…":"Setup in progress…","Settings are temporarily locked while setup checks this installation.");
+   OperationText.Text=action=="Uninstall"?"Preparing to remove graphics…":action=="Repair"?"Checking the installed graphics files and artwork. This can take several minutes.":"Preparing setup…";
+   Status(action=="Uninstall"?"Removal in progress…":action=="Repair"?"Repair in progress…":"Setup in progress…","Settings are temporarily locked while setup checks this installation.");
    try{
     SavePreferences();
     if((action=="Install"||action=="Update")&&!App.LocalPreview&&!SetupService.AppInstalled){OperationText.Text="Installing the Horizon application…";await Task.Run(AppInstaller);}
@@ -315,7 +330,12 @@ namespace Horizon {
    try{
     var ticket=await Task.Run(()=>UpdateService.ReadHandoff(App.UpdateTicket));await CompleteAppUpdate(ticket);
    }catch(Exception ex){ReportSetupActivity(ex.Message,-1);UpdateMessage.Text="The app update could not finish.";UpdateDetail.Text=ex.Message;App.Trace("Update failed: "+ex.Message);OfferSetupReport("Update Horizon",ex.Message);}
-   finally{StopSetupActivity();busy=false;UpdateProgress.IsIndeterminate=false;UpdateProgress.Visibility=Visibility.Collapsed;UpdateState();}
+   finally{
+    StopSetupActivity();
+    // The update receiver can remain open when its restart or graphics update fails.
+    if(!appUpdateExit&&client.Length>0)RestoreSelectedClientSettings();
+    busy=false;UpdateProgress.IsIndeterminate=false;UpdateProgress.Visibility=Visibility.Collapsed;UpdateState();
+   }
    if(!appUpdateExit&&client.Length>0)await RefreshInstalled(true);
   }
   internal async Task CompleteAppUpdate(Dictionary<string,object> ticket){

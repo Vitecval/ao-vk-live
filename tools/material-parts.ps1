@@ -87,8 +87,11 @@ function Expand-AoMaterialParts($Package, $Manifest, [string]$Client, [scriptblo
     $archives = @{}; $pending = [Collections.Generic.List[object]]::new(); [long]$downloadBytes = 0; [long]$unpackedBytes = 0
     $identities = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
     $members = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
-    $checkedMembers = 0
+    $checkedPacks = 0
+    $packCount = @($Manifest.materialParts).Count
     foreach ($part in $Manifest.materialParts) {
+        Write-AoMaterialProgress "Checking HD artwork packs: $checkedPacks / $packCount ($($part.name))" -1 $ProgressCallback
+        $checkedPacks++
         if ($part.sha256 -notmatch '^[a-f0-9]{64}$') { throw 'Invalid material package descriptor.' }
         Assert-AoMaterialRelease $Manifest $part
         if ((Test-AoPublicMaterialPart $part) -and !$Manifest.artworkLicense) { throw 'Public material overlays require the pinned Setup artwork license.' }
@@ -107,8 +110,6 @@ function Expand-AoMaterialParts($Package, $Manifest, [string]$Client, [scriptblo
         $allowed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         $needed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         foreach ($relative in $part.files) {
-            $checkedMembers++
-            if ($checkedMembers % 256 -eq 1) { Write-AoMaterialProgress "Checking HD texture list: $checkedMembers files ($($part.name))" -1 $ProgressCallback }
             if (!(Test-AoMaterialMember $part ([string]$relative) $sourceOnly) -or !$members.Add([string]$relative) -or $pinnedHashes[$relative] -notmatch '^[a-f0-9]{64}$') { throw 'Invalid or duplicate pinned material member.' }
             $null = $allowed.Add($relative)
             if (Test-AoMaterialNeeded $relative $Package $Stages $pinnedHashes $absent) { $null = $needed.Add($relative) }
@@ -117,7 +118,6 @@ function Expand-AoMaterialParts($Package, $Manifest, [string]$Client, [scriptblo
         foreach ($name in $notices.Keys) { $null = $allowed.Add($name) }
         $pending.Add(@{ part=$part; allowed=$allowed; needed=$needed; notices=$notices })
         $unpackedBytes += [long]$part.unpackedBytes
-        Write-AoMaterialProgress 'Checking saved Full HD packs...' -1 $ProgressCallback
         foreach ($directory in @(Get-AoMaterialSearchFolders $Package $cache)) {
             $candidate = Join-Path $directory $part.name
             Assert-AoSetupPath $candidate
@@ -145,6 +145,8 @@ function Expand-AoMaterialParts($Package, $Manifest, [string]$Client, [scriptblo
     # A reusable buffer avoids one large-object allocation for each of the tens
     # of thousands of source PNGs. Every staged file still gets its own SHA-256.
     $stagingBuffer = [byte[]]::new(262144)
+    $prepared = 0
+    $totalEntries = ($pending | ForEach-Object { $_.allowed.Count } | Measure-Object -Sum).Sum
     # No game file is changed until every required archive has passed its pin.
     foreach ($plan in $pending) {
         $part = $plan.part
@@ -152,14 +154,12 @@ function Expand-AoMaterialParts($Package, $Manifest, [string]$Client, [scriptblo
         $neededSet = $plan.needed
         $notices = $plan.notices
         $archive = $archives[$part.name]
-        Write-AoMaterialProgress "Preparing verified HD textures: $($part.name)" -1 $ProgressCallback
         $zip = [IO.Compression.ZipFile]::OpenRead($archive)
         try {
             $found = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-            $prepared = 0
             foreach ($entry in $zip.Entries) {
+                if ($prepared % 64 -eq 0) { Write-AoMaterialProgress "Staging HD textures: $prepared / $totalEntries" -1 $ProgressCallback }
                 $prepared++
-                if ($prepared % 64 -eq 1) { Write-AoMaterialProgress "Staging HD textures: $prepared / $($allowed.Count)" -1 $ProgressCallback }
                 $relative = $entry.FullName.Replace('\','/')
                 $isNotice = $notices.ContainsKey($relative)
                 $expectedHash = if ($isNotice) { $notices[$relative] } else { $pinnedHashes[$relative] }
@@ -188,6 +188,7 @@ function Expand-AoMaterialParts($Package, $Manifest, [string]$Client, [scriptblo
             if ($found.Count -ne $allowed.Count) { throw 'Incomplete companion material package.' }
         } finally { $zip.Dispose() }
     }
+    Write-AoMaterialProgress "Staging HD textures: $prepared / $totalEntries" 100 $ProgressCallback
     Write-Progress -Activity 'AO-VK Full HD Setup' -Completed
     } finally { if ($lock) { $lock.Dispose() } }
 }

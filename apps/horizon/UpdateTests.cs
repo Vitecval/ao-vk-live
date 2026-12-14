@@ -173,6 +173,28 @@ namespace Horizon {
     AppUpdateCheck(AppUpdateSame(before,AppUpdateSnapshot(target)),"Update selection and handoff leave AO files, settings and timestamps unchanged",checks);
     window.Close();window=null;
     string core=await Task.Run(()=>SetupService.EnsureCore((m,p)=>{}));
+    string maintenanceTarget=AppUpdateClient(root,"maintenance after failed graphics update",false,true);
+    AppUpdateManaged(maintenanceTarget,core,"full",false);
+    var currentRelease=new HorizonRelease{Tag=UpdateService.VersionTag,Sha256=SetupService.Hash(installer),Bytes=new FileInfo(installer).Length};
+    string maintenanceTicket=UpdateService.PrepareHandoff(installer,currentRelease,maintenanceTarget,"full",true);
+    window=AppUpdateWindow(maintenanceTarget,maintenanceTicket,false);
+    window.AppInstaller=()=>installer;
+    window.ClientClosedCheck=path=>{throw new IOException("Simulated open client.");};
+    await window.FinishDownloadedUpdate();
+    AppUpdateCheck(window.FolderPath.Text==maintenanceTarget&&window.store?.DirectoryPath==maintenanceTarget&&window.FullChoice.IsChecked==true,
+      "An interrupted graphics update restores controls for the displayed AO folder and edition",checks);
+    AppUpdateCheck(window.UpdateDetail.Text.Contains("Simulated open client"),"Restoring the selection keeps the update error visible",checks);
+    int confirmations=0,removals=0;
+    window.ClientClosedCheck=path=>AppUpdateCheck(path==maintenanceTarget,"Maintenance checks the restored AO folder",checks);
+    window.ConfirmMaintenance=(message,title)=>{confirmations++;return true;};
+    window.GraphicsSetupRunner=(action,path,edition,progress,skip)=>{
+     removals++;
+     AppUpdateCheck(action=="Uninstall"&&path==maintenanceTarget&&edition=="full","Uninstall receives the restored Full HD folder",checks);
+     return Task.CompletedTask;
+    };
+    await window.Operation("Uninstall");
+    AppUpdateCheck(confirmations==1&&removals==1,"Remove graphics works without selecting the same folder again",checks);
+    window.Close();window=null;
     foreach(bool failedCheck in new[]{true,false}){
      string retry=AppUpdateClient(root,failedCheck?"rate limited graphics retry":"offline graphics retry",false,true);AppUpdateManaged(retry,core,"full",false);
      window=AppUpdateWindow(retry,"retry-fixture",false);window.client=retry;window.store=new SettingsStore(retry,window.catalog.settings);window.LiteChoice.IsChecked=true;window.FullChoice.IsChecked=false;

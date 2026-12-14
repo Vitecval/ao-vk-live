@@ -131,8 +131,14 @@ foreach($item in @($part,$other)){
     [IO.File]::WriteAllBytes((Join-Path $downloadCache $item.name),$script:downloadBytes)
 }
 $requests=@(@{part=$part;label='First worker'},@{part=$other;label='Second worker'})
-$reused=Receive-AoMaterialDownloads $downloadCache $manifest $requests $null
+$downloadProgress=[Collections.Generic.List[object]]::new()
+$onDownload={param($message,$percent) $downloadProgress.Add(@{message=$message;percent=$percent})}.GetNewClosure()
+$reused=Receive-AoMaterialDownloads $downloadCache $manifest $requests $onDownload
 if($reused.Count -ne 2 -or $reused[$part.name] -ne (Join-Path $downloadCache $part.name) -or $reused[$other.name] -ne (Join-Path $downloadCache $other.name)){
     throw 'The parallel workers did not return both verified cached archives.'
+}
+if ($downloadProgress[0].percent -ne 0 -or $downloadProgress[$downloadProgress.Count-1].percent -ne 100 -or
+    $downloadProgress[$downloadProgress.Count-1].message -notlike 'Downloading HD artwork:*') {
+    throw 'Parallel downloads did not report a combined progress range.'
 }
 Write-Output 'PASS: transactional staging, streamed archive checks and two independent archive workers.'

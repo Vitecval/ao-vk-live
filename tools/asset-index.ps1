@@ -162,24 +162,26 @@ namespace AoVk {
    }
    return result;
   }
-  public static Dictionary<string,string> ReadUninstallHashes(string client,string[] relativePaths,Action<int,int> progress) {
+  public static Dictionary<string,string> ReadUninstallHashes(string client,string[] relativePaths,Dictionary<string,AssetStampV1> inventory,Action<int,int> progress) {
    var result=new Dictionary<string,string>(StringComparer.Ordinal);
-   var existing=Snapshot(client,relativePaths);
+   var existing=inventory??Snapshot(client,relativePaths);
    int checkedFiles=0;
    using(var hash=SHA256.Create()) {
-    foreach(var candidate in existing) {
-     string path=Path.Combine(client,candidate.Key.Replace('/',Path.DirectorySeparatorChar));
+    foreach(string relative in relativePaths) {
+     AssetStampV1 stamp;
+     if(!existing.TryGetValue(relative,out stamp))continue;
+     string path=Path.Combine(client,relative.Replace('/',Path.DirectorySeparatorChar));
      try {
-      if(candidate.Value.Same(Stamp(path))) {
+      if(stamp.Same(Stamp(path))) {
        using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,65536,FileOptions.SequentialScan)) {
         hash.Initialize();
-        result.Add(candidate.Key,BitConverter.ToString(hash.ComputeHash(stream)).Replace("-","").ToLowerInvariant());
+        result.Add(relative,BitConverter.ToString(hash.ComputeHash(stream)).Replace("-","").ToLowerInvariant());
        }
       }
      } catch(IOException) { /* The installer's guarded per-file check handles this path. */ }
        catch(UnauthorizedAccessException) { }
      checkedFiles++;
-     if(progress!=null && checkedFiles%250==0) progress(checkedFiles,existing.Count);
+     if(progress!=null && checkedFiles%250==0) progress(checkedFiles,relativePaths.Length);
     }
    }
    return result;

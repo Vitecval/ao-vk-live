@@ -245,18 +245,30 @@ function Receive-AoMaterialDownloads([string]$Cache, $Manifest, [object[]]$Missi
     $updates = [Collections.Concurrent.ConcurrentQueue[object]]::new()
     $pool = [RunspaceFactory]::CreateRunspacePool(1, 2)
     $running = [Collections.Generic.List[object]]::new()
+    $bytes = @{}
+    $downloaded = @{}
+    [long]$totalBytes = 0
+    [long]$receivedBytes = 0
+    foreach ($item in $Missing) {
+        $name = $item.part.name
+        $bytes[$name] = [long]$item.part.bytes
+        $downloaded[$name] = 0L
+        $totalBytes += $bytes[$name]
+    }
     $next = 0
     $worker = {
         param($program,$cache,$manifest,$item,$updates)
         $ErrorActionPreference='Stop'
         $ProgressPreference='SilentlyContinue'
         . $program
-        $notify = { param($message,$percent) $updates.Enqueue(@{message=$message;percent=$percent}) }
+        $notify = { param($message,$percent) if ($percent -ge 0) { $updates.Enqueue(@{name=$item.part.name;percent=$percent}) } }
         Receive-AoMaterialArchive $cache $manifest $item.part $item.label $notify
     }.ToString()
     try {
+        Write-AoMaterialProgress 'Downloading HD artwork: connecting...' 0 $ProgressCallback
         $pool.Open()
         while ($next -lt $Missing.Count -or $running.Count) {
+            $advanced = $false
             while ($next -lt $Missing.Count -and $running.Count -lt 2) {
                 $item = $Missing[$next++]
                 $shell = [PowerShell]::Create()
@@ -268,7 +280,11 @@ function Receive-AoMaterialDownloads([string]$Cache, $Manifest, [object[]]$Missi
             }
             $notice=$null
             while ($updates.TryDequeue([ref]$notice)) {
-                Write-AoMaterialProgress $notice.message -1 $ProgressCallback
+                if ($paths.ContainsKey($notice.name)) { continue }
+                $currentBytes = [long]($bytes[$notice.name] * ($notice.percent / 100.0))
+                $receivedBytes += $currentBytes - $downloaded[$notice.name]
+                $downloaded[$notice.name] = $currentBytes
+                $advanced = $true
             }
             for ($i=$running.Count-1; $i -ge 0; $i--) {
                 $job=$running[$i]
@@ -278,8 +294,15 @@ function Receive-AoMaterialDownloads([string]$Cache, $Manifest, [object[]]$Missi
                     throw "Download failed for $($job.name): $($job.shell.Streams.Error | Select-Object -First 1)"
                 }
                 $paths[$job.name]=[string]$result[0]
+                $receivedBytes += $bytes[$job.name] - $downloaded[$job.name]
+                $downloaded[$job.name] = $bytes[$job.name]
+                $advanced = $true
                 $job.shell.Dispose()
                 $running.RemoveAt($i)
+            }
+            if ($advanced -and $totalBytes -gt 0) {
+                $percent = if ($paths.Count -eq $Missing.Count) { 100 } else { [int][Math]::Min(99,[Math]::Floor(100.0*$receivedBytes/$totalBytes)) }
+                Write-AoMaterialProgress ('Downloading HD artwork: {0:N1} / {1:N1} MiB ({2}%)' -f ($receivedBytes/1MB),($totalBytes/1MB),$percent) $percent $ProgressCallback
             }
             if ($running.Count -ge 2 -or ($running.Count -and $next -ge $Missing.Count)) {
                 Start-Sleep -Milliseconds 100

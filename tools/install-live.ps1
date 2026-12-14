@@ -139,7 +139,9 @@ if ($receipt -and $receipt.assets) {
         $assetHashes[$item.Name] = [string]$item.Value
     }
 }
-if ($manifest.assets) {
+if ($manifest.assets -and !($Uninstall -and $receipt -and $receipt.assets -is [pscustomobject])) {
+    # A managed uninstall uses the installed artwork record. The bundled list
+    # is only a fallback for legacy folders without an artwork receipt.
     if ($ProgressCallback) { & $ProgressCallback 'Building the list of files to check...' -1 }
     $listedAssets = 0
     foreach ($item in $manifest.assets.PSObject.Properties) {
@@ -261,7 +263,7 @@ if ($Uninstall) {
                 & $ProgressCallback "Checking artwork before removal: $checked / $total" ([int](100.0*$checked/$total))
             }
         }
-        $uninstallHashes = [AoVk.AssetIndexV1]::ReadUninstallHashes($client, $artworkPaths.ToArray(), $onCheck)
+        $uninstallHashes = [AoVk.AssetIndexV1]::ReadUninstallHashes($client, $artworkPaths.ToArray(), $installedArtwork, $onCheck)
     } catch {
         Write-Warning 'The bulk artwork check was unavailable. Setup will check files individually.'
     }
@@ -399,7 +401,7 @@ if ($Uninstall) {
         if ($receiptObserved) { $entries.Add(@{target=$receiptPath;stage=$null;before=$receiptObserved;after=$null}) }
         Assert-AoClientClosed
         if ($lockEligible.Count) { $verifiedArtwork=[AoVk.VerifiedArtworkRemoval]::new($lockEligible.ToArray()) }
-        if ($entries.Count) { Invoke-AoSetupTransaction $client $loader ($entries.ToArray()) $ProgressCallback $verifiedArtwork }
+        if ($entries.Count) { Invoke-AoSetupTransaction $client $loader ($entries.ToArray()) $ProgressCallback $verifiedArtwork -Uninstall }
         if ($null -ne $verifiedArtwork) { $verifiedRemovals=$verifiedArtwork.Deleted }
     } finally {
         if ($null -ne $verifiedArtwork) { $verifiedArtwork.Dispose() }

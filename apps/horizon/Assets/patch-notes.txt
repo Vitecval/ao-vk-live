@@ -1,3 +1,9 @@
+Rubi-Ka Horizon 0.8.17
+
+- The selected AO folder stays usable for maintenance if an app or graphics update stops before restarting Horizon.
+- Uninstall uses the installed artwork receipt and skips missing artwork. This preserves unrecorded and edited files.
+- Uninstall shows separate artwork-checking, file-removal and backup-cleanup stages. Setup estimates the time remaining in each step when it can measure progress.
+
 Rubi-Ka Horizon 0.8.16
 
 - Added Copper Sky to the app and in-game Visual style menus. It adds warm mineral daylight, copper sunsets and cooler shadows across all graphics presets.

@@ -70,6 +70,8 @@ $normalHash=Get-Hash $normal
 $beforeEdit=Get-Hash $personal
 $null=New-Artwork 'receipt-edited' 34
 $personalHash=Get-Hash $personal
+$manifestOnly=New-Artwork 'manifest-only' 35
+$manifestOnlyHash=Get-Hash $manifestOnly
 $knownDdraw=Join-Path $client 'ddraw.dll'
 $knownRenderer=Join-Path $client 'ao-vk.dll'
 [IO.File]::WriteAllText($knownDdraw,'Offline fixture wrapper')
@@ -83,21 +85,29 @@ $record=@{
     assets=@{
         'randy-vk/packs/ao-modern-icc/receipt-owned.png'=$normalHash
         'randy-vk/packs/ao-modern-icc/receipt-edited.png'=$beforeEdit
+        'randy-vk/packs/ao-modern-icc/receipt-already-missing.png'=$normalHash
     }
 }
 $receipt=Join-Path $client 'ao-vk-live.install.json'
 $record | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $receipt -Encoding ASCII
 @{product=$record.product;edition=$record.edition;addon=$record.addon;
+    assets=@{'randy-vk/packs/ao-modern-icc/manifest-only.png'=$manifestOnlyHash};
     client=@{'randy31.dll'=(Get-Hash (Join-Path $client 'randy31.dll'))}} |
     ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $package 'manifest.json') -Encoding ASCII
 function global:Get-Process { param($Name,$ErrorAction) } # Synthetic fixture has no retail processes.
-$result=@(& (Join-Path $tools 'install-live.ps1') -ClientDir $client -PackageDir $package -Uninstall |
+$messages=[Collections.Generic.List[string]]::new()
+$onProgress={param($message,$percent) $messages.Add($message)}.GetNewClosure()
+$result=@(& (Join-Path $tools 'install-live.ps1') -ClientDir $client -PackageDir $package -Uninstall -ProgressCallback $onProgress |
     Where-Object {$_.AoVkSetupResult})[0]
 Assert ($result.closedVerifiedArtworkBackups -eq 1) 'Uninstall bypassed the verified artwork removal path.'
+Assert ($result.checkedAssetsInBulk -eq 2) 'Uninstall scanned an absent or unrecorded artwork file.'
+Assert ((@($messages -like 'Removing verified files:*')).Count -gt 0 -and (@($messages -like 'Installing verified files:*')).Count -eq 0) 'Uninstall used installation progress wording.'
+Assert ((@($messages -like 'Cleaning up removal backups:*')).Count -gt 0) 'Uninstall did not identify its backup cleanup stage.'
 Assert (!(Test-Path -LiteralPath $normal) -and !(Test-Path -LiteralPath $receipt) -and
     !(Test-Path -LiteralPath $knownDdraw) -and !(Test-Path -LiteralPath $knownRenderer)) 'Uninstall left verified files or its receipt.'
 Assert ((Get-Hash $personal) -ceq $personalHash -and (Get-Hash $collision) -ceq $collisionHash -and
     [IO.File]::ReadAllText((Join-Path $client 'randy-vk.ini')) -ceq 'Keep=True') 'Uninstall changed a player file.'
+Assert ((Get-Hash $manifestOnly) -ceq $manifestOnlyHash) 'Uninstall removed artwork absent from the installed receipt.'
 
 $interrupted=New-Artwork 'interrupted' 35
 $interruptedHash=Get-Hash $interrupted

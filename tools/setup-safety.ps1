@@ -195,12 +195,13 @@ function Save-AoTransaction([string]$Path, $Journal) {
         else { Move-Item -LiteralPath $temp -Destination $Path }
     } finally { if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp } }
 }
-function Repair-AoTransaction($Journal, [string]$Path, [scriptblock]$ProgressCallback, $VerifiedArtwork) {
+function Repair-AoTransaction($Journal, [string]$Path, [scriptblock]$ProgressCallback, $VerifiedArtwork, [switch]$Uninstall) {
     $errors=New-Object 'Collections.Generic.List[string]'
     $entries=@($Journal.entries)
+    $label=if (!$Journal.committed) { 'Restoring previous installation' } elseif ($Uninstall) { 'Cleaning up removal backups' } else { 'Finishing setup safely' }
     for ($i=$entries.Count-1;$i -ge 0;$i--) {
         $entry=$entries[$i]
-        if ($ProgressCallback -and $i % 128 -eq 0) { $label=if ($Journal.committed) { 'Finishing setup safely' } else { 'Restoring previous installation' }; & $ProgressCallback ($label+": $($entries.Count-$i) / $($entries.Count)") -1 }
+        if ($ProgressCallback -and $i % 128 -eq 0) { & $ProgressCallback ($label+": $($entries.Count-$i) / $($entries.Count)") -1 }
         try {
             $actual=Get-AoSetupHash $entry.target
             if ($Journal.committed -and $null -ne $VerifiedArtwork -and !$actual -and !$entry.after -and
@@ -246,7 +247,7 @@ function Recover-AoSetupTransaction([string]$Client, [scriptblock]$ProgressCallb
         if ($ProgressCallback) { & $ProgressCallback 'Interrupted update recovered. Continuing with the requested operation...' -1 }
     } finally { if ($loaderLock) { $loaderLock.ReleaseMutex();$loaderLock.Dispose() } }
 }
-function Invoke-AoSetupTransaction([string]$Client,[string]$Loader,$Entries,[scriptblock]$ProgressCallback,$VerifiedArtwork) {
+function Invoke-AoSetupTransaction([string]$Client,[string]$Loader,$Entries,[scriptblock]$ProgressCallback,$VerifiedArtwork,[switch]$Uninstall) {
     $path=Join-Path $Client '.ao-vk-setup-transaction.json'
     $journal=[pscustomobject]@{version=1;client=$Client;loader=$Loader;token=[guid]::NewGuid().ToString('N');committed=$false;entries=@($Entries)}
     foreach ($entry in $journal.entries) { $entry.backup=$entry.target+'.upgrade-'+$journal.token; $entry.before=([string]$entry.before).ToLowerInvariant(); $entry.after=([string]$entry.after).ToLowerInvariant() }
@@ -255,9 +256,10 @@ function Invoke-AoSetupTransaction([string]$Client,[string]$Loader,$Entries,[scr
     if (Test-Path -LiteralPath $path) { throw 'An interrupted setup needs recovery before continuing.' }
     Save-AoTransaction $path $journal
     try {
+        $label=if ($Uninstall) { 'Removing verified files' } else { 'Installing verified files' }
         $i=0
         foreach ($entry in $journal.entries) {
-            if ($ProgressCallback -and $i % 128 -eq 0) { & $ProgressCallback "Installing verified files: $i / $($journal.entries.Count)" -1 };$i++
+            if ($ProgressCallback -and $i % 128 -eq 0) { & $ProgressCallback "${label}: $i / $($journal.entries.Count)" -1 };$i++
             if ($null -ne $VerifiedArtwork -and $entry.before -and !$entry.after -and !$entry.stage -and
                 $VerifiedArtwork.Move($entry.target,$entry.backup,$entry.before)) { continue }
             if ([string](Get-AoSetupHash $entry.target) -cne [string]$entry.before) { throw 'An installation file changed after preflight; the previous installation was preserved.' }
@@ -273,7 +275,7 @@ function Invoke-AoSetupTransaction([string]$Client,[string]$Loader,$Entries,[scr
         try { Repair-AoTransaction $journal $path $ProgressCallback } catch { throw ($original.Exception.Message + "`r`n" + $_.Exception.Message) }
         throw $original
     }
-    try { Repair-AoTransaction $journal $path $ProgressCallback $VerifiedArtwork } catch { Write-Warning ("Setup finished. Temporary backup cleanup will be retried next time. " + $_.Exception.Message) }
+    try { Repair-AoTransaction $journal $path $ProgressCallback $VerifiedArtwork -Uninstall:$Uninstall } catch { Write-Warning ("Setup finished. Temporary backup cleanup will be retried next time. " + $_.Exception.Message) }
 }
 
 function Assert-AoSetupManifest($Manifest) {

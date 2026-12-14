@@ -22,11 +22,11 @@ try {
     }
     foreach ($name in @('AnarchyOnline','Anarchy','AnarchyPatcher','randy_harness')) {
         foreach ($process in @(Get-Process -Name $name -ErrorAction SilentlyContinue)) {
-            if ($process.HasExited) { continue }
+            if (Test-AoExitedProcess $process) { continue }
             try {
                 $processPath=$process.Path
                 $modules=@($process.Modules | ForEach-Object { $_.FileName })
-            } catch { if ($process.HasExited) { continue }; throw 'Close AO and its launcher first; a running client could not be inspected.' }
+            } catch { if (Test-AoExitedProcess $process) { continue }; throw 'Close AO and its launcher first; a running client could not be inspected.' }
             $usesClient=!$processPath -or $processPath.StartsWith($client+'\',[StringComparison]::OrdinalIgnoreCase)
             foreach ($module in $modules) {
                 if ($module -and $module.StartsWith($client+'\',[StringComparison]::OrdinalIgnoreCase)) { $usesClient=$true }

@@ -1081,6 +1081,12 @@ void Device::PublishMaterialMaps(Texture* texture, Texture* normal, Texture* orm
     SetMaterialMaps(texture, orm, albedo, preserveAlpha);
     SetEmissiveMap(texture, emissive);
     SetLeafArt(texture, leaves, leavesNormal);
+    for (Texture* map : {normal, orm, albedo, emissive, leaves, leavesNormal}) {
+        if (!map || map->m_materialImage) continue;
+        map->m_materialImage = true;
+        m_materialImageBytes += map->m_bytes;
+    }
+    m_peakMaterialImageBytes = std::max(m_peakMaterialImageBytes, m_materialImageBytes);
     texture->m_materialDrawFrame.store(0, std::memory_order_relaxed);
     const bool any = normal || orm || albedo || emissive || leaves;
     texture->m_materialResidentFrame=m_frameNumber;
@@ -1094,42 +1100,59 @@ void Device::PublishMaterialMaps(Texture* texture, Texture* normal, Texture* orm
 // set. Destruction uses the normal submission-tagged retirement path.
 void Device::TrimMaterialCache()
 {
-    if(!m_allocator || m_materialOwners.empty() || m_frameNumber%30)return;
-    VkDeviceSize excess=0;
-    if(m_memoryBudget) {
-        const VkPhysicalDeviceMemoryProperties* props=nullptr;
-        vmaGetMemoryProperties(m_allocator,&props);
-        VmaBudget budgets[VK_MAX_MEMORY_HEAPS]{};vmaGetHeapBudgets(m_allocator,budgets);
-        uint64_t sizes[VK_MAX_MEMORY_HEAPS]{};bool local[VK_MAX_MEMORY_HEAPS]{};
-        for(uint32_t h=0;h<props->memoryHeapCount;++h) {
-            sizes[h]=props->memoryHeaps[h].size;
-            local[h]=(props->memoryHeaps[h].flags&VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)!=0;
-        }
-        const uint32_t heap=budget::MaterialHeap(sizes,local,props->memoryHeapCount);
-        if(heap<props->memoryHeapCount) {
-            const auto& b=budgets[heap];
-            excess=budget::MaterialExcess(b.usage,b.budget,b.statistics.blockBytes,b.statistics.allocationBytes);
-            if(!excess && m_frameNumber%600==0 && budget::MaterialExcess(b.usage,b.budget))
-                Log("materials: retained reusable residency (%.0f MB live in %.0f MB reserved; driver %.0f / %.0f MB)",
-                    double(b.statistics.allocationBytes)/(1<<20),double(b.statistics.blockBytes)/(1<<20),double(b.usage)/(1<<20),double(b.budget)/(1<<20));
-        }
+    if (!m_allocator || m_frameNumber % 30) return;
+    // Refresh the driver's cached figures at the eviction cadence. Allocation
+    // activity alone cannot reveal budget changes during a quiet session.
+    vmaSetCurrentFrameIndex(m_allocator, uint32_t(m_frameNumber));
+    const VkPhysicalDeviceMemoryProperties* props = nullptr;
+    vmaGetMemoryProperties(m_allocator, &props);
+    uint64_t sizes[VK_MAX_MEMORY_HEAPS]{};
+    bool local[VK_MAX_MEMORY_HEAPS]{};
+    for (uint32_t h = 0; h < props->memoryHeapCount; ++h) {
+        sizes[h] = props->memoryHeaps[h].size;
+        local[h] = (props->memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0;
     }
+    const uint32_t heap = budget::MaterialHeap(sizes, local, props->memoryHeapCount);
+    VkDeviceSize excess = 0;
+    VkDeviceSize cacheExcess = 0;
+    if (heap < props->memoryHeapCount) {
+        VmaBudget budgets[VK_MAX_MEMORY_HEAPS]{};
+        vmaGetHeapBudgets(m_allocator, budgets);
+        const auto& b = budgets[heap];
+        m_peakLocalUsage = std::max(m_peakLocalUsage, b.usage);
+        if (m_memoryBudget)
+            excess = budget::MaterialExcess(b.usage, b.budget, b.statistics.blockBytes, b.statistics.allocationBytes);
+        // Prioritize actual pressure. Otherwise let recently visible maps age.
+        if (!excess && m_frameNumber % 120 == 0)
+            cacheExcess = budget::MaterialCacheExcess(m_materialImageBytes, sizes[heap]);
+    }
+    if (m_materialOwners.empty()) return;
     // Isolated harnesses can exercise eviction without exhausting the GPU.
     const char* modules=std::getenv("RANDYVK_TEST_MODULES");
     const char* cap=std::getenv("RANDYVK_TEST_MATERIAL_CACHE_MB");
-    if(modules && std::strcmp(modules,"1")==0 && cap) {
-        const VkDeviceSize bytes=VkDeviceSize(std::max(std::atoi(cap),1))*1024*1024;
-        if(m_textureBytes[0]>bytes)excess=std::max(excess,m_textureBytes[0]-bytes);
+    if (modules && std::strcmp(modules, "1") == 0) {
+        if (cap) {
+            const VkDeviceSize bytes = VkDeviceSize(std::max(std::atoi(cap), 1)) << 20;
+            if (m_textureBytes[0] > bytes) excess = std::max(excess, m_textureBytes[0] - bytes);
+        }
+        if (const char* idleCap = std::getenv("RANDYVK_TEST_MATERIAL_IDLE_CACHE_MB")) {
+            const VkDeviceSize bytes = VkDeviceSize(std::max(std::atoi(idleCap), 1)) << 20;
+            if (!excess && m_frameNumber % 120 == 0 && m_materialImageBytes > bytes)
+                cacheExcess = m_materialImageBytes - bytes;
+        }
     }
-    if(!excess)return;
+    if (!excess && !cacheExcess) return;
+    const uint64_t idleFrames = excess ? 180 : 1800;
+    const VkDeviceSize target = excess ? excess : cacheExcess;
     std::vector<Texture*> cold;
     for(Texture* t:m_materialOwners)
         if(t->MaterialsState()==Texture::MaterialState::Ready &&
-           budget::MaterialCold(m_frameNumber,t->m_materialResidentFrame,t->MaterialDrawFrame()))cold.push_back(t);
-    std::sort(cold.begin(),cold.end(),[](Texture* a,Texture* b){return a->MaterialDrawFrame()<b->MaterialDrawFrame();});
+           budget::MaterialCold(m_frameNumber,t->m_materialResidentFrame,t->MaterialDrawFrame(),idleFrames))cold.push_back(t);
+    const auto lastUsed = [](Texture* t) { return std::max(t->m_materialResidentFrame, t->MaterialDrawFrame()); };
+    std::sort(cold.begin(),cold.end(),[&](Texture* a,Texture* b){return lastUsed(a)<lastUsed(b);});
     VkDeviceSize retired=0;unsigned count=0;
     for(Texture* t:cold) {
-        if(retired>=excess || retired>=(256ull<<20) || count>=256)break;
+        if(retired>=target || retired>=(256ull<<20) || count>=256)break;
         for(Texture* map:{t->m_normalMap,t->m_ormMap,t->m_albedoMap,t->m_emissiveMap,t->m_leafArt,t->m_leafArtNormal})
             if(map && map->m_materialRefs==1)retired+=map->m_bytes;
         if (t->m_screenMipReference) {
@@ -1142,7 +1165,9 @@ void Device::TrimMaterialCache()
         t->m_materialState.store(Texture::MaterialState::Evicted,std::memory_order_release);
         ++count;
     }
-    if(count)Log("materials: retired %u cold HD sets (%.1f MB) after GPU budget pressure; visible sets retained",count,double(retired)/(1024.*1024.));
+    if (count)
+        Log("materials: retired %u cold HD sets (%.1f MB; %s)", count, double(retired) / (1024. * 1024.),
+            excess ? "GPU budget pressure" : "idle cache limit");
 }
 
 void Device::SetPbr(const PbrSettings& s)
@@ -1159,6 +1184,7 @@ void Device::DestroyTextureNow(Texture* t)
     if (t->m_image) {
         vmaDestroyImage(m_allocator, t->m_image, t->m_allocation);
         m_textureBytes[t->m_renderTarget ? 1 : 0] -= t->m_bytes;
+        if (t->m_materialImage) m_materialImageBytes -= t->m_bytes;
         --m_textureCount[t->m_renderTarget ? 1 : 0];
     }
     delete t;

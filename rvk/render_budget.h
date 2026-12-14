@@ -29,6 +29,13 @@ inline uint64_t MaterialExcess(uint64_t usage,uint64_t budget,uint64_t blockByte
     const uint64_t trigger=budget*92/100, target=budget*88/100;
     return budget && usage>trigger ? usage-target:0;
 }
+// This limit is a trim target for idle HD maps. The visible working set may
+// exceed it. Give larger GPUs more room for maps from recently visited areas.
+inline uint64_t MaterialCacheExcess(uint64_t bytes, uint64_t heapSize) {
+    if (!heapSize) return 0;
+    const uint64_t limit = std::clamp<uint64_t>(heapSize / 5, 512ull << 20, 3ull << 30);
+    return bytes > limit ? bytes - limit : 0;
+}
 // Whole smoke steps cannot be interrupted. Bound their cubic grid cost first,
 // then spread due steps across frames instead of letting overdue work bypass it.
 inline uint32_t SmokeCells(uint32_t requested,float ms,float scale) {
@@ -42,8 +49,8 @@ inline float SmokeScale(float previous,double measured,double estimate) {
     // Learn an underestimate promptly; recover more slowly to avoid oscillation.
     return std::clamp(previous+(sample-previous)*(sample>previous?.5f:.02f),.1f,256.f);
 }
-inline bool MaterialCold(uint64_t frame,uint64_t published,uint64_t drawn) {
+inline bool MaterialCold(uint64_t frame, uint64_t published, uint64_t drawn, uint64_t idleFrames = 180) {
     const uint64_t used=std::max(published,drawn);
-    return frame>used && frame-used>180;
+    return frame > used && frame - used > idleFrames;
 }
 }

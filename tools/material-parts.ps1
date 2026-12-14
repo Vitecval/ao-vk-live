@@ -77,7 +77,7 @@ function Expand-AoMaterialParts($Package, $Manifest, [string]$Client, [scriptblo
             if ($notice.Name -cne 'LICENSE-TEXTURES.md' -or $notice.Value -cnotmatch '^[a-f0-9]{64}$' -or $notice.Value -cne $Manifest.artworkLicense.sha256) { throw 'Invalid companion artwork-license descriptor.' }
             $notices[$notice.Name] = [string]$notice.Value
         }
-        if (!(Test-AoPublicMaterialPart $part) -and $Manifest.artworkLicense -and !$notices.ContainsKey('LICENSE-TEXTURES.md')) { throw 'Companion is missing the pinned artwork license.' }
+        if (!$sourceOnly -and !(Test-AoPublicMaterialPart $part) -and $Manifest.artworkLicense -and !$notices.ContainsKey('LICENSE-TEXTURES.md')) { throw 'Companion is missing the pinned artwork license.' }
         $allowed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         $needed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         foreach ($relative in $part.files) {

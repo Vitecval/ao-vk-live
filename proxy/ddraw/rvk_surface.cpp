@@ -293,7 +293,8 @@ rvk::Texture* RSurface::RvkTexture()
     if (kind != Kind::Texture)
         return nullptr;
     RSurface* t = top;
-    if(t->texture && t->texture->MaterialsState()==rvk::Texture::MaterialState::Evicted)AttachMaterialMaps(t);
+    // A state bind can be replayed without a draw. Material maintenance
+    // reloads retired maps after the renderer actually requests them.
     if (!t->texture) {
         t->texture = dev->CreateTexture(t->desc.dwWidth, t->desc.dwHeight, t->format, t->levels);
         if (t->texture) ++g_gameTextures;

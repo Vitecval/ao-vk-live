@@ -7281,9 +7281,10 @@ int main(int argc, char** argv)
         // API; it does not claim to exercise the proxy worker/decode queue.
         dev.SetHdr(false);dev.SetNormalMaps(false,1);pbr.enabled=false;pbr.albedoMaps=false;dev.SetPbr(pbr);
         dev.SetTexture(0,cold); // keep this binding throughout both missing-map draws
-        auto drawBound=[&]() {
+        auto drawBound=[&](bool read = true) {
             dev.BeginFrame();dev.SetViewport({0,0,g_width,g_height,0,1});dev.Clear(CLEAR_TARGET|CLEAR_ZBUFFER,0xff101010,1);
             dev.DrawPrimitive(TriangleStrip,kFvfMesh,plane,4);dev.EndFrame();
+            if (!read) return uint32_t(0);
             std::vector<uint32_t> pixels(size_t(g_width)*g_height);
             if(!dev.ReadPixels(nullptr,pixels.data())){okay=false;return uint32_t(0);}
             return pixels[size_t(g_height/2)*g_width+g_width/2];
@@ -7303,6 +7304,21 @@ int main(int argc, char** argv)
             std::abs(channel(recoveredPixel,8)-channel(missingPixel,8))+std::abs(channel(recoveredPixel,0)-channel(missingPixel,0));
         const bool recoveredColour=channel(recoveredPixel,8)>channel(recoveredPixel,16)+15 && colourDelta>30;
         okay=okay && recoveredColour;
+        _putenv_s("RANDYVK_TEST_MATERIAL_CACHE_MB", "");
+        _putenv_s("RANDYVK_TEST_MATERIAL_IDLE_CACHE_MB", "1");
+        dev.SetTexture(0,cold);
+        for (int frame=0; frame<1940; ++frame) {
+            drawBound(false);
+            if (frame == 400) {
+                // Low pressure keeps recent and shared maps available.
+                okay = okay && active->MaterialsState() == Texture::MaterialState::Ready &&
+                    alias->MaterialsState() == Texture::MaterialState::Ready;
+            }
+        }
+        okay = okay && active->MaterialsState() == Texture::MaterialState::Evicted &&
+            alias->MaterialsState() == Texture::MaterialState::Evicted &&
+            cold->MaterialsState() == Texture::MaterialState::Ready;
+        _putenv_s("RANDYVK_TEST_MATERIAL_IDLE_CACHE_MB", "");
         std::printf("Material cached binding: disabled-quiet %u; visible-request %u; untouched-alias %u; native %08x; recovered %08x; delta %d; recovered-colour %u (disabled %08x)\n",
             unsigned(disabledQuiet),unsigned(requested),unsigned(aliasNotRequested),missingPixel,recoveredPixel,colourDelta,unsigned(recoveredColour),disabledPixel);
         dev.SetTexture(0,nullptr);

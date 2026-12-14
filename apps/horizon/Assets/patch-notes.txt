@@ -1,3 +1,9 @@
+Rubi-Ka Horizon 0.8.15
+
+- The renderer refreshes the GPU memory budget during long sessions and releases idle HD textures when the cache grows. Currently visible textures keep their full detail.
+- GPU memory logs now track HD texture memory and peak usage across the session.
+- Fixed Full HD setup rejecting verified artwork packs that use the license included with setup.
+
 Rubi-Ka Horizon 0.8.14
 
 - Routine updates check for unchanged artwork by presence. Setup still verifies the renderer, DirectDraw wrapper, and files it replaces or removes. Repair checks the full file contents.

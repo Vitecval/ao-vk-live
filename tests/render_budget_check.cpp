@@ -26,6 +26,8 @@ int main() {
     assert(!MaterialCold(400,300,0));
     assert(!MaterialCold(400,1,390));
     assert(MaterialCold(400,1,100));
+    assert(!MaterialCold(1801, 1, 0, 1800));
+    assert(MaterialCold(1802, 1, 0, 1800));
     const uint64_t heaps[]={8ull<<30,16ull<<30,214ull<<20};
     const bool local[]={true,false,true};
     assert(MaterialHeap(heaps,local,3)==0);
@@ -39,6 +41,10 @@ int main() {
     assert(MaterialExcess(7000ull<<20,7221ull<<20,6900ull<<20,6800ull<<20)>0); // actual live pressure
     assert(MaterialExcess(100,100,1,2)==12); // inconsistent statistics cannot underflow
     assert(MaterialExcess(100,0,200,0)==0);
+    assert(MaterialCacheExcess(3500ull << 20, 15977ull << 20) == (428ull << 20));
+    assert(MaterialCacheExcess(700ull << 20, 4096ull << 20) == 0);
+    assert(MaterialCacheExcess(600ull << 20, 2048ull << 20) == (88ull << 20));
+    assert(MaterialCacheExcess(9000ull << 20, 0) == 0);
     const uint64_t uma[]={16ull<<30};const bool unified[]={true};
     assert(MaterialHeap(uma,unified,1)==0);
     using namespace rvk::ambient;

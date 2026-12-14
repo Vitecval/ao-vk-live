@@ -116,6 +116,10 @@ std::string Device::GpuMemoryReport() const
                   double(particles) * kMB, double(grass) * kMB,
                   double(leaves) * kMB, double(total > listed ? total - listed : 0) * kMB);
     out += buf;
+    std::snprintf(buf, sizeof(buf), " | HD replacements %.0f MB (peak %.0f MB), peak sampled main heap usage %.0f MB",
+                  double(m_materialImageBytes) * kMB, double(m_peakMaterialImageBytes) * kMB,
+                  double(m_peakLocalUsage) * kMB);
+    out += buf;
     return out;
 }
 

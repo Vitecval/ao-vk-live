@@ -167,6 +167,7 @@ private:
     Format m_format = Format::A8R8G8B8;
     bool m_renderTarget = false;
     uint32_t m_materialRefs = 1;     // shared immutable optional maps; render-thread ownership only
+    bool m_materialImage = false;   // counted once when first published, even if several owners share it
     bool m_storage = false;            // also a storage image (CreateImage: FSR 2's output, fsr2.cpp)
     bool m_opaque = false;             // the texture's pixels are all alpha 1 (a blended static draw can be opaque)
     // Up to 64 x 64, from level-0 uploads: every texel black - with m_opaque, the PF map's tiles in AI missions
@@ -3443,6 +3444,9 @@ private:
     uint64_t m_buildingFamiliesReady = 0;
     std::string GpuMemoryReport() const;
     std::unordered_set<Texture*> m_materialOwners;
+    VkDeviceSize m_materialImageBytes = 0;
+    VkDeviceSize m_peakMaterialImageBytes = 0;
+    VkDeviceSize m_peakLocalUsage = 0;
     void TrimMaterialCache();
     void DestroyLeafResources();
     float m_pointLightScale = 1.0f, m_charLightScale = 1.0f;   // SetPointLightIntensity

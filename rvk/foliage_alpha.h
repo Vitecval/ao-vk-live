@@ -2,6 +2,10 @@
 #include <cstdint>
 
 namespace rvk::foliage {
+inline bool CurrentCanopyAtlas(bool usesAtlas, bool atlasAvailable, uint32_t bakedVersion, uint32_t currentVersion) {
+    return !usesAtlas || (atlasAvailable && bakedVersion == currentVersion);
+}
+
 // Soft glow, beam and screen-effect cards have transparency without leaf
 // boundaries. Use the same evidence for canopy motion and material shading.
 inline constexpr float kMinimumHardAlphaEdges = 0.002f;

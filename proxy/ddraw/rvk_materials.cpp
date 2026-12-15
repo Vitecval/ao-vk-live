@@ -398,6 +398,7 @@ std::string FindMap(uint32_t type, uint32_t id, const char* suffix)
 // follow soon after.
 constexpr size_t kCacheBytes = 24u << 20;          // decoded maps kept, not GPU texture resolution
 constexpr size_t kUploadBytesPerFrame = 12u << 20; // keep staging bursts small in the 2 GB retail process
+constexpr size_t kFoliageUploadBytesPerFrame = 2u << 20;
 
 uint64_t FreeMaterialAddressSpace()
 {
@@ -606,12 +607,28 @@ void WorkerLoop(Worker* w)
 struct Waiter {
     RSurface* top;
     rvk::Texture* texture;                         // the texture it asked for (a re-created one asks again)
+    uint64_t key;
+    uint64_t deviceSerial;
 };
 std::unordered_map<uint64_t, std::vector<Waiter>> g_waiting;   // by texture id, until its maps are decoded
 std::list<std::pair<uint64_t, DecodedPtr>> g_cache;            // most recently used first
 std::unordered_map<uint64_t, std::list<std::pair<uint64_t, DecodedPtr>>::iterator> g_cacheIndex;
 size_t g_cacheBytes = 0;
 std::deque<std::pair<Waiter, DecodedPtr>> g_uploads;           // decoded, not yet uploaded (kUploadBytesPerFrame)
+struct FoliageUpload {
+    Waiter owner{};
+    DecodedPtr decoded;
+    rvk::maps::StagedUpload staging;
+    uint64_t key = 0, deviceSerial = 0;
+};
+FoliageUpload g_foliageUpload;
+
+void CancelFoliageUpload()
+{
+    if (g_foliageUpload.decoded && g_rvk.device && g_foliageUpload.deviceSerial == g_rvk.deviceSerial)
+        g_foliageUpload.staging.Cancel(*g_rvk.device);
+    g_foliageUpload = {};
+}
 std::unordered_map<uint64_t, uint32_t> g_gen;                  // bumped by a hot reload: older decodes are dropped
 // Weak owners: no map is held after its last live AO surface disappears.
 // Quality copies previously uploaded another complete HD material set each.
@@ -620,15 +637,21 @@ std::unordered_map<uint64_t,DWORD> g_deferred; // low-memory maps retried after 
 std::unordered_set<uint64_t> g_failed;
 std::unordered_set<RSurface*> g_identified;       // surfaces holding an RDB texture (for DescribeTexture)
 
+bool CurrentWaiter(const Waiter& w)
+{
+    return w.deviceSerial == g_rvk.deviceSerial && g_identified.count(w.top) &&
+           w.top->texture == w.texture && w.key == KeyOf(w.top->rdbType,w.top->rdbId);
+}
+
 bool ShareUploaded(const Waiter& w)
 {
     static const bool enabled=[] {char value[8]{};GetEnvironmentVariableA("RANDYVK_SHARE_MAPS",value,sizeof(value));return value[0]!='0';}();
-    if (!enabled || w.top->texture!=w.texture || !g_rvk.device) return false;
-    const uint64_t key=KeyOf(w.top->rdbType,w.top->rdbId);
+    if (!enabled || !g_rvk.device || !CurrentWaiter(w)) return false;
+    const uint64_t key=w.key;
     auto found=g_uploaded.find(key);
     if (found==g_uploaded.end()) return false;
     auto& owners=found->second;
-    owners.erase(std::remove_if(owners.begin(),owners.end(),[](const Waiter& a){return a.top->texture!=a.texture;}),owners.end());
+    owners.erase(std::remove_if(owners.begin(),owners.end(),[](const Waiter& a){return !CurrentWaiter(a);}),owners.end());
     owners.erase(std::remove_if(owners.begin(),owners.end(),[](const Waiter& a){
         // Eviction keeps the native surface alive, but its GPU maps are gone.
         // A Pending self-owner used to short-circuit the reload forever.
@@ -679,9 +702,9 @@ void CachePut(uint64_t key, DecodedPtr d)
 
 unsigned g_attached = 0;
 
-size_t Upload(const Waiter& w, const rvk::maps::Decoded& d)
+bool MaterialUploadAllowed(const Waiter& w, const rvk::maps::Decoded& d)
 {
-    if (w.top->texture != w.texture || !g_rvk.device) return 0;
+    if (!g_rvk.device || !CurrentWaiter(w)) return false;
     const auto* resource=w.top->buildingFamily ? rvk::buildings::ResourceOf(w.top->rdbType,w.top->rdbId) : nullptr;
     const Folder& folder=FolderFor(w.top->rdbType,w.top->rdbId);
     const bool completedWorld=folder.modern==2 && rvk::materials::Preview23CompletedWorld(w.top->rdbType,w.top->rdbId);
@@ -693,11 +716,15 @@ size_t Upload(const Waiter& w, const rvk::maps::Decoded& d)
         ((required&1u) && d.albedo.Empty()) || ((required&2u) && d.normal.Empty()) ||
         ((required&4u) && d.orm.Empty()) || ((required&8u) && d.emissive.Empty()) || ((required&16u) && !d.height))) {
         g_failed.insert(KeyOf(w.top->rdbType,w.top->rdbId));
-        return 0;
+        return false;
     }
+    return true;
+}
+
+size_t Upload(const Waiter& w, const rvk::maps::Decoded& d)
+{
+    if (!MaterialUploadAllowed(w,d)) return 0;
     if (d.Bytes() && ShareUploaded(w)) return 0;
-    if (w.top->texture != w.texture || !g_rvk.device)
-        return 0;                                  // made again since: that one asks for itself
     RSurface* top = w.top;
     if (w.texture->MaterialsState()!=rvk::Texture::MaterialState::Ready) w.texture->MaterialsPending();
     const bool complete=rvk::maps::Replace(*g_rvk.device, w.texture, d); // exactly these maps, including removed ones
@@ -715,6 +742,32 @@ size_t Upload(const Waiter& w, const rvk::maps::Decoded& d)
                !d.albedo.Empty() && d.preserveAlbedoAlpha ? " [original alpha]" : "",
                d.Bytes() ? "" : " nothing", g_attached);
     return d.Bytes();
+}
+
+size_t AdvanceFoliageUpload()
+{
+    auto& pending = g_foliageUpload;
+    if (!pending.decoded) return 0;
+    if (!g_rvk.device || !CurrentWaiter(pending.owner)) {
+        CancelFoliageUpload();
+        return 0;
+    }
+    size_t bytes = 0;
+    bool okay = false;
+    try {
+        okay = pending.staging.Advance(*g_rvk.device, *pending.decoded, kFoliageUploadBytesPerFrame, bytes);
+    } catch (const std::bad_alloc&) {
+        okay = false;
+    }
+    if (!okay) {
+        g_deferred[pending.key] = GetTickCount();
+        CancelFoliageUpload();
+    } else if (pending.staging.Ready()) {
+        pending.staging.Finish(*g_rvk.device, pending.owner.texture, pending.decoded->preserveAlbedoAlpha);
+        g_uploaded[pending.key].push_back(pending.owner);
+        pending = {};
+    }
+    return bytes;
 }
 
 void PollBuildingFamilies()
@@ -771,10 +824,10 @@ void SetCharacterMaterialPack(bool enabled, unsigned style)
 
 // The game thread may publish prepared maps while AO is creating textures
 // between frames. This keeps the same byte budget and never uploads mid-frame.
-void DrainMaterialUploads(bool pressure)
+void DrainMaterialUploads(bool pressure, bool frameTick)
 {
     auto priority=[](const Waiter& waiter) {
-        return waiter.top->texture==waiter.texture ? waiter.texture->MaterialDrawFrame():uint64_t(0);
+        return CurrentWaiter(waiter) ? waiter.texture->MaterialDrawFrame():uint64_t(0);
     };
     if (g_worker) {
         std::vector<Worker::Done> done;
@@ -808,17 +861,39 @@ void DrainMaterialUploads(bool pressure)
             g_waiting.erase(it);
         }
     }
-    size_t bytes = 0;
+    if (g_worker) g_worker->wake.notify_one();
+    if (!frameTick) return;  // early AO binds can collect work, but only a real frame spends the allowance
+    bool foliageAdvanced = bool(g_foliageUpload.decoded);
+    size_t bytes = AdvanceFoliageUpload();
     unsigned dispatched=0;
     while (!g_uploads.empty() && bytes < kUploadBytesPerFrame && dispatched++<64) {
-        const auto next=std::max_element(g_uploads.begin(),g_uploads.end(),[&](const auto& a,const auto& b){return priority(a.first)<priority(b.first);});
+        auto next = g_uploads.end();
+        uint64_t highest = 0;
+        bool preferFoliage = false;
+        for (auto it = g_uploads.begin(); it != g_uploads.end(); ++it) {
+            const bool foliage = !it->second->leaves.Empty();
+            if (foliageAdvanced && foliage) continue;
+            const uint64_t score = priority(it->first);
+            if (next == g_uploads.end() || (foliage != preferFoliage ? foliage : score > highest)) {
+                next = it; highest = score; preferFoliage = foliage;
+            }
+        }
+        if (next == g_uploads.end()) break;
         auto [w, d] = std::move(*next);
         g_uploads.erase(next);
+        if (!d->leaves.Empty()) {
+            if (MaterialUploadAllowed(w,*d) && !ShareUploaded(w)) {
+                if (w.texture->MaterialsState() != rvk::Texture::MaterialState::Ready) w.texture->MaterialsPending();
+                g_foliageUpload = {w, std::move(d), {}, w.key, w.deviceSerial};
+                bytes = AdvanceFoliageUpload();
+                foliageAdvanced = true;
+            }
+            continue;
+        }
         // Sharing a set with another native mip/quality copy uploads no bytes.
         // It must not consume a full material's staging allowance again.
         bytes += Upload(w, *d);
     }
-    if (g_worker) g_worker->wake.notify_one();
 }
 
 void PollMaterialMaps()
@@ -837,7 +912,7 @@ void PollMaterialMaps()
     }
     HotReload();
     PollModernPack();
-    DrainMaterialUploads(pressure);
+    DrainMaterialUploads(pressure, true);
     // A low-memory skip must not permanently leave holes in the selected pack.
     // Retry a few live resources at a time, with hysteresis and a cooldown; no
     // setting toggles or zone reload required when the game releases memory.
@@ -870,6 +945,7 @@ std::unordered_map<uint64_t, std::string> g_names;   // RDB texture -> the name 
 
 void ForgetMaterialMaps(RSurface* top)
 {
+    if (g_foliageUpload.owner.top == top) CancelFoliageUpload();
     g_identified.erase(top);
     for (auto it=g_uploaded.begin();it!=g_uploaded.end();) {
         auto& owners=it->second;
@@ -903,6 +979,12 @@ void Register(void* surface_t, uint32_t type, uint32_t id, const char* name)
     if (FAILED(dds->QueryInterface(IID_RvkSurface, reinterpret_cast<void**>(&s))) || !s)
         return;                                       // not our backend (D7VK): nothing to attach to
     RSurface* top = s->top ? s->top : s;
+    if (top->rdbId && (top->rdbType != type || top->rdbId != id)) {
+        ForgetMaterialMaps(top);
+        top->materialsFor = nullptr;
+        if (top->texture && g_rvk.device)
+            g_rvk.device->PublishMaterialMaps(top->texture, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false, true);
+    }
     top->rdbType = type;
     top->rdbId = id;
     g_identified.insert(top);
@@ -1003,7 +1085,7 @@ std::string DescribeTexture(const rvk::Texture* texture, std::string* reference)
 void AttachMaterialMaps(RSurface* top)
 {
     if (g_worker && g_rvk.device && !g_rvk.device->InFrame())
-        DrainMaterialUploads(FreeMaterialAddressSpace() < (384u << 20));
+        DrainMaterialUploads(FreeMaterialAddressSpace() < (384u << 20), false);
     if (!top || !top->rdbId || !top->texture || !g_rvk.device ||
         (top->materialsFor==top->texture && top->texture->MaterialsState()!=rvk::Texture::MaterialState::Evicted))
         return;
@@ -1016,7 +1098,7 @@ void AttachMaterialMaps(RSurface* top)
         !CompletedGroundSet(folder,top->rdbType,top->rdbId),
         folder.modern==6 || folder.modern==0);
     uint64_t key = KeyOf(top->rdbType, top->rdbId);
-    Waiter waiter{top, top->texture};
+    Waiter waiter{top, top->texture, key, g_rvk.deviceSerial};
     // A warm hit only shares existing objects, never changes family visibility.
     if (ShareUploaded(waiter)) return;
     if (g_deferred.count(key) || g_failed.count(key)) return;
@@ -1067,6 +1149,7 @@ void Changed(const std::unordered_map<std::string, uint64_t>& before, const std:
 void Reload(uint64_t key)
 {
     ++g_gen[key];
+    if (g_foliageUpload.decoded && g_foliageUpload.key == key) CancelFoliageUpload();
     g_uploaded.erase(key); // generations/styles must never share different artwork
     g_deferred.erase(key);
     g_failed.erase(key);
@@ -1079,7 +1162,7 @@ void Reload(uint64_t key)
     CacheErase(key);
     g_waiting.erase(key);
     g_uploads.erase(std::remove_if(g_uploads.begin(), g_uploads.end(),
-                                   [key](const auto& u) { return KeyOf(u.first.top->rdbType, u.first.top->rdbId) == key; }),
+                                   [key](const auto& u) { return u.first.key == key; }),
                     g_uploads.end());
     const uint32_t type = uint32_t(key >> 32), id = uint32_t(key);
     const bool any = FilesFor(type, id).Any();

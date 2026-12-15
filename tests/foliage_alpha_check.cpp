@@ -6,6 +6,12 @@
 #include <initializer_list>
 
 int main() {
+    using rvk::foliage::CurrentCanopyAtlas;
+    assert(CurrentCanopyAtlas(true, true, 3, 3));
+    assert(!CurrentCanopyAtlas(true, true, 3, 4));
+    assert(!CurrentCanopyAtlas(true, false, 3, 3));
+    assert(CurrentCanopyAtlas(false, false, 3, 4));
+
     using rvk::foliage::HasCutoutEdges;
     // The captured billboard overlays are soft all over, with zero hard edges.
     assert(!HasCutoutEdges(false, 0.f));

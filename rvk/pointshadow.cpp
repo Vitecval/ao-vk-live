@@ -183,6 +183,8 @@ void Device::PreparePointShadowMaps(VkCommandBuffer cmd)
     vkCmdPipelineBarrier2(cmd, &dep);
     VkClearDepthStencilValue clear{1.0f, 0};
     vkCmdClearDepthStencilImage(cmd, m_cubeImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clear, 1, &range);
+    m_cubeWrittenFaces.fill(0);
+    m_pointFaceCache = {};
     b.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
     b.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
     b.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
@@ -647,6 +649,7 @@ void Device::RenderPointShadowMaps(VkCommandBuffer cmd)
         }
         inRange.clear();
         inRangeFaces.clear();
+        uint8_t casterFaces = 0;
         // Batch-key order (CollectShadowItems): longer batches per face. The boxes come packed in that order
         // (m_shadowOrderBox): this scan runs per light over every caster.
         uint64_t casters = 1469598103934665603ull;   // (FNV-1a over what each caster in range draws, and where)
@@ -673,6 +676,7 @@ void Device::RenderPointShadowMaps(VkCommandBuffer cmd)
                 continue;
             inRange.push_back(i);
             inRangeFaces.push_back(uint8_t(faces));
+            casterFaces |= uint8_t(faces);
             if (sameLight && !animatedNear) {
                 const ShadowItem& it = m_shadowItems[i];
                 swaying = swaying || it.sway[0] != 0.0f || it.sway[1] != 0.0f || it.sway[2] != 0.0f || it.sway[3] != 0.0f;
@@ -688,8 +692,9 @@ void Device::RenderPointShadowMaps(VkCommandBuffer cmd)
                 mix(&faces, sizeof(faces));
             }
         }
+        const bool grassNear = GrassNearLight(pos, l.range);
         if (sameLight && !animatedNear) {
-            const bool still = !swaying && casters == s.casters && s.kept < kCubeKeepMost && !GrassNearLight(pos, l.range);
+            const bool still = !swaying && casters == s.casters && s.kept < kCubeKeepMost && !grassNear;
             if (still || ((k + m_frameNumber) & 1)) {
                 // This frame's position (the game's lamps wobble in the last bits): PointShadowLayer matches exactly.
                 std::memcpy(s.position, pos, sizeof(pos));
@@ -704,8 +709,61 @@ void Device::RenderPointShadowMaps(VkCommandBuffer cmd)
         s.kept = 0;
         pointScanMs += ProfileCpu() - scanStart;
         double drawStart = ProfileCpu();
-        const bool grassUp = !GrassBelow(pos, l.range);   // (+Y, face 2: only if some grass reaches above the light)
+        const bool grassUp = grassNear && !GrassBelow(pos, l.range);
+        uint8_t& writtenFaces = m_cubeWrittenFaces[k];
+        PointFaceCache& cachedFaces = m_pointFaceCache[k];
+        const std::array<float, 3> origin{pos[0], pos[1], pos[2]};
+        if (cachedFaces.origin != origin || cachedFaces.range != l.range) {
+            cachedFaces.valid = 0;
+            cachedFaces.origin = origin;
+            cachedFaces.range = l.range;
+        }
         for (int face = 0; face < 6; ++face) {
+            const uint8_t faceBit = uint8_t(1u << face);
+            const bool hasCasters = (casterFaces & faceBit) != 0;
+            const bool couldHaveGrass = grassNear && (face != 2 || grassUp);
+            // Already clear and empty this frame: leave the face untouched.
+            // A previously occupied face is cleared once before it can be skipped.
+            if (!hasCasters && !couldHaveGrass && !(writtenFaces & faceBit))
+                continue;
+            // Reuse a face of a stationary cube even if another face contains
+            // movement. Only opaque, remembered geometry has immutable coverage.
+            bool reusable = hasCasters && !couldHaveGrass;
+            uint64_t faceKey = 1469598103934665603ull;
+            if (reusable)
+                for (size_t n = 0; n < inRange.size(); ++n) {
+                    if (!(inRangeFaces[n] & faceBit)) continue;
+                    const ShadowItem& item = m_shadowItems[inRange[n]];
+                    if (!item.cached || !item.cacheKey || !item.buffer || item.texture || item.animated ||
+                        item.leafKey || item.sway[0] || item.sway[1] || item.sway[2] || item.sway[3]) {
+                        reusable = false;
+                        break;
+                    }
+                    faceKey = (faceKey ^ item.cacheKey) * 1099511628211ull;
+                    const auto hashBytes = [&faceKey](const auto& value) {
+                        const auto* bytes = reinterpret_cast<const uint8_t*>(&value);
+                        for (size_t i = 0; i < sizeof(value); ++i) faceKey = (faceKey ^ bytes[i]) * 1099511628211ull;
+                    };
+                    hashBytes(item.world);
+                    hashBytes(item.buffer);
+                    hashBytes(item.ibBuffer);
+                    hashBytes(item.vbOffset);
+                    hashBytes(item.ibOffset);
+                    hashBytes(item.vertexCount);
+                    hashBytes(item.indexCount);
+                    hashBytes(item.primitive);
+                    hashBytes(item.stride);
+                    hashBytes(item.kind);
+                    hashBytes(item.alphaRef);
+                    hashBytes(item.texOffset);
+                    hashBytes(item.treeBlend);
+                }
+            if (reusable && (cachedFaces.valid & faceBit) && cachedFaces.keys[face] == faceKey) {
+                ++m_pointFacesKept;
+                continue;
+            }
+            ++m_pointFacesDrawn;
+            cachedFaces.valid &= uint8_t(~faceBit);
             VkRenderingAttachmentInfo depthAtt{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
             depthAtt.imageView = m_cubeFaceViews[k * 6 + face];
             depthAtt.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
@@ -731,18 +789,27 @@ void Device::RenderPointShadowMaps(VkCommandBuffer cmd)
                 if (!(inRangeFaces[n] >> face & 1u))
                     continue;
                 DrawShadowItem(cmd, bind, m_shadowItems[inRange[n]]);
+                if (m_shadowItems[inRange[n]].record == kNoShadowRecord)
+                    reusable = false;
                 ++m_pointShadowDraws;
             }
             FlushShadowGroup(cmd);               // this face's batch (M4)
             // Our ground grass casts too (grass.cpp). Its pipeline replaces the shadow pipelines' bindings: they are
             // bound again for the next face, and the cube's depth bias set back.
-            if ((face != 2 || grassUp) && DrawGrassPointShadow(cmd, vp, pos, l.range)) {
+            const bool grassDrawn = couldHaveGrass && DrawGrassPointShadow(cmd, vp, pos, l.range);
+            if (grassDrawn) {
                 bind = ShadowBind{};
                 m_shadowArenaBound = false;
                 BindShadowRecords(cmd);
                 vkCmdSetDepthBias(cmd, 1.0f, 0.0f, 1.5f);
             }
             vkCmdEndRendering(cmd);
+            if (hasCasters || grassDrawn) writtenFaces |= faceBit;
+            else writtenFaces &= uint8_t(~faceBit);
+            if (reusable) {
+                cachedFaces.keys[face] = faceKey;
+                cachedFaces.valid |= faceBit;
+            }
         }
         pointDrawMs += ProfileCpu() - drawStart;
         std::memcpy(s.position, pos, sizeof(pos));
@@ -754,7 +821,10 @@ void Device::RenderPointShadowMaps(VkCommandBuffer cmd)
     if (++m_pointCubeFrames == 600) {
         Log("point shadows: %.1f cubes a frame, %.1f of them kept as drawn (avg of 600 frames)", m_pointCubesAll / 600.0,
             m_pointCubesKept / 600.0);
+        Log("point shadow faces: %.1f drawn, %.1f reused per frame (besides whole cubes)",
+            m_pointFacesDrawn / 600.0, m_pointFacesKept / 600.0);
         m_pointCubesKept = m_pointCubesAll = m_pointCubeFrames = 0;
+        m_pointFacesKept = m_pointFacesDrawn = 0;
     }
     ProfileCpuAddMs("point scan", pointScanMs);
     ProfileCpuAddMs("point draw", pointDrawMs);

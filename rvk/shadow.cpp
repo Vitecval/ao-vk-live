@@ -1466,6 +1466,8 @@ void Device::BindShadowItem(VkCommandBuffer cmd, ShadowBind& bind, const ShadowI
     // Every caster binds a texture: the vertex shader may read it (sway.glsl); casters without one get a stand-in.
     Texture* texture = item.texture ? (item.texture->m_albedoMap && m_pbr.albedoMaps && !item.texture->m_preserveAlbedoAlpha
                                       ? item.texture->m_albedoMap : item.texture) : m_blackTexture;
+    if (!texture->m_view || texture->m_layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+        texture = m_blackTexture;
     if (texture != bind.texture) {
         VkDescriptorImageInfo image{SamplerFor(0), texture->m_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
@@ -1640,7 +1642,7 @@ void Device::DrawShadowItem(VkCommandBuffer cmd, ShadowBind& bind, ShadowItem& i
                 r.origin[1] = item.world.m[3][2];
                 r.origin[2] = wind[2];
                 r.origin[3] = m_leaf.core;
-                if (set->second.art) {           // our own canopy: the cards thinned out as the sprigs come in
+                if (set->second.usesArt && CurrentLeafTexture(set->second, item.texture)) {
                     float d2 = 0.0f;             // (none left near: CoreThin = 0.35 x this)
                     for (int j = 0; j < 3; ++j) {
                         float d = std::max(std::max(item.boundsMin[j] - m_frameEye[j], m_frameEye[j] - item.boundsMax[j]), 0.0f);

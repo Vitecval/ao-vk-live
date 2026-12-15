@@ -1,7 +1,7 @@
 {
   "format": 1,
   "normalization": "LF for text",
-  "rendererSha256": "b6b10ba164f8a5611afea3e8d5b01ca1a6a7ceba97881c08cc32e7a16714db0d",
+  "rendererSha256": "0045f6d2f982025693fee303891f4135dea146b2312b3324cee32ff59ed0a86d",
   "files": [
     {
       "path": "CMakeLists.txt",
@@ -50,8 +50,8 @@
     },
     {
       "path": "proxy/ddraw/rvk_console.cpp",
-      "bytes": 80458,
-      "sha256": "e265cecfac9683a6532ea7633f26d017128012574404c79dae8d2f26d1036bb3"
+      "bytes": 82492,
+      "sha256": "c273e6818dea0898cc84b9facdd7b9457e4b1a4e7df8835516432df7eee40b2f"
     },
     {
       "path": "proxy/ddraw/rvk_ddraw.cpp",
@@ -80,8 +80,8 @@
     },
     {
       "path": "proxy/ddraw/rvk_materials.cpp",
-      "bytes": 66935,
-      "sha256": "719a662295e51efde34cd9ac53f10e03997ea4f3b77ffdb836e4995224a1afd9"
+      "bytes": 69907,
+      "sha256": "609540690538a62b444f5ffc2e18cfe934238a4ed69a979942817c4b047316f3"
     },
     {
       "path": "proxy/ddraw/rvk_particles.cpp",
@@ -90,8 +90,8 @@
     },
     {
       "path": "proxy/ddraw/rvk_settings.cpp",
-      "bytes": 135503,
-      "sha256": "49375e467bb0d9bb17dc569a9a877a980ed7e990664937ec65bb9afbb7bf36fe"
+      "bytes": 135752,
+      "sha256": "88212d76d9335931a47faf684ce7a642abf0e5fa92456e1a7a5bd55b0cff3bc1"
     },
     {
       "path": "proxy/ddraw/rvk_settings.h",
@@ -120,8 +120,8 @@
     },
     {
       "path": "proxy/ddraw/rvk_surface.cpp",
-      "bytes": 33287,
-      "sha256": "06619825254e1d01c46620e9120369406b5fa5bb8565cca158a9f68569957ae5"
+      "bytes": 33320,
+      "sha256": "ed43a1ba85af36abd5f96510e0841cd4298325ef51036609e760cece9eb080f0"
     },
     {
       "path": "proxy/ddraw/rvk_time.cpp",
@@ -910,18 +910,18 @@
     },
     {
       "path": "rvk/assets/terrain/cliff_side_arm_1k.jpg",
-      "bytes": 551343,
-      "sha256": "9285aec864b437c79a0399497c42f595e93614ea0f790a52116bb9519fc6e25d"
+      "bytes": 551350,
+      "sha256": "6ec77eadb99d00a0a0e68ae40b09e4cc4931941ada1114e5a4d9dd94e8a046dd"
     },
     {
       "path": "rvk/assets/terrain/cliff_side_diff_1k.jpg",
-      "bytes": 859748,
-      "sha256": "f5b837953044aed4a1afa2ff5d58d80c4e20c33d251cf43d18b076d1bda9691e"
+      "bytes": 859756,
+      "sha256": "5c6858541108fc34e5726ecf4d8d942d6301155c489e7341619260f2909570c5"
     },
     {
       "path": "rvk/assets/terrain/cliff_side_nor_gl_1k.jpg",
-      "bytes": 1007822,
-      "sha256": "6772318b1ab70b2f2430e5b0b45218024da0f2afcd15d1c815fa4d28882e2546"
+      "bytes": 1007837,
+      "sha256": "28583860810a7d6d8ffddeaaff463408fc580338fd5a92c67b058207e75375a3"
     },
     {
       "path": "rvk/assets/terrain/lava-surface.png",
@@ -935,33 +935,33 @@
     },
     {
       "path": "rvk/assets/terrain/rock_face_03_arm_1k.jpg",
-      "bytes": 793229,
-      "sha256": "ffaa8d4f7c8979307d8bf56266b9944266481e42faad5ae3e985cee6aa718c76"
+      "bytes": 793241,
+      "sha256": "a1f8e60eaf4f119071840e36e165d3a9185be62bd3ac7068ab6d886aa639d29f"
     },
     {
       "path": "rvk/assets/terrain/rock_face_03_arm_2k.jpg",
-      "bytes": 3215061,
-      "sha256": "80d89adf91e8316e99a081ea7d8c29d11d7dc13658f16a7b5622b05a733a4637"
+      "bytes": 3215097,
+      "sha256": "1921303981d12bccf72dd29d8a8daf823f1d9bb60400b447c64757203c1e2dad"
     },
     {
       "path": "rvk/assets/terrain/rock_face_03_diff_2k.jpg",
-      "bytes": 3814329,
-      "sha256": "121e46c981f89205933942fb51ba1c6aabb13bebde797c9abf664f888751c60d"
+      "bytes": 3814362,
+      "sha256": "644ee79df7ffbf5f6afc330b64dd3f33794bab8820915fe61ffe0c88ecfd7ece"
     },
     {
       "path": "rvk/assets/terrain/rock_face_03_disp_1k.jpg",
-      "bytes": 264229,
-      "sha256": "5de3b498bbeb475e26f8ee5eb306a065d0bc16e97427e7caa7ad06822aed743f"
+      "bytes": 264231,
+      "sha256": "fb053bfd46cef976da9cfee67f045367469cddd69469dcacd67d3fca4bd41545"
     },
     {
       "path": "rvk/assets/terrain/rock_face_03_disp_2k.jpg",
-      "bytes": 798148,
-      "sha256": "c82293fb4aabdebd751f06b43b955bf3fc4d8dbc02ba07016620ea6dd893254b"
+      "bytes": 798149,
+      "sha256": "5d24ec5a7f4f7333bcf9c158f63d0059d9a3ba234eeff7570a5f6cf2f4522cd5"
     },
     {
       "path": "rvk/assets/terrain/rock_face_03_nor_gl_2k.jpg",
-      "bytes": 4473169,
-      "sha256": "410b80480c52818b1ffeb93731eec677935979b22106e7d7cd4fc1256c47ceb2"
+      "bytes": 4473242,
+      "sha256": "a498cef4ba6191f6959b6d03fb835263c77271948264a289af24497ab7111dec"
     },
     {
       "path": "rvk/assets/terrain/shared-dirt.png",
@@ -1055,8 +1055,8 @@
     },
     {
       "path": "rvk/cyberpunk_style.h",
-      "bytes": 3833,
-      "sha256": "013ffdc8c02dc0243ca3651de4f07b98a8587a40e3448d5de969a4ca71fe494d"
+      "bytes": 3846,
+      "sha256": "68acb15a4ea956bebe592dee365bf10defbfaddc4507986623b17fa7270f81f2"
     },
     {
       "path": "rvk/d3d7.h",
@@ -1075,13 +1075,13 @@
     },
     {
       "path": "rvk/device.cpp",
-      "bytes": 138971,
-      "sha256": "9df36c0c4da7bd054be0dd6e17a80a296a8a4cd357800a3c16490901760d9ad0"
+      "bytes": 141430,
+      "sha256": "e5f57de179048b5b41908171fb4e7acc8cc8d7a5330a3a91f789df004591841e"
     },
     {
       "path": "rvk/diag.cpp",
-      "bytes": 50826,
-      "sha256": "6d5ede1f5d0a10edde02591d54b8473e5486f95a536342abe2f060d4048e99a5"
+      "bytes": 51106,
+      "sha256": "0188b2429bd8c654cc6aacbf214f73a7bef48bee7663771c35d7836d553a216c"
     },
     {
       "path": "rvk/display_color_win32.h",
@@ -1090,8 +1090,8 @@
     },
     {
       "path": "rvk/draw.cpp",
-      "bytes": 290344,
-      "sha256": "ecacd1f715aa85b61932ac437c798e91dd29f886ac428d2dcc488bbb29913012"
+      "bytes": 292160,
+      "sha256": "abbc43879a548592dc03e8d0057e1c7f07b1d0dd4dcb391b8fbc1e88e29a9aee"
     },
     {
       "path": "rvk/environment_materials.h",
@@ -1105,8 +1105,8 @@
     },
     {
       "path": "rvk/foliage_alpha.h",
-      "bytes": 871,
-      "sha256": "6bca4884fdd9fe7ece41b3442d8d819bf6b388400dd72d07e249ea8faae0ccbd"
+      "bytes": 1069,
+      "sha256": "ac902ab54add4cfd0d8823f3dc2659d16dd6fcb0a75cd686d93b9b216c404e70"
     },
     {
       "path": "rvk/foliage_preview.h",
@@ -1160,8 +1160,8 @@
     },
     {
       "path": "rvk/grass.cpp",
-      "bytes": 146103,
-      "sha256": "ae0e97ca73ea6d68dca7532dd6a795324d060f72d64d606174b83b25d290a155"
+      "bytes": 146438,
+      "sha256": "c78b47928cb6cdb70c966c638b5d231b4e1e4a00feac2fa044ee3fc4f9368dd5"
     },
     {
       "path": "rvk/grass_coverage.h",
@@ -1180,8 +1180,8 @@
     },
     {
       "path": "rvk/hdr.cpp",
-      "bytes": 114117,
-      "sha256": "d394df0514438146ff0c9004e4d44ced32ea2c9b69c29bbd9f059d6ae44b3248"
+      "bytes": 114565,
+      "sha256": "71bc2e182fa190bc90a4c243ca1b8ddfb60be1616ae3e476948ed7f509940af4"
     },
     {
       "path": "rvk/huge_shadow_policy.h",
@@ -1205,8 +1205,8 @@
     },
     {
       "path": "rvk/internal.h",
-      "bytes": 24699,
-      "sha256": "4d9f07234f8d240a3a24b18ac312ea06d8e83720a161ac2465277197f07dbaaa"
+      "bytes": 24748,
+      "sha256": "3fdbdffc728e59a5c7bc456f33cb096b39e0dda437410e4f107d3ac0903c0cde"
     },
     {
       "path": "rvk/knobs.cpp",
@@ -1220,8 +1220,8 @@
     },
     {
       "path": "rvk/leaves.cpp",
-      "bytes": 45816,
-      "sha256": "f043db07cc1fc5eda3ed6d6e974ba9af25de90632504f0e48efed665f50b9e2f"
+      "bytes": 46817,
+      "sha256": "7447f7d3a821406ec108a70d386f9f18265d855bec6e4886d2fe8d503c795cde"
     },
     {
       "path": "rvk/lightning_policy.h",
@@ -1245,8 +1245,8 @@
     },
     {
       "path": "rvk/material_maps.h",
-      "bytes": 23368,
-      "sha256": "956d02043c46322734158e5c2b8e749ae0a4821c1a34c13e4dd5099a369477e7"
+      "bytes": 25831,
+      "sha256": "cd16f115f63e495d67ab9b46ab8c9de21cee8e8c2f9597930e90101297a19d79"
     },
     {
       "path": "rvk/material_profiles.h",
@@ -1300,8 +1300,8 @@
     },
     {
       "path": "rvk/options_layout.h",
-      "bytes": 7191,
-      "sha256": "47c3e5c98d9260903612abbdbb3b4dcb7eb6467917b437b5ad0037314d0dd320"
+      "bytes": 7381,
+      "sha256": "0c632cad4a3806821c83b8f3da622718c3019fcc2942cc1a217f14e94d410d05"
     },
     {
       "path": "rvk/particles.cpp",
@@ -1309,9 +1309,14 @@
       "sha256": "85fcb88f9d733d6968909f48b127c3afa9b49a14eae6cd86a1272f836ceedc10"
     },
     {
+      "path": "rvk/performance_costs.h",
+      "bytes": 3291,
+      "sha256": "36133b83a583ed6f481f30a29539a0ebcac6e07554f63441b2ac96d895ce7990"
+    },
+    {
       "path": "rvk/pointshadow.cpp",
-      "bytes": 41603,
-      "sha256": "da6372773cc4c3b203178c9cea789c6f12fecea694283d4bcf4f8946b15af7fa"
+      "bytes": 45249,
+      "sha256": "11fa348795e1be2e8d26d81a2f00add81eb793101ba36c924888f79fd55d133f"
     },
     {
       "path": "rvk/prepass.cpp",
@@ -1330,8 +1335,8 @@
     },
     {
       "path": "rvk/profile.cpp",
-      "bytes": 17132,
-      "sha256": "443185899c9b48aa2d58b8737b4e747449faadb8f45417cb034f968a13ede92d"
+      "bytes": 19039,
+      "sha256": "6d71a2ef5be0637d1f8201aff800e23616487e3e8f920e37f498e493f1619a7e"
     },
     {
       "path": "rvk/rain.cpp",
@@ -1340,13 +1345,13 @@
     },
     {
       "path": "rvk/render_budget.h",
-      "bytes": 2611,
-      "sha256": "55128f3302f8da1d69b48cb9b45f722578d600a9d46d899983a8d087bccae3b6"
+      "bytes": 3048,
+      "sha256": "afcbfd83d448ff11facd3d15be1476d6c12d47043bb987ce68797373aedbe735"
     },
     {
       "path": "rvk/resources.cpp",
-      "bytes": 67773,
-      "sha256": "61446ec5363b081827a7a1dddf011063d299ce22313370ae994d56acab8ca262"
+      "bytes": 69640,
+      "sha256": "174c4ff0cee2f627d07e75c278167f6ea5eb1e5b3c2707bc4a2eddc83a77df80"
     },
     {
       "path": "rvk/rock_cluster_surface.h",
@@ -1375,8 +1380,8 @@
     },
     {
       "path": "rvk/rvk.h",
-      "bytes": 305945,
-      "sha256": "471c79959638a7c18674659b0011c67af969d183809535df8062f3a891afd7f5"
+      "bytes": 307973,
+      "sha256": "8b2eac37a0810064b70c8b0e8cc6051a46cca04af6de8bede450a1a235ffc947"
     },
     {
       "path": "rvk/sand_map.cpp",
@@ -1520,8 +1525,8 @@
     },
     {
       "path": "rvk/shaders/constants.glsl",
-      "bytes": 11663,
-      "sha256": "7cccff5e8dfbeea01da73b9984fdfb7080a086d14a1c8c568be398414ecc8df9"
+      "bytes": 11708,
+      "sha256": "177ad675309f247ee7bec9c31807ea84a7ea7ec1a5ddb44c222bd99083463a86"
     },
     {
       "path": "rvk/shaders/contact.frag",
@@ -1630,8 +1635,8 @@
     },
     {
       "path": "rvk/shaders/ffp_main.glsl",
-      "bytes": 108441,
-      "sha256": "66615a6fb2d8c4ebc33e39ca7152962236eaa56686634ab6a8abd9bbc206d247"
+      "bytes": 109386,
+      "sha256": "233ef7a7d9240bcfc698b5fcacc0244f43ce75e60349734229752ce7e202fbdd"
     },
     {
       "path": "rvk/shaders/ffp_nocut.frag",
@@ -1675,18 +1680,18 @@
     },
     {
       "path": "rvk/shaders/grass.vert",
-      "bytes": 23011,
-      "sha256": "115e0159446a3592fa58d2ba5a69c771c1a49027caa929c3146f76d7b0c72a18"
+      "bytes": 23158,
+      "sha256": "0b201b4a5e9f74a283faefce3501bcf484734f32b495196723d53774c6cd8ce6"
     },
     {
       "path": "rvk/shaders/grass_common.glsl",
-      "bytes": 10938,
-      "sha256": "07d84101538a65dd18e4b4d9666a6cc5ea80098f0ffef67887f864ddc73cd427"
+      "bytes": 10712,
+      "sha256": "cfbeec5bb64097e0f708ef11895a1e8865b615e2757fc105697e08573f2a3866"
     },
     {
       "path": "rvk/shaders/grass_shadow.vert",
-      "bytes": 2790,
-      "sha256": "2fa4be8534044464624e55de0d0667a8dc125a4c3e0416dc155f2834c5176046"
+      "bytes": 2885,
+      "sha256": "7e12485054711149cf9516e4bdc21dcbe741aef85887fe8dab2d672d8e25a16d"
     },
     {
       "path": "rvk/shaders/lighting.glsl",
@@ -1910,8 +1915,8 @@
     },
     {
       "path": "rvk/shaders/terrain.glsl",
-      "bytes": 75454,
-      "sha256": "ba9b959d45b953859fbfaef5e7dfbe5b3219244abbd1c12023dd498378dc0f52"
+      "bytes": 75626,
+      "sha256": "b659a156ad3c583751d2d49924054b3863d0e531948499fd2d324b29e24b49a5"
     },
     {
       "path": "rvk/shaders/terrain_rock.glsl",
@@ -1925,8 +1930,8 @@
     },
     {
       "path": "rvk/shaders/tonemap.frag",
-      "bytes": 41946,
-      "sha256": "c2697a985d0692ad0e4e86f165e5cff7a008c0a0fe1ed719423e6cc2c828c940"
+      "bytes": 42910,
+      "sha256": "fe8e53007c24e0e1893f010ecc33392cab33da910cc45dea7ae275f2370c6377"
     },
     {
       "path": "rvk/shaders/tree_fade.glsl",
@@ -1935,8 +1940,8 @@
     },
     {
       "path": "rvk/shaders/ui_composite.frag",
-      "bytes": 300,
-      "sha256": "11eaef5205b8af3162d3aa6b81333a11accacf40a71a3d8aa65958800695f173"
+      "bytes": 489,
+      "sha256": "d27d8d13d86c82ad8e6d9b01ec8f7aaaa607de2d24333e2a83fe5056a0ce63f3"
     },
     {
       "path": "rvk/shaders/vivid_luma.frag",
@@ -2015,8 +2020,8 @@
     },
     {
       "path": "rvk/shadow.cpp",
-      "bytes": 114871,
-      "sha256": "df225951d671ea431bc729e1892c10deede9b81200cd329e8d15528b359fb828"
+      "bytes": 114976,
+      "sha256": "a4488fe5b39eb862b92bc2d081c7f9b6156eda22a2775dea59da084bae07170c"
     },
     {
       "path": "rvk/shadow_camera.h",
@@ -2130,8 +2135,8 @@
     },
     {
       "path": "rvk/threaded.h",
-      "bytes": 27377,
-      "sha256": "6f0cfc70312b505caac3eb14d9d335b970f4bf953d330de48e17fffef5899b3d"
+      "bytes": 27582,
+      "sha256": "fa6033f40ea7ddc39b02d749422877913bdc7db5d390d92b79198fdbf8da4457"
     },
     {
       "path": "rvk/tree_detail.h",
@@ -2160,8 +2165,8 @@
     },
     {
       "path": "rvk/water.cpp",
-      "bytes": 106251,
-      "sha256": "7e18c3cdfc2c3bab43d7f2c2bbf36400d6d3188cbf2d2e503cdfb6045d779b07"
+      "bytes": 106553,
+      "sha256": "fa3c50f14234b59d4585b39e1e2b43ae5d14910ab7734c0fdc1bdcc121eed1aa"
     },
     {
       "path": "rvk/weather_options.h",
@@ -3310,8 +3315,8 @@
     },
     {
       "path": "tools/cache-warm.cpp",
-      "bytes": 6758,
-      "sha256": "ce8ec80301dd64613fcba3bd17463a71aa40a778c001d7e9816a650492c21ccb"
+      "bytes": 7238,
+      "sha256": "0575d0be6b6263b5165e581ea193b9be1412ee101dd4919ea32fbe852122be75"
     }
   ]
 }

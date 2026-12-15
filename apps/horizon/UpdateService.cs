@@ -23,7 +23,7 @@ namespace Horizon {
   public HorizonRelease Release;public string File="";
  }
  public static class UpdateService {
-  public const string VersionTag="v0.8.17";
+  public const string VersionTag="v0.8.18";
   public const string Repository="https://github.com/Vitecval/ao-vk-live";
   public const string DownloadName="Rubi-Ka-Horizon-Setup.exe";
   public const string PermanentDownload=Repository+"/releases/latest/download/"+DownloadName;

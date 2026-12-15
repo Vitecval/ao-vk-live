@@ -16,6 +16,7 @@
 #include <memory>
 #include <tuple>
 #include <mutex>
+#include "performance_costs.h"
 #include <cstring>
 #include <cstdint>
 #include <string>
@@ -203,6 +204,7 @@ private:
     // edges tell them apart. 0 without a mask (opaque).
     float m_alphaSoftShare = 0.0f;
     uint32_t m_alphaVersion = 0;       // counts the uploads that changed the mask (a canopy's leaves are rebaked)
+    uint64_t m_textureIdentity = 0;    // distinct even when the allocator reuses a texture's address
     VkDeviceSize m_bytes = 0;          // its image's memory (the GPU memory report)
     bool m_lightmap = false;           // captured as a terrain lightmap (a re-upload recaptures the grass's light)
     bool m_groundBase = false;         // captured as a terrain base texture (a re-upload recaptures the grass's ground)
@@ -233,6 +235,7 @@ private:
     // (Frame dump: its uploads, the frame of the last, and the non-zero bytes of the last whole level 0 - 256 x 256 or
     // smaller; ~0u: not counted.)
     uint32_t m_uploads = 0, m_level0NonZero = ~0u;
+    bool m_uploadFailed = false;
     uint64_t m_uploadFrame = 0;
     // Layout as of the end of the commands recorded so far (main command buffer for render targets;
     // plain textures only change layout in the upload command buffer, which runs first).
@@ -403,6 +406,7 @@ struct DeviceInfo {
     X(HillShade, m_hillShade, 0)                      /* the terrain shaded from a low sun */ \
     X(GroundOne, m_groundOnePass, C)                  /* the native ground drawn in one pass, not two */ \
     X(SceneProf, m_sceneProfile, 0)                   /* debug: the scene timed and its overdraw counted by kind */ \
+    X(PerfCosts, m_detailedPerf, 0)                   /* sample per-pass GPU costs for the in-game display */ \
     X(WindowActivity, m_windowActivity, 0)            /* slow, stable apartment light schedules */
 enum class Knob : uint32_t {
 #define RVK_KNOB_NAME(name, member, refresh) name,
@@ -416,6 +420,10 @@ class Device {
 public:
     // One of the plain settings (Knob, above): a bool knob takes value != 0.
     void SetKnob(Knob knob, float value);
+    DetailedGpuCosts LiveDetailedCosts() const {
+        const std::lock_guard lock(m_detailedCostsLock);
+        return m_detailedCosts;
+    }
     Device();
     ~Device();
     Device(const Device&) = delete;
@@ -3376,6 +3384,7 @@ private:
         uint64_t alloc = 0;                      // its range in m_leafPool (VmaVirtualAllocation), 0 = none
         uint32_t first = 0, count = 0;           // in leaves
         uint32_t texVersion = 0;                 // the texture's m_alphaVersion it was baked from
+        uint64_t sourceIdentity = 0;
         uint32_t settingsVersion = 0;            // m_leafVersion it was baked with
         uint64_t lastFrame = 0;
         double appearedAt = 0.;                  // a rebaked canopy grows into its original cards
@@ -3383,7 +3392,7 @@ private:
         bool baked = false;
         bool distant = false;
         // A tree with its own leaf art (the canopy texture's m_leafArt, RVK_LeafOwn): our sprigs in place of its cards.
-        Texture* art = nullptr;
+        bool usesArt = false;
         uint32_t artVersion = 0;
     };
     std::unordered_map<uint64_t, LeafSet> m_leafSets;   // by mesh key and texture
@@ -3424,6 +3433,7 @@ private:
     std::unordered_map<uint64_t, float> m_leafGround;   // tree instance -> ground y
     void NoteSolidDraw(uint32_t fvf);            // Draw: a solid static draw (a trunk?)
     float LeafGround(const LeafSet& set);
+    Texture* CurrentLeafTexture(const LeafSet& set, Texture* source) const;
     Canopy CanopyKind(uint32_t primitive, uint32_t fvf, uint32_t stride, const void* vertices, uint32_t vertexCount,
                       const uint16_t* indices, uint32_t indexCount);
     void CanopyParams(uint32_t primitive, uint32_t fvf, const detail::FvfLayout& layout, const void* vertices,
@@ -3859,6 +3869,14 @@ private:
     VkImageView m_cubeArrayView = VK_NULL_HANDLE;
     VkSampler m_cubeSampler = VK_NULL_HANDLE;
     VkImageView m_cubeFaceViews[kMaxPointShadows * 6] = {};
+    std::array<uint8_t, kMaxPointShadows> m_cubeWrittenFaces{};
+    struct PointFaceCache {
+        std::array<uint64_t, 6> keys{};
+        std::array<float, 3> origin{};
+        float range = 0.f;
+        uint8_t valid = 0;
+    };
+    std::array<PointFaceCache, kMaxPointShadows> m_pointFaceCache{};
     uint32_t m_cubeCount = 8, m_cubeCountWanted = 8;   // cubes allocated (layers / 6), for SetPointShadows' count
     VkImageLayout m_cubeLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     struct PointShadowLight {
@@ -3873,6 +3891,7 @@ private:
     uint32_t m_pointShadowCount = 0;
     uint32_t m_pointShadowDraws = 0;             // last pass: caster draws into the cubes (frame dumps)
     uint32_t m_pointCubesKept = 0, m_pointCubesAll = 0, m_pointCubeFrames = 0;   // cubes kept as drawn (the log)
+    uint32_t m_pointFacesKept = 0, m_pointFacesDrawn = 0;
     bool CreatePointShadowResources(std::string* error);
     void DestroyPointShadowResources();
     void PreparePointShadowMaps(VkCommandBuffer cmd);
@@ -3999,6 +4018,7 @@ private:
     // Of them for the scene's class split (16 others a frame). Busy spots switch class (foliage / statics) hundreds of
     // times a frame: with too few, the rest of the scene went into the unattributed "scene" interval.
     static constexpr uint32_t kSceneClassMarks = 490;
+    static constexpr uint32_t kDetailedSceneMarks = 440; // leave room for post effects and interface timestamps
     // The scene's shading (fragment shader invocations, a pipeline statistics query) per scene class: one query per
     // stretch of a class within a rendering, summed by class.
     static constexpr uint32_t kShadeQueries = 1024;
@@ -4008,6 +4028,9 @@ private:
         VkQueryPool pool = VK_NULL_HANDLE;
         uint32_t count = 0;
         const char* names[kProfileMarks] = {};
+        bool detailed = false;
+        bool partialScene = false;
+        bool debugScene = false;
         VkQueryPool shadePool = VK_NULL_HANDLE;
         uint32_t shadeCount = 0;                  // queries begun (and ended) this frame
         bool shadeActive = false;
@@ -4021,6 +4044,13 @@ private:
     static constexpr uint32_t kLivingSkinQueries=128;
     bool m_shadeQueries = false;                  // pipelineStatisticsQuery enabled
     bool m_sceneProfile = false;                  // RANDYVK_SCENE_PROFILE=1: the scene timed and counted by class
+    bool m_detailedPerf = false;
+    double m_nextDetailedSample = 0.0;            // render-thread clock, in milliseconds
+    mutable std::mutex m_detailedCostsLock;
+    DetailedGpuCosts m_detailedCosts;
+    std::atomic<bool> m_detailedQuerySupported{false};
+    bool SceneTimingActive() const { return m_sceneProfile || m_profile[m_frameIndex].detailed; }
+    uint64_t m_timestampMask = ~uint64_t(0);
     uint64_t m_shadeSum[kSceneClasses] = {};      // fragment shader invocations by class since the last log
     uint64_t m_shadePixels = 0;                   // the frames' scene pixels, summed alike
     uint32_t m_shadeOverflowFrames = 0;           // of those frames, how many ran out of queries (undercounted)

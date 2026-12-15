@@ -30,5 +30,36 @@ int main(){
   const bool okay=!escaped&&!complete&&!dev.published&&dev.live.empty();std::printf("replace %s failure %u: %s (%zu textures retained)\n",creating?"allocation":"mip",at,okay?"PASS":"FAIL",dev.live.size());failures+=!okay;
  }
  {FailingDevice dev;const bool complete=rvk::maps::Replace(dev,nullptr,maps);const bool okay=complete&&dev.published&&dev.live.empty();std::printf("complete material publication: %s\n",okay?"PASS":"FAIL");failures+=!okay;}
+ {
+  FailingDevice dev;
+  rvk::maps::StagedUpload staged;
+  rvk::maps::Decoded canopy;
+  canopy.leaves = canopy.leavesNormal = chain;
+  bool okay = true;
+  unsigned frames = 0;
+  while (!staged.Ready() && frames++ < 12) {
+   size_t bytes = 0;
+   okay &= staged.Advance(dev, canopy, 20, bytes);
+   okay &= !dev.published && bytes > 0 && (bytes <= 20 || bytes == 64);
+  }
+  okay &= staged.Ready() && frames > 1;
+  if (staged.Ready()) staged.Finish(dev,nullptr,false);
+  else staged.Cancel(dev);
+  okay &= dev.published && dev.live.empty();
+  std::printf("foliage mips paced before atomic publication: %s\n",okay?"PASS":"FAIL");
+  failures += !okay;
+ }
+ {
+  FailingDevice dev;
+  rvk::maps::StagedUpload staged;
+  rvk::maps::Decoded canopy;
+  canopy.leaves = chain;
+  size_t bytes = 0;
+  const bool began = staged.Advance(dev, canopy, 20, bytes) && !staged.Ready() && !dev.live.empty();
+  staged.Cancel(dev);
+  const bool okay = began && !dev.published && dev.live.empty();
+  std::printf("cancelled foliage upload leaves old material alone: %s\n",okay?"PASS":"FAIL");
+  failures += !okay;
+ }
  return failures?1:0;
 }

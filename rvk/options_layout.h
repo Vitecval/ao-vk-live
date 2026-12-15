@@ -37,7 +37,7 @@ inline const char* Parent(const Entry& e){
 }
 inline int OwnCategory(const Entry& e){
     const auto k=e.key,s=e.section;
-    if(is(k,"RVK_RenderBg")||is(k,"RVK_TabPreview")||is(k,"RVK_PerfHud")||is(k,"RVK_UiRate")||is(k,"RVK_Aniso")||is(s,"Anti-aliasing"))return 1;
+    if(is(k,"RVK_RenderBg")||is(k,"RVK_TabPreview")||is(k,"RVK_PerfHud")||is(k,"RVK_PerfCosts")||is(k,"RVK_UiRate")||is(k,"RVK_Aniso")||is(s,"Anti-aliasing"))return 1;
     if(is(k,"RVK_DetailRange")||is(k,"RVK_ViewRange")||is(k,"RVK_FarScenery")||is(k,"RVK_ImmersiveShips"))return 2;
     if(is(s,"Terrain")||SharedGroundLabel(k)||is(k,"RVK_TerraBlend")||is(k,"RVK_EnhancedRocks")||is(k,"RVK_TerrainHD"))return 3;
     if(is(s,"Plants"))return 4;
@@ -80,7 +80,8 @@ inline const char* Title(const Entry& e){
         {"RVK_Contact","Contact shadows"},{"RVK_SkyStyle","Sky style"},{"RVK_CloudsOn","Volumetric clouds"},
         {"RVK_WeatherOn","Enhanced weather effects"},{"RVK_WeatherMode","Weather"},{"RVK_Darkness","Night and storm darkness"},
         {"RVK_CrownShade","Tree crown shading"},{"RVK_TessOn","Smoother character shapes"},
-        {"RVK_PerfHud","Performance readout"},{"RVK_ZoneClick","Click to continue after zoning"},
+        {"RVK_PerfHud","Performance readout"},{"RVK_PerfCosts","Detailed Performance Costs"},
+        {"RVK_ZoneClick","Click to continue after zoning"},
         {"RVK_ReworkSound","Reworked sound"}};
     for(const auto& p:pairs)if(is(e.key,p[0]))return p[1];
     return e.label;
@@ -93,7 +94,11 @@ inline int Rank(const Entry& e){
 }
 inline std::vector<Row> Rows(const std::vector<Entry>& all,int category,const std::set<std::string>& collapsed={}){
     std::vector<size_t> candidates;for(size_t i=0;i<all.size();++i)if(Category(all,i)==category)candidates.push_back(i);
-    const auto sortTitle=[](const Entry& e){return is(e.key,"RVK_TabPreview")?"Render in Background (preview)":Title(e);};
+    const auto sortTitle=[](const Entry& e){
+        if(is(e.key,"RVK_TabPreview"))return "Render in Background (preview)";
+        if(is(e.key,"RVK_PerfCosts"))return "Performance readout (detailed)";
+        return Title(e);
+    };
     std::stable_sort(candidates.begin(),candidates.end(),[&](size_t a,size_t b){
         if(Rank(all[a])!=Rank(all[b]))return Rank(all[a])<Rank(all[b]);return std::strcmp(sortTitle(all[a]),sortTitle(all[b]))<0;});
     std::vector<Row> out;std::vector<bool> visited(all.size());

@@ -2193,6 +2193,10 @@ void Device::DrawGrassTiles(VkCommandBuffer cmd)
     // Nearest first: with the depth write on, early-Z then rejects the blades they hide.
     std::sort(visible.begin(), visible.end(), [](const Visible& a, const Visible& b) { return a.d2 < b.d2; });
     FlushGroup();                                // the scene's batched draws go first (and its profile class ends)
+    const ProfileFrame& timings = m_profile[m_frameIndex];
+    const uint32_t classLimit = timings.detailed ? kDetailedSceneMarks : kSceneClassMarks;
+    if (!SceneTimingActive() || m_sceneClass == 0 || m_sceneClassMarks >= classLimit)
+        ProfileMark("scene");                    // don't charge prior scenery or terrain to grass
     ProfileSceneClass(0);
     GrassFrame gf{};
     gf.viewProj = viewProj;

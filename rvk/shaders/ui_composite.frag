@@ -5,5 +5,9 @@ layout(location = 0) out vec4 outColor;
 
 void main()
 {
-    outColor = texelFetch(layer, ivec2(gl_FragCoord.xy), 0);
+    vec4 colour = texelFetch(layer, ivec2(gl_FragCoord.xy), 0);
+    // Zero coverage can still carry additive colour. Only the no-op texels
+    // may skip the framebuffer blend.
+    if (all(equal(colour, vec4(0.0)))) discard;
+    outColor = colour;
 }

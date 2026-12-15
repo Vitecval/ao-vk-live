@@ -2838,7 +2838,8 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
     ++m_frameDraw;
     // GPU profiling: which class of scene draw this is (splits the "scene" block; see ProfileSceneClass).
     m_drawSceneClass = 0;
-    if (m_scenePhase && m_target == m_scene && !m_external &&
+    const bool sampledClassic = m_profile[m_frameIndex].detailed && !m_hdr && m_target == m_main;
+    if (((m_scenePhase && m_target == m_scene) || sampledClassic) && !m_external &&
         (fvf & d3d::FVF_POSITION_MASK) != d3d::FVF_XYZRHW) {
         // Classes: ProfileSceneClass's names. Terrain and foliage by how they are drawn, the rest by the game's
         // visual kind (SetDrawVisual).
@@ -2865,6 +2866,8 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
             cls = 10;                                // Unknown / Other
         ProfileSceneClass(cls);
         m_drawSceneClass = cls;
+    } else if (sampledClassic && interfaceDraw) {
+        ProfileSceneClass(0);
     }
     // Particles whose effect the game no longer draws: at the end of the 3D scene - the first interface draw after 3D,
     // both into the main target (other targets - refraction, offscreen copies - have their own pre-transformed draws).
@@ -3276,7 +3279,7 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
         dt.leaf[3] = m_drawLeaves->kind == Canopy::Palm ? -m_drawLeaves->radius : m_drawLeaves->radius;
         dt.leafSet[0] = m_drawLeaves->first;
         dt.leafSet[1] = m_drawLeafCount | m_drawLeafFall << 16 | m_drawLeafCoverage << 22 |
-            (m_drawLeaves->art ? 0x80000000u : 0u) | (m_drawLeaves->distant ? 0x40000000u : 0u);
+            (m_drawLeaves->usesArt ? 0x80000000u : 0u) | (m_drawLeaves->distant ? 0x40000000u : 0u);
         const float appearance=foliage::CanopyAppearance(m_frameClock,m_drawLeaves->appearedAt,m_leaf.smooth);
         dt.leafSet[2] = m_drawLeaves->count | (uint32_t(std::lround(appearance*255.f))<<16) |
             (m_leaf.smooth ? 0x01000000u : 0u);
@@ -4626,16 +4629,19 @@ void Device::Draw(uint32_t primitive, uint32_t fvf, const void* vertices, uint32
     // A tree's own canopy (leaves.cpp): its sprigs drawn with the type's atlas - their own record, the canopy's but for
     // the textures (its material maps are laid on the game's cards, not on the atlas).
     uint32_t leafRecord = recordIndex;
-    if (m_drawLeafCount && m_drawLeaves->art) {
+    Texture* atlas = m_drawLeafCount && m_drawLeaves->usesArt ? CurrentLeafTexture(*m_drawLeaves, m_textures[0]) : nullptr;
+    if (m_drawLeafCount && m_drawLeaves->usesArt && !atlas)
+        m_drawLeafCount = m_drawLeafFall = 0;
+    if (atlas) {
         DrawTransform ld = dt;
-        ld.texIdx[0] = BindlessImage(m_drawLeaves->art);
+        ld.texIdx[0] = BindlessImage(atlas);
         Texture* artNormal = m_textures[0] ? m_textures[0]->m_leafArtNormal : nullptr;   // (the canopy texture's)
         ld.texIdx[3] = BindlessImage(artNormal ? artNormal : m_flatNormal);
         ld.mat[2] &= ~(kMatPbr | kMatAlbedo | kMatEmissive | kMatLeafSurface | kMatOriginalAlpha | kMatOriginalAlpha1);
         // The new cluster art has its own alpha and texture coordinates. Its
         // colour follows the source species without counting transparent black.
         for(int c=0;c<3;++c) {
-            const float source=m_textures[0]->m_leafMean[c],art=m_drawLeaves->art->m_leafMean[c];
+            const float source=m_textures[0]->m_leafMean[c],art=atlas->m_leafMean[c];
             ld.terrainAt[c]=source>=0 && art>.015f ? std::clamp(source/art,.30f,2.0f):1.0f;
         }
         leafRecord = AppendRecord(constIndex, ld);

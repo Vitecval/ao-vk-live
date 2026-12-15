@@ -517,4 +517,64 @@ bool Replace(Dev& dev, Texture* texture, const Decoded& d)
     return complete;
 }
 
+// Keep the old material installed until all of the new foliage maps are ready.
+// A whole mip upload keeps the renderer's level-zero alpha and colour metadata.
+struct StagedUpload {
+    std::array<Texture*, 6> maps{};
+    size_t map = 0;
+    uint32_t level = 0;
+
+    bool Ready() const { return map == maps.size(); }
+
+    template <typename Dev>
+    bool Advance(Dev& dev, const Decoded& decoded, size_t budget, size_t& bytes)
+    {
+        const MipChain* const chains[] = {
+            &decoded.normal, &decoded.orm, &decoded.albedo, &decoded.emissive, &decoded.leaves, &decoded.leavesNormal
+        };
+        while (!Ready()) {
+            const MipChain& chain = *chains[map];
+            if (chain.Empty()) { ++map; continue; }
+            const size_t cost = chain.levels[level].size() * sizeof(uint32_t);
+            // A mip larger than the allowance can go through by itself.
+            if (bytes && (bytes >= budget || cost > budget - bytes))
+                break;
+            if (!maps[map]) {
+                const bool control = map == 0 || map == 1 || map == 3;
+                if (control && chain.Bytes() <= budget - std::min(bytes, budget)) {
+                    maps[map] = Upload(dev, chain, true);
+                    if (!maps[map]) return false;
+                    if (map == 0) maps[map]->SetAlphaHeight(decoded.height);
+                    bytes += chain.Bytes();
+                    ++map;
+                    continue;
+                }
+                maps[map] = dev.CreateTexture(chain.w, chain.h, Format::A8R8G8B8, uint32_t(chain.levels.size()));
+                if (!maps[map]) return false;
+                if (map == 0) maps[map]->SetAlphaHeight(decoded.height);
+            }
+            const uint32_t w = std::max(1u, chain.w >> level), h = std::max(1u, chain.h >> level);
+            dev.UpdateTexture(maps[map], level, 0, 0, w, h, chain.levels[level].data(), w * 4);
+            bytes += cost;
+            if (++level == chain.levels.size()) { ++map; level = 0; }
+        }
+        return true;
+    }
+
+    template <typename Dev>
+    void Finish(Dev& dev, Texture* owner, bool preserveAlpha)
+    {
+        dev.PublishMaterialMaps(owner, maps[0], maps[1], maps[2], maps[3], maps[4], maps[5], preserveAlpha, true);
+        maps = {};
+    }
+
+    template <typename Dev>
+    void Cancel(Dev& dev)
+    {
+        for (Texture* texture : maps)
+            if (texture) dev.DestroyTexture(texture);
+        maps = {};
+    }
+};
+
 }  // namespace rvk::maps

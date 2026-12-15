@@ -43,6 +43,8 @@ bool Device::CreateProfiler(std::string* error)
         return true;
     }
     m_timestampPeriod = m_props.limits.timestampPeriod;
+    const uint32_t validBits = families[m_queueFamily].timestampValidBits;
+    if (validBits < 64) m_timestampMask = (uint64_t(1) << validBits) - 1;
     // What one clock read costs (under Wine a QueryPerformanceCounter): the per-draw sections subtract it.
     double start = CpuNow();
     for (int i = 0; i < 2000; ++i) (void)CpuNow();
@@ -55,6 +57,7 @@ bool Device::CreateProfiler(std::string* error)
     for (ProfileFrame& p : m_profile)
         if (!Check(vkCreateQueryPool(m_device, &qi, nullptr, &p.pool), "timestamp query pool", error))
             return false;
+    m_detailedQuerySupported.store(true, std::memory_order_relaxed);
     if (m_shadeQueries) {
         VkQueryPoolCreateInfo si{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
         si.queryType = VK_QUERY_TYPE_PIPELINE_STATISTICS;
@@ -73,6 +76,7 @@ bool Device::CreateProfiler(std::string* error)
 
 void Device::DestroyProfiler()
 {
+    m_detailedQuerySupported.store(false, std::memory_order_relaxed);
     for (ProfileFrame& p : m_profile) {
         if (p.pool) { vkDestroyQueryPool(m_device, p.pool, nullptr); p.pool = VK_NULL_HANDLE; }
         if (p.shadePool) { vkDestroyQueryPool(m_device, p.shadePool, nullptr); p.shadePool = VK_NULL_HANDLE; }
@@ -85,18 +89,27 @@ void Device::ProfileBeginFrame(VkCommandBuffer cmd)
     ProfileFrame& p = m_profile[m_frameIndex];
     if (!p.pool)
         return;
+    const auto elapsed = [this](uint64_t start, uint64_t end) {
+        return double((end - start) & m_timestampMask) * m_timestampPeriod * 1e-6;
+    };
     if (p.count > 1) {
         uint64_t t[kProfileMarks];
         if (vkGetQueryPoolResults(m_device, p.pool, 0, p.count, sizeof(t), t, sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) ==
             VK_SUCCESS) {
+            const bool publishDetails = p.detailed && m_detailedPerf;
+            DetailedGpuCosts detail;
             for (uint32_t i = 1; i < p.count; ++i) {
-                const double ms = double(t[i] - t[i - 1]) * m_timestampPeriod * 1e-6;
-                ProfileAdd(m_profileGpu, p.names[i], ms);
+                const double ms = elapsed(t[i - 1], t[i]);
+                const char* name = p.names[i];
+                // Keep the regular 600-frame log comparable when only the live panel sampled scene classes.
+                ProfileAdd(m_profileGpu, p.detailed && !p.debugScene && std::strncmp(name, "scene ", 6) == 0
+                    ? "scene" : name, ms);
+                if (publishDetails) detail.At(CostOfProfileMark(name)) += float(ms);
                 // (The smoke's budget: what its steps really took against what they were thought to - smoke.cpp.)
                 if (m_smokeEstimate[m_frameIndex] > 0.05 && std::strcmp(p.names[i], "smoke simulation") == 0)
                     m_smokeCostScale = budget::SmokeScale(m_smokeCostScale,ms,m_smokeEstimate[m_frameIndex]);
             }
-            const double total = double(t[p.count - 1] - t[0]) * m_timestampPeriod * 1e-6;
+            const double total = elapsed(t[0], t[p.count - 1]);
             ProfileAdd(m_profileGpu, "total", total);
             LiveSmooth(m_liveGpuMs, total);
             ++m_profileFrames;
@@ -105,9 +118,16 @@ void Device::ProfileBeginFrame(VkCommandBuffer cmd)
             uint64_t c[2];
             if (p.cloudsTimed && vkGetQueryPoolResults(m_device, p.pool, kProfileMarks, 2, sizeof(c), c, sizeof(uint64_t),
                                                        VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
-                const double ms = double(c[1] - c[0]) * m_timestampPeriod * 1e-6;
+                const double ms = elapsed(c[0], c[1]);
                 ProfileAdd(m_profileGpu, "clouds (own pass)", ms);
                 ProfileAdd(m_profileGpu, "depth pre-pass", -ms);
+                if (publishDetails) detail.SeparateClouds(float(ms));
+            }
+            if (publishDetails) {
+                detail.ready = true;
+                detail.partialScene = p.partialScene;
+                const std::lock_guard lock(m_detailedCostsLock);
+                m_detailedCosts.SmoothFrom(detail);
             }
         }
     }
@@ -142,6 +162,15 @@ void Device::ProfileBeginFrame(VkCommandBuffer cmd)
     // The render thread's whole frame (start to start), so what the named sections don't cover shows: the record
     // replay outside draws, Vulkan calls between sections.
     double now = CpuNow();
+    p.detailed = m_detailedPerf && !m_previewFrame && now >= m_nextDetailedSample;
+    p.partialScene = false;
+    p.debugScene = m_sceneProfile;
+    if (p.detailed) m_nextDetailedSample = now + 250.0;
+    if (!m_detailedPerf && m_nextDetailedSample != 0.0) {
+        m_nextDetailedSample = 0.0;
+        const std::lock_guard lock(m_detailedCostsLock);
+        m_detailedCosts = {};
+    }
     if (m_profileCpuStart > 0.0) {
         ProfileAdd(m_profileCpu, "render thread frame", now - m_profileCpuStart);
         LiveSmooth(m_liveRenderMs, now - m_profileCpuStart);
@@ -169,14 +198,23 @@ void Device::ProfileMark(const char* name)
 // isn't exhausted mid-frame; what comes after the last mark stays in "scene".
 void Device::ProfileSceneClass(int cls)
 {
-    if (cls == m_sceneClass || !m_sceneProfile)
+    ProfileFrame& p = m_profile[m_frameIndex];
+    if (cls == m_sceneClass || !p.pool || !SceneTimingActive())
         return;
+    const uint32_t limit = p.detailed ? kDetailedSceneMarks : kSceneClassMarks;
+    if (p.detailed && m_sceneClassMarks >= limit) {
+        p.partialScene = true;
+        return;
+    }
     // The closing class's batched draws (M3) are still pending: issue them first, or the timestamp lands before them
     // and they are counted in the next class. Only while profiling (it can split a group).
-    if (m_profile[m_frameIndex].pool)
-        FlushGroup();
-    if (m_sceneClass > 0 && m_sceneClass <= 10 && m_sceneClassMarks < kSceneClassMarks) {
+    FlushGroup();
+    if (m_sceneClass > 0 && m_sceneClass <= 10 && m_sceneClassMarks < limit) {
         ProfileMark(kSceneClassNames[m_sceneClass]);
+        ++m_sceneClassMarks;
+    } else if (p.detailed && m_sceneClass == 0) {
+        // Close the unclassified work before starting the first class in this span.
+        ProfileMark("scene");
         ++m_sceneClassMarks;
     }
     m_sceneClass = cls;

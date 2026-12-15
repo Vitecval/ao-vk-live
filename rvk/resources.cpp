@@ -127,6 +127,8 @@ Texture* Device::NewTexture(uint32_t width, uint32_t height, Format format, uint
     for (uint32_t s = std::max(width, height); s > 1; s >>= 1)
         ++maxLevels;
     auto* t = new Texture;
+    static std::atomic<uint64_t> nextIdentity{1};
+    t->m_textureIdentity = nextIdentity.fetch_add(1,std::memory_order_relaxed);
     t->m_width = width;
     t->m_height = height;
     t->m_levels = std::clamp(levels, 1u, maxLevels);
@@ -761,6 +763,7 @@ void Device::UpdateTexture(Texture* t, uint32_t level, uint32_t x, uint32_t y, u
         cmd = UploadCommands();
         if (m_deviceLost) return;
         if (((f.ringOffset + 15) & ~VkDeviceSize(15)) + bytes > f.ringSize || !f.ringData) {
+            t->m_uploadFailed = true;
             Log("texture upload skipped: no staging space for %llu bytes", (unsigned long long)bytes);
             return;
         }
@@ -846,11 +849,13 @@ void Device::DestroyTexture(Texture* texture)
     for (auto& l : m_heldLabels)                 // (a label held back for after the post passes)
         for (auto& t : l.textures)
             if (t == texture) t = nullptr;
+    std::erase(m_groundTexUploaded, texture);
+    std::erase(m_lightmapsUploaded, texture);
     if (m_target == texture)
         SetRenderTarget(nullptr);
     ForgetCasterTexture(texture);
-    for (const CloudPuff& p : m_cloudPuffsLast)
-        if (p.texture == texture) { m_cloudPuffsLast.clear(); break; }   // (kept for frames without the sky's puffs)
+    for (auto* puffs : {&m_cloudPuffs, &m_cloudPuffsLast})
+        std::erase_if(*puffs, [texture](const CloudPuff& puff) { return puff.texture == texture; });
     for (Texture** map : {&texture->m_normalMap, &texture->m_ormMap, &texture->m_albedoMap, &texture->m_emissiveMap,
                           &texture->m_leafArt, &texture->m_leafArtNormal, &texture->m_screenMipReference})
         if (*map) {
@@ -1024,7 +1029,7 @@ void Device::ShareMaterialMaps(Texture* texture, Texture* source)
     for (Texture* map : {source->m_normalMap,source->m_ormMap,source->m_albedoMap,source->m_emissiveMap,
                          source->m_leafArt,source->m_leafArtNormal}) {
         if (!map) continue;
-        if (!map->m_image || !map->m_view || (m_bindless && map->m_bindless==~0u) ||
+        if (map->m_uploadFailed || !map->m_image || !map->m_view || (m_bindless && map->m_bindless==~0u) ||
             map->m_uploads<map->m_levels || map->m_layout!=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
             usable=false; break;
         }
@@ -1064,7 +1069,7 @@ void Device::PublishMaterialMaps(Texture* texture, Texture* normal, Texture* orm
                                  bool preserveAlpha, bool complete)
 {
     const auto usable = [this](Texture* map) {
-        return !map || (map->m_image && map->m_view && (!m_bindless || map->m_bindless != ~0u) &&
+        return !map || (!map->m_uploadFailed && map->m_image && map->m_view && (!m_bindless || map->m_bindless != ~0u) &&
                         map->m_uploads >= map->m_levels && map->m_layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     };
     const bool valid = complete && usable(normal) && usable(orm) && usable(albedo) &&
@@ -1391,7 +1396,8 @@ VkSampler Device::SamplerFor(uint32_t stage, bool material, bool screen)
         ci.maxAnisotropy = float(m_anisotropy);
     }
     VkSampler sampler = VK_NULL_HANDLE;
-    vkCreateSampler(m_device, &ci, nullptr, &sampler);
+    if (vkCreateSampler(m_device, &ci, nullptr, &sampler) != VK_SUCCESS || !sampler)
+        return m_pointSampler;   // the mandatory fallback is kept for the device lifetime
     m_samplers.emplace(key, sampler);
     RegisterBindlessSampler(sampler);
     return sampler;

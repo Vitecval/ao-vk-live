@@ -509,8 +509,10 @@ void Device::EndScene()
     if (!m_inFrame || m_deviceLost)
         return;
 
-    if (!m_scenePhase)
+    if (!m_scenePhase) {
+        if (m_profile[m_frameIndex].detailed) ProfileSceneClass(0);
         return;
+    }
     FlushPendingWater();
     m_scenePhase = false;
     VkCommandBuffer cmd = m_frames[m_frameIndex].main;

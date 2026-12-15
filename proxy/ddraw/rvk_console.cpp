@@ -1538,6 +1538,7 @@ void Draw(uint32_t w, uint32_t h)
 // it). The CPU's: the whole machine's busy time (GetSystemTimes) and the game's own, both over all its cores.
 struct Hud {
     bool shown = false;                          // the readout's image is with the renderer
+    bool detailed = false;
     uint32_t frames = 0;
     LARGE_INTEGER since{};
     uint64_t presented = 0;                      // frame generation's frames shown, at `since`
@@ -1570,9 +1571,9 @@ void CpuUse(double elapsed, double* machine, double* game)
     g_hud.game = gm;
 }
 
-void HudFrame(rvk::ThreadedDevice* device)
+void HudFrame(rvk::ThreadedDevice* device, bool enabled, bool detailed)
 {
-    if (rvk_settings::Get("RVK_PerfHud") == 0.0f) {
+    if (!enabled) {
         if (g_hud.shown) device->SetConsoleImage(0, 0, nullptr);
         g_hud = Hud{};
         return;
@@ -1586,7 +1587,7 @@ void HudFrame(rvk::ThreadedDevice* device)
         return;
     }
     const double elapsed = double(now.QuadPart - g_hud.since.QuadPart) / double(freq.QuadPart);
-    if (elapsed < 0.25 && g_hud.shown) return;
+    if (elapsed < 0.25 && g_hud.shown && g_hud.detailed == detailed) return;
     const double fps = (g_hud.frames - 1) / std::max(elapsed, 1e-3);
     double cpu, cpuGame;
     CpuUse(elapsed, &cpu, &cpuGame);
@@ -1624,7 +1625,14 @@ void HudFrame(rvk::ThreadedDevice* device)
     const int cw = g.font.cw, ch = g.font.ch, pad = std::max(3, ch / 3);
     size_t widest = 0;
     for (int i = 0; i < count; ++i) widest = std::max(widest, std::strlen(lines[i]));
-    const int bw = int(widest + 2) * cw + pad * 2, bh = count * ch + pad * 2;
+    const auto costs = detailed ? device->LiveDetailedCosts() : rvk::DetailedGpuCosts{};
+    constexpr int costCols = 29, gapCols = 2;
+    const int columns = int(w) >= (2 * costCols + gapCols) * cw + 2 * pad ? 2 : 1;
+    const int costCount = int(rvk::GpuCost::Count);
+    const int costRows = (costCount + columns - 1) / columns;
+    const int detailRows = !detailed ? 0 : costs.ready ? costRows + 3 + int(costs.partialScene) : 3;
+    const int panelCols = detailed ? std::max(34, columns * costCols + (columns - 1) * gapCols) : int(widest + 2);
+    const int bw = panelCols * cw + pad * 2, bh = (count + detailRows) * ch + pad * 2;
     g.width = w;
     g.height = uint32_t(std::min<int>(int(h), bh));
     g.pixels.assign(size_t(g.width) * g.height, 0);
@@ -1636,8 +1644,34 @@ void HudFrame(rvk::ThreadedDevice* device)
     }
     Text(pad, pad + 4 * ch, C(cText) + lines[4]);
     if (count == 6) Text(pad, pad + 5 * ch, C(cValue) + lines[5]);
+    if (detailed) {
+        const int heading = pad + count * ch;
+        Fill(pad, heading + ch / 3, bw - pad, heading + ch / 3 + 1, 0.30f, 0.44f, 0.50f, 0.70f);
+        Text(pad, heading + ch, "Detailed Performance Costs", cValue);
+        const int nextY = heading + 3 * ch;
+        if (costs.ready) {
+            char value[32];
+            std::snprintf(value, sizeof(value), "Sampled GPU  %5.2f ms", costs.Total());
+            Text(pad, heading + 2 * ch, value, cDim);
+            const auto biggest = std::max_element(costs.ms.begin(), costs.ms.end());
+            for (int i = 0; i < costCount; ++i) {
+                const int x = pad + (i / costRows) * (costCols + gapCols) * cw;
+                const int y = nextY + (i % costRows) * ch;
+                Text(x, y, rvk::kGpuCostNames[i]);
+                std::snprintf(value, sizeof(value), "%6.2f ms", costs.ms[i]);
+                Text(x + (costCols - 9) * cw, y, value,
+                     costs.ms.begin() + i == biggest ? cWarn : cValue);
+            }
+            if (costs.partialScene)
+                Text(pad, nextY + costRows * ch, "Extra draws counted under Other", cDim);
+        } else {
+            Text(pad, heading + 2 * ch,
+                 device->SupportsDetailedCosts() ? "Sampling GPU..." : "GPU timestamps unavailable", cDim);
+        }
+    }
     device->SetConsoleImage(g.width, g.height, g.pixels.data());
     g_hud.shown = true;
+    g_hud.detailed = detailed;
     g.shown = false;                             // (the console's own image: none now)
 }
 
@@ -1808,9 +1842,10 @@ void ConsoleFrame(rvk::ThreadedDevice* device, HWND window)
             if (!e.ctrl || uint8_t(e.code) >= 32) Typed(char(e.code));
         }
     }
-    const bool hud = !g_open && !g.shown && g.slide == 0.0f && rvk_settings::Get("RVK_PerfHud") != 0.0f;
+    const bool detailed = rvk_settings::Get("RVK_PerfCosts") != 0.0f;
+    const bool hud = detailed || rvk_settings::Get("RVK_PerfHud") != 0.0f;
     if (!g_open && !g.shown && g.slide == 0.0f && (!shot || hud)) {
-        HudFrame(device);                        // (RVK_PerfHud: with the console closed; {shot}: its image)
+        HudFrame(device, hud, detailed);          // the readout shares the image with the closed console
         if (shot && g_hud.shown) SaveTestShot();
         return;
     }

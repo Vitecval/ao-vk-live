@@ -1888,6 +1888,7 @@ bool g_walkerLight = false;    // --walker-light: the round "character" carries 
                                // an arm beside its body (its own light's shadow on itself)          // --walker-skip N: the "character" animates only every N-th frame (crowds: the game skips)    // --walker-round: the "character" a low-polygon smooth-shaded 8-sided column
 int g_grassDense = 1;          // --grass-dense K: K x K as many tufts, K times closer (a field, for profiling)      // --grass-flip: the tufts modelled upside down, turned up by their world matrix
 bool g_grassBench = false;     // --grass-bench: RunGrassBench (a big terrain, the camera walking)
+bool g_checkDetailedCosts = false;
 bool g_grassCombined = false;  // --grass-combined: live's opaque lit ground, lightmap at stage 0 and base at stage 1
 bool g_nativeUnlitCombined = false; // retail terrain can retain this stage layout with D3D lighting off
 bool g_grassUploadTest = false;
@@ -6056,6 +6057,7 @@ float g_barkGeometry=-1;
 bool g_barkToggle=false;
 float g_leafLookHeight=-1;
 int g_leafArtDelay=0;
+int g_leafArtRetire=-1;
 std::string g_leafArt;             // --leaf-art ATLAS.png[,NORMAL.png]: a tree type's own leaf art (ao-assets leaf-art)
                                    // on every canopy (cut-out part) of the trees - leaves.cpp BakeOwnCanopy
 
@@ -6210,6 +6212,12 @@ void RunLeafScene(D& dev, int frames, const std::string& shot, const std::string
         if(g_barkToggle && (frame==30 || frame==60))dev.SetKnob(Knob::BarkGeometry,frame==60?1.f:0.f);
         if((g_leafToggleTest || g_cliffPreviewToggle || g_barkToggle) && (frame==29 || frame==59))dev.RequestScreenshot(shot+(frame==29?".warm.bmp":".off.bmp"));
         if(frame==g_leafArtDelay)for(const auto& art:delayedArt)dev.SetLeafArt(art.texture,art.atlas,art.normal);
+        if (frame == g_leafArtRetire) {
+            for (const Tree& tree : trees)
+                for (const TreePart& part : tree.parts)
+                    if (part.flags & 3) dev.SetLeafArt(part.texture, nullptr, nullptr);
+            std::printf("leaf shadow fixture: retired the enhanced atlases at frame %d\n", frame);
+        }
         if (g_leafVolumeCycle && frame % 30 == 0) {
             auto leaves = g_leafSettings;
             leaves.volume = (frame / 30) % 2 == 0;
@@ -6720,6 +6728,7 @@ int main(int argc, char** argv)
         else if (a == "--grass-late" && i + 1 < argc) g_grassLate = std::atoi(argv[++i]);
         else if (a == "--grass-field") { g_grassFieldOn = true; hdr = true; }
         else if (a == "--grass-bench") { g_grassFieldOn = g_grassBench = true; hdr = true; }
+        else if (a == "--check-detailed-costs") { g_checkDetailedCosts = g_grassFieldOn = g_grassBench = true; hdr = true; }
         else if (a == "--grass-capture-stress" && i+1<argc) { g_grassCaptureStress=std::atoi(argv[++i]);g_grassFieldOn=g_grassBench=g_grassFarScene=g_grassFar=true;hdr=true; }
         else if (a == "--grass-combined") g_grassCombined = true;
         else if (a == "--native-unlit-combined") g_nativeUnlitCombined = true;
@@ -6847,6 +6856,7 @@ int main(int argc, char** argv)
         else if (a == "--leaf-distant-off") g_leafSettings.distant=false;
         else if (a == "--leaf-off") g_leafSettings.on = false;
         else if (a == "--leaf-art-delay" && i+1<argc) g_leafArtDelay=std::atoi(argv[++i]);
+        else if (a == "--leaf-art-retire" && i+1<argc) g_leafArtRetire=std::atoi(argv[++i]);
         else if (a == "--leaf-art" && i + 1 < argc) g_leafArt = argv[++i];
         else if (a == "--leaf-no-own") g_leafSettings.own = false;
         else if (a == "--leaf-no-volume") g_leafSettings.volume = false;
@@ -7810,7 +7820,16 @@ int main(int argc, char** argv)
     } else if (g_sharedTerrainTest) {
         RunSharedTerrainTest(dev,frames,shot);
     } else if (g_grassBench) {
+        if (g_checkDetailedCosts) dev.SetKnob(rvk::Knob::PerfCosts, 1);
         RunGrassBench(dev, frames, shot);
+        if (g_checkDetailedCosts) {
+            auto costs = dev.LiveDetailedCosts();
+            const float terrain = costs.At(rvk::GpuCost::Terrain) + costs.At(rvk::GpuCost::TerrainLighting);
+            const float grass = costs.At(rvk::GpuCost::Grass);
+            std::printf("Detailed performance costs: terrain %.3f ms, grass %.3f ms, total %.3f ms\n",
+                        terrain, grass, costs.Total());
+            if (!costs.ready || terrain <= 0.01f || grass <= 0.01f || costs.Total() < terrain + grass) return 3;
+        }
     } else if (g_terrainTest) {
         RunTerrainTest(dev, frames, shot);
     } else if (g_nativeGroundTest) {

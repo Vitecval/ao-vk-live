@@ -213,7 +213,7 @@ void Device::CanopyParams(uint32_t primitive, uint32_t fvf, const FvfLayout& lay
     Texture* tex = m_textures[0];
     if (!tex || tex->m_alphaMask.empty() || !m_rs[d3d::RS_LIGHTING] || !m_rs[d3d::RS_ZWRITEENABLE])
         return;                                  // (most draws: not worth a look-up)
-    const uint64_t key = m_drawMeshKey ^ (uint64_t(reinterpret_cast<uintptr_t>(tex)) * 0x9E3779B97F4A7C15ull);
+    const uint64_t key = m_drawMeshKey ^ (tex->m_textureIdentity * 0x9E3779B97F4A7C15ull);
     auto it = m_leafSets.find(key);
     if (it == m_leafSets.end()) {
         LeafSet set;
@@ -253,15 +253,18 @@ void Device::CanopyParams(uint32_t primitive, uint32_t fvf, const FvfLayout& lay
     }
     // A tree with its own leaf art (RVK_LeafOwn): baked from it (again when the art changes - hot reload).
     Texture* art = (set.kind == Canopy::Tree || set.kind == Canopy::Shrub) && m_leaf.own ? tex->m_leafArt : nullptr;
-    if (!set.baked || set.texVersion != tex->m_alphaVersion || set.settingsVersion != m_leafVersion || set.art != art ||
+    if (!set.baked || set.sourceIdentity != tex->m_textureIdentity || set.texVersion != tex->m_alphaVersion ||
+        set.settingsVersion != m_leafVersion || set.usesArt != bool(art) ||
         (art && set.artVersion != tex->m_leafArtVersion)) {
         if (m_leafBakesThisFrame >= kBakesPerFrame)
             return;                              // next frame
         ++m_leafBakesThisFrame;
-        set.art = art;
+        set.usesArt = art != nullptr;
         set.artVersion = art ? tex->m_leafArtVersion : 0;
-        if (!BakeLeaves(set, primitive, layout, vertices, vertexCount, indices, indexCount))
+        if (!BakeLeaves(set, primitive, layout, vertices, vertexCount, indices, indexCount)) {
+            set.baked = false;
             return;
+        }
     }
     if (!set.count)
         return;
@@ -277,13 +280,13 @@ void Device::CanopyParams(uint32_t primitive, uint32_t fvf, const FvfLayout& lay
     const float keep = std::clamp((reach - dist) / (0.5f * reach), 0.0f, 1.0f);
     m_drawLeaves = &set;
     m_drawLeafKey = key;
-    set.distant=m_leaf.distant&&(set.art||m_leaf.volume)&&m_treePreviewCanopy.count(m_drawMesh->geo);
+    set.distant=m_leaf.distant&&(set.usesArt||m_leaf.volume)&&m_treePreviewCanopy.count(m_drawMesh->geo);
     const float budget=foliage::DetailBudget(set.count,dist,m_leaf.distance,set.distant,m_leaf.smooth);
     m_drawLeafCount=uint32_t(m_leaf.smooth ? std::ceil(budget) : budget);
     if (m_leaf.smooth && m_drawLeafCount)
         m_drawLeafCoverage=uint32_t(std::lround((budget-float(m_drawLeafCount-1))*255.f));
     // Falling leaves: a few slots a tree (one a shrub), each now and then a leaf drifting down (ffp.vert FallingLeaf).
-    if (m_drawLeafCount && m_leaf.fall > 0.0f && !set.art) {   // (our own canopy: a whole sprig would fall - later)
+    if (m_drawLeafCount && m_leaf.fall > 0.0f && !set.usesArt) {   // (our own canopy: a whole sprig would fall - later)
         m_drawLeafFall = std::min<uint32_t>(uint32_t(std::lround((set.kind == Canopy::Shrub ? 1.0f : 5.0f) * m_leaf.fall * keep)), 60u);
         m_drawLeafGround = LeafGround(set);
     }
@@ -467,6 +470,7 @@ bool Device::BakeLeaves(LeafSet& set, uint32_t primitive, const FvfLayout& layou
     set.baked = true;
     set.appearedAt = m_frameClock;
     set.texVersion = tex->m_alphaVersion;
+    set.sourceIdentity = tex->m_textureIdentity;
     set.settingsVersion = m_leafVersion;
     const auto& mask = tex->m_alphaMask;
     const uint32_t mw = tex->m_alphaW, mh = tex->m_alphaH;
@@ -488,9 +492,9 @@ bool Device::BakeLeaves(LeafSet& set, uint32_t primitive, const FvfLayout& layou
     Rng rng(ContentSeed(vertices, layout.stride, vertexCount, indices, indexCount) ^ 0x5EEDull);
     const uint32_t count = indices ? indexCount : vertexCount;
     const uint32_t triangles = primitive == d3d::TriangleList ? count / 3 : (count >= 3 ? count - 2 : 0);
-    if (set.art)
+    if (set.usesArt)
         BakeOwnCanopy(set, primitive, layout, vertices, vertexCount, indices, indexCount, &leaves);
-    for (uint32_t t = 0; t < (set.art ? 0u : triangles); ++t) {
+    for (uint32_t t = 0; t < (set.usesArt ? 0u : triangles); ++t) {
         uint32_t k[3];
         if (primitive == d3d::TriangleList) { k[0] = 3 * t; k[1] = 3 * t + 1; k[2] = 3 * t + 2; }
         else if (primitive == d3d::TriangleStrip) { k[0] = t; k[1] = t + 1; k[2] = t + 2; }
@@ -588,7 +592,7 @@ bool Device::BakeLeaves(LeafSet& set, uint32_t primitive, const FvfLayout& layou
         std::swap(leaves[i - 1], leaves[rng.Next() % i]);
     // Shuffle first, then cap: large crowns retain an even whole-tree sample.
     // New atlas clusters are richer than the original sprigs; bound their cost.
-    const uint32_t maximum=(set.art || (m_drawMesh&&m_treePreviewCanopy.count(m_drawMesh->geo))) ? 6144u : kMaxLeavesPerSet;
+    const uint32_t maximum=(set.usesArt || (m_drawMesh&&m_treePreviewCanopy.count(m_drawMesh->geo))) ? 6144u : kMaxLeavesPerSet;
     if (leaves.size() > maximum)
         leaves.resize(maximum);
     const uint32_t n = uint32_t(leaves.size());
@@ -802,6 +806,20 @@ void Device::DrawLeaves(VkCommandBuffer cmd, uint32_t recordIndex, uint32_t prim
 // its light matrix pushed): each visible caster with a leaf set, with its record (drawn in already: the crown and the
 // wind), through leaf_shadow.vert - as many leaves as the scene draws at its distance. Rebinds what it changes; the
 // cascade's rendering ends right after.
+Texture* Device::CurrentLeafTexture(const LeafSet& set, Texture* source) const
+{
+    if (!source || !set.baked || set.sourceIdentity != source->m_textureIdentity ||
+        set.texVersion != source->m_alphaVersion || set.settingsVersion != m_leafVersion)
+        return nullptr;
+    // Remembered casters outlive the atlas used to bake them. Resolve the live
+    // texture through its owner and skip incompatible geometry until it rebakes.
+    if (!foliage::CurrentCanopyAtlas(set.usesArt, m_leaf.own && source->m_leafArt, set.artVersion, source->m_leafArtVersion))
+        return nullptr;
+    Texture* texture = set.usesArt ? source->m_leafArt : source;
+    return texture && texture->m_image && texture->m_view &&
+           texture->m_layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ? texture : nullptr;
+}
+
 void Device::DrawLeafShadows(VkCommandBuffer cmd)
 {
     if (!m_leaf.on || !m_leaf.shadows || !m_leafShadowPipeline || !m_leafPool)
@@ -816,6 +834,9 @@ void Device::DrawLeafShadows(VkCommandBuffer cmd)
         if (it == m_leafSets.end() || !it->second.count)
             continue;
         const LeafSet& set = it->second;
+        Texture* drawn = CurrentLeafTexture(set, item.texture);
+        if (!drawn)
+            continue;
         float d2 = 0.0f;
         for (int j = 0; j < 3; ++j) {
             float d = std::max(std::max(item.boundsMin[j] - m_frameEye[j], m_frameEye[j] - item.boundsMax[j]), 0.0f);
@@ -839,7 +860,6 @@ void Device::DrawLeafShadows(VkCommandBuffer cmd)
             vkCmdPushDescriptorSetKHR(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_shadowPipelineLayout, 0, 1, &w);
             bound = true;
         }
-        Texture* drawn = set.art ? set.art : item.texture;   // (our own canopy: its atlas)
         VkDescriptorImageInfo image{SamplerFor(0), drawn->m_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         w.dstBinding = 0;

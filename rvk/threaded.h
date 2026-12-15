@@ -35,6 +35,8 @@ public:
     // generation on, the frames put on screen so far (real and generated; 0 without it).
     struct LiveTimes { float frameMs, gameWaitMs, renderMs, gpuWaitMs, gpuMs; uint64_t shown; };
     LiveTimes Live() const;
+    bool SupportsDetailedCosts() const { return m_device.m_detailedQuerySupported.load(std::memory_order_relaxed); }
+    DetailedGpuCosts LiveDetailedCosts() const { return m_device.LiveDetailedCosts(); }
     ThreadedDevice();
     ~ThreadedDevice();
     void StopPresentation();                   // window destroyed: stop workers/presents before process teardown

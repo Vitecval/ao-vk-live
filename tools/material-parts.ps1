@@ -60,7 +60,7 @@ function Copy-AoMaterialEntry($Entry, [string]$Target, [byte[]]$Buffer) {
     [IO.File]::SetLastWriteTime($Target, $Entry.LastWriteTime.DateTime)
     return $actual
 }
-function Expand-AoMaterialParts($Package, $Manifest, [string]$Client, [scriptblock]$ProgressCallback, $Stages, $Completed, $AssetVerified) {
+function Expand-AoMaterialParts($Package, $Manifest, [string]$Client, [scriptblock]$ProgressCallback, $Stages, $Completed, $AssetVerified, $Skipped) {
     if (!$Manifest.materialParts) { return }
     $sourceOnly=$Manifest.PSObject.Properties['materialDelivery'] -and $Manifest.materialDelivery -ceq 'source-png-v1'
     Assert-AoSetupPath $Package
@@ -139,7 +139,8 @@ function Expand-AoMaterialParts($Package, $Manifest, [string]$Client, [scriptblo
         $index++
         if (!$archives.ContainsKey($part.name)) { $missingArchives.Add(@{part=$part;label="Downloading HD $index of $($pending.Count)"}) }
     }
-    $received = Receive-AoMaterialDownloads $cache $Manifest $missingArchives.ToArray() $ProgressCallback
+    $downloadFailures = if ($null -ne $Skipped) { @{} } else { $null }
+    $received = Receive-AoMaterialDownloads $cache $Manifest $missingArchives.ToArray() $ProgressCallback $downloadFailures
     foreach ($name in $received.Keys) { $archives[$name] = $received[$name] }
     Initialize-AoMaterialStaging
     # A reusable buffer avoids one large-object allocation for each of the tens
@@ -154,6 +155,12 @@ function Expand-AoMaterialParts($Package, $Manifest, [string]$Client, [scriptblo
         $neededSet = $plan.needed
         $notices = $plan.notices
         $archive = $archives[$part.name]
+        if ($null -ne $downloadFailures -and $downloadFailures.ContainsKey($part.name)) {
+            foreach ($relative in $neededSet) { $Skipped[$relative] = $true }
+            Write-Warning "Skipped $($neededSet.Count) optional textures from $($part.name): $($downloadFailures[$part.name])"
+            $prepared += $allowed.Count
+            continue
+        }
         $zip = [IO.Compression.ZipFile]::OpenRead($archive)
         try {
             $found = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -174,9 +181,23 @@ function Expand-AoMaterialParts($Package, $Manifest, [string]$Client, [scriptblo
                     Assert-AoSetupPath $parent
                     [IO.Directory]::CreateDirectory($parent) | Out-Null
                     Assert-AoSetupPath $target
-                    $actual=Copy-AoMaterialEntry $entry $target $stagingBuffer
+                    try { $actual=Copy-AoMaterialEntry $entry $target $stagingBuffer }
+                    catch {
+                        $cause=$_.Exception
+                        while ($cause.InnerException) { $cause=$cause.InnerException }
+                        if ($null -eq $Skipped -or ($cause -isnot [IO.IOException] -and
+                            $cause -isnot [IO.InvalidDataException] -and $cause -isnot [UnauthorizedAccessException])) { throw }
+                        $Skipped[$relative]=$true
+                        Write-Warning "Skipped optional texture $relative because its contents could not be staged."
+                        continue
+                    }
                 } else { continue }
-                if ($actual -cne $expectedHash) { throw "Decoded material integrity check failed: $relative" }
+                if ($actual -cne $expectedHash) {
+                    if ($null -eq $Skipped -or $isNotice) { throw "Decoded material integrity check failed: $relative" }
+                    $Skipped[$relative]=$true
+                    Write-Warning "Skipped optional texture $relative because its contents failed verification."
+                    continue
+                }
                 if ($neededSet.Contains($relative)) {
                     $Completed[$relative]=$actual
                     if ($null -ne $AssetVerified) {

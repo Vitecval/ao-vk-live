@@ -84,6 +84,36 @@ $updated=Get-Content -LiteralPath $receipt -Raw|ConvertFrom-Json
 if((FileHash $asset) -cne (BytesHash $old) -or (FileHash (Join-Path $client $cacheRelative)) -cne (FileHash $prepared) -or
     $updated.assets.$cacheRelative -cne (FileHash $prepared)){throw 'The source-only upgrade lost artwork or an existing prepared cache.'}
 
+# Reproduce the 0.8.17 receipt written when keeping both a player model index
+# and old prepared materials. The legacy arrays must restore path/hash pairs.
+$known = [ordered]@{}
+$known[$relative] = BytesHash $old
+$wrapped = @{}
+foreach ($property in $known.PSObject.Properties) { $wrapped[$property.Name] = $property.Value }
+$wrapped[$cacheRelative] = FileHash $prepared
+$updated.assets = $wrapped
+$updated | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $receipt
+
+# A pinned archive can still contain a member whose bytes disagree with the
+# artwork manifest. Horizon completes the core update, retaining the old art.
+MakeArchive $changed
+SaveManifest ([byte[]](9,9,9)) 'direct-stage-partial' -SourceOnly
+$result = & $tool -ClientDir $client -PackageDir $package -Upgrade -RequireExisting -AllowPartialArtwork |
+    Where-Object { $_.AoVkSetupResult }
+$partial = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
+if ($result.missingOptionalArtwork -ne 1 -or $partial.missingOptionalArtwork -ne 1 -or
+    $partial.build -ne 'direct-stage-partial' -or $partial.assets.$relative -cne (BytesHash $old) -or
+    $partial.assets.$cacheRelative -cne (FileHash $prepared) -or (FileHash $asset) -cne (BytesHash $old) -or
+    $partial.assets.PSObject.Properties['Keys']) { throw 'Partial installation lost ownership, accepted bad art or failed to update the core.' }
+if (Get-ChildItem -LiteralPath $client -Recurse -File -Filter '*.installing-*' -Force) { throw 'Partial installation left staging files.' }
+SaveManifest $changed 'direct-stage-repaired' -SourceOnly
+& $tool -ClientDir $client -PackageDir $package -Upgrade -VerifyAllAssets -AllowPartialArtwork | Out-Null
+$repaired = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
+if ($repaired.PSObject.Properties['missingOptionalArtwork'] -or
+    $repaired.assets.$relative -cne (BytesHash $changed) -or (FileHash $asset) -cne (BytesHash $changed)) {
+    throw 'Repair did not install the verified replacement and clear the partial receipt.'
+}
+
 . (Join-Path $root 'tools/material-download.ps1')
 $script:downloadBytes=[byte[]]::new(524291)
 [Random]::new(37).NextBytes($script:downloadBytes)

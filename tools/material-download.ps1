@@ -232,11 +232,15 @@ function Receive-AoMaterialArchiveUnderLock([string]$Cache, $Manifest, $Part, [s
     throw "Cannot complete the material download. Check internet/proxy access and retry Install.cmd; valid packs and resumable data were saved. $lastError Your existing installation is unchanged."
 }
 
-function Receive-AoMaterialDownloads([string]$Cache, $Manifest, [object[]]$Missing, [scriptblock]$ProgressCallback) {
+function Receive-AoMaterialDownloads([string]$Cache, $Manifest, [object[]]$Missing, [scriptblock]$ProgressCallback, $Failures) {
     $paths = @{}
     if ($Missing.Count -lt 2) {
         foreach ($item in $Missing) {
-            $paths[$item.part.name] = Receive-AoMaterialArchive $Cache $Manifest $item.part $item.label $ProgressCallback
+            try { $paths[$item.part.name] = Receive-AoMaterialArchive $Cache $Manifest $item.part $item.label $ProgressCallback }
+            catch {
+                if ($null -eq $Failures) { throw }
+                $Failures[$item.part.name] = $_.Exception.Message
+            }
         }
         return $paths
     }
@@ -280,7 +284,7 @@ function Receive-AoMaterialDownloads([string]$Cache, $Manifest, [object[]]$Missi
             }
             $notice=$null
             while ($updates.TryDequeue([ref]$notice)) {
-                if ($paths.ContainsKey($notice.name)) { continue }
+                if ($paths.ContainsKey($notice.name) -or ($null -ne $Failures -and $Failures.ContainsKey($notice.name))) { continue }
                 $currentBytes = [long]($bytes[$notice.name] * ($notice.percent / 100.0))
                 $receivedBytes += $currentBytes - $downloaded[$notice.name]
                 $downloaded[$notice.name] = $currentBytes
@@ -289,13 +293,19 @@ function Receive-AoMaterialDownloads([string]$Cache, $Manifest, [object[]]$Missi
             for ($i=$running.Count-1; $i -ge 0; $i--) {
                 $job=$running[$i]
                 if (!$job.task.IsCompleted) { continue }
-                $result=@($job.shell.EndInvoke($job.task))
-                if ($job.shell.HadErrors -or $result.Count -ne 1) {
-                    throw "Download failed for $($job.name): $($job.shell.Streams.Error | Select-Object -First 1)"
+                try {
+                    $result=@($job.shell.EndInvoke($job.task))
+                    if ($job.shell.HadErrors -or $result.Count -ne 1) {
+                        throw "Download failed for $($job.name): $($job.shell.Streams.Error | Select-Object -First 1)"
+                    }
+                    $paths[$job.name]=[string]$result[0]
+                    $receivedBytes += $bytes[$job.name] - $downloaded[$job.name]
+                    $downloaded[$job.name] = $bytes[$job.name]
                 }
-                $paths[$job.name]=[string]$result[0]
-                $receivedBytes += $bytes[$job.name] - $downloaded[$job.name]
-                $downloaded[$job.name] = $bytes[$job.name]
+                catch {
+                    if ($null -eq $Failures) { throw }
+                    $Failures[$job.name]=$_.Exception.Message
+                }
                 $advanced = $true
                 $job.shell.Dispose()
                 $running.RemoveAt($i)

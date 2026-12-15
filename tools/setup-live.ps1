@@ -206,6 +206,7 @@ $apply.Add_Click({
         if (!$memory.Checked) { $arguments.DisableLargeAddressAware = $true }
         if ($operation.SelectedItem -eq 'Update') { $arguments.Upgrade = $true }
         if ($operation.SelectedItem -eq 'Uninstall') { $arguments.Uninstall = $true }
+        if ($operation.SelectedItem -in @('Install','Update')) { $arguments.AllowPartialArtwork = $true }
         $workerScript=Join-Path $PSScriptRoot 'install-live.ps1'
         if ($operation.SelectedItem -eq 'Reset settings') {
             $arguments=@{ClientDir=$path.Text}
@@ -266,6 +267,9 @@ $apply.Add_Click({
             $message = 'Recognized AO-VK files were removed. Unrecognized files and your settings were preserved. Installer-owned 4 GB changes were restored where files still match.'
         } else {
             $message = "Renderer ready. Start AO normally and select Primary Display Driver.`r`nIn-game options: Ctrl+Shift+F12. Grass is enabled by default."
+        }
+        if ($setupResult.missingOptionalArtwork) {
+            $message += "`r`n`r`nGraphics are ready to play. Run Update again to retry $($setupResult.missingOptionalArtwork) optional HD artwork files."
         }
         if ($setupResult.memoryStatus) { $message += "`r`n`r`n" + $setupResult.memoryStatus }
         if ($setupResult.memoryWarnings) { $message += "`r`n`r`n" + ($setupResult.memoryWarnings -join "`r`n") }

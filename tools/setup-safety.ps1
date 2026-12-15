@@ -142,6 +142,36 @@ function Test-AoSetupAssetPath([string]$Relative) {
     if($Relative -cmatch '^randy-vk/packs/ao-reworked-characters/([A-Za-z0-9_-]+\.png|CREDITS\.txt|LICENSE-TEXTURES\.md|manifest\.json|prompts\.json|README\.md|SOURCE-ART-INVENTORY\.json)$'){return $true}
     return $false
 }
+function Read-AoInstalledAssetHashes($Assets) {
+    $hashes = @{}
+    if (!$Assets) { return $hashes }
+    $legacyFields = @('Count','IsReadOnly','Keys','Values','IsFixedSize','SyncRoot','IsSynchronized')
+    $properties = @($Assets.PSObject.Properties)
+    $hasLegacyFields = !@($legacyFields | Where-Object { !$Assets.PSObject.Properties[$_] }).Count
+    if ($hasLegacyFields -and
+        $Assets.Keys -is [array] -and $Assets.Values -is [array] -and
+        $Assets.Keys.Length -eq $Assets.Values.Length -and $Assets.Count -eq $Assets.Keys.Length) {
+        # Earlier Setup could serialize the dictionary's metadata after carrying
+        # forward a prepared cache. Its Keys and Values arrays are parallel.
+        for ($i=0; $i -lt $Assets.Keys.Length; $i++) {
+            $path = $Assets.Keys[$i]; $hash = $Assets.Values[$i]
+            if ($path -is [string] -and $hash -is [string] -and
+                (Test-AoSetupAssetPath $path) -and $hash -match '^[a-fA-F0-9]{64}$') {
+                $hashes[$path] = $hash
+            }
+        }
+        Write-Warning "Recovered $($hashes.Count) artwork ownership entries from an earlier Setup receipt."
+    }
+    $ignored = 0
+    foreach ($item in $properties) {
+        if ($hasLegacyFields -and $item.Name -cin $legacyFields) { continue }
+        if ($item.Value -is [string] -and (Test-AoSetupAssetPath $item.Name) -and
+            $item.Value -match '^[a-fA-F0-9]{64}$') { $hashes[$item.Name] = $item.Value }
+        else { $ignored++ }
+    }
+    if ($ignored) { Write-Warning "Ignored $ignored invalid artwork entries in the existing receipt; those entries do not authorize changes." }
+    return $hashes
+}
 function Assert-AoTransaction($Journal, [string]$Client, [scriptblock]$ProgressCallback) {
     if ($Journal.version -ne 1 -or $Journal.client -ine $Client -or $Journal.token -cnotmatch '^[a-f0-9]{32}$' -or !@($Journal.entries).Count) { throw 'Invalid interrupted setup record. Preserve it for diagnosis.' }
     $seen=@{}

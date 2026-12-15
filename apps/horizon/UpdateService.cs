@@ -23,7 +23,7 @@ namespace Horizon {
   public HorizonRelease Release;public string File="";
  }
  public static class UpdateService {
-  public const string VersionTag="v0.8.18";
+  public const string VersionTag="v0.8.19";
   public const string Repository="https://github.com/Vitecval/ao-vk-live";
   public const string DownloadName="Rubi-Ka-Horizon-Setup.exe";
   public const string PermanentDownload=Repository+"/releases/latest/download/"+DownloadName;
@@ -151,11 +151,21 @@ namespace Horizon {
    }catch{return "";}
   }
   internal static void WaitForParent(Dictionary<string,object> ticket){try{using(var p=Process.GetProcessById(Convert.ToInt32(ticket["parentPid"]))){if(p.StartTime.ToUniversalTime().Ticks!=Convert.ToInt64(ticket["parentStartUtc"]))throw new IOException("The update parent process changed.");if(!p.WaitForExit(30000))throw new IOException("Close the previous Horizon window before applying this update.");}}catch(ArgumentException){/* The matching parent has already exited. */}}
+  internal static int MissingOptionalArtwork(string client){
+   try{
+    var json=new JavaScriptSerializer{MaxJsonLength=32000000};
+    string path=SetupService.GuardUnder(client,Path.Combine(client,"ao-vk-live.install.json"));
+    if(new FileInfo(path).Length>32000000)return 0;
+    var receipt=json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
+    return receipt.TryGetValue("missingOptionalArtwork",out object missing)?Math.Max(0,Convert.ToInt32(missing)):0;
+   }catch{return 0;}
+  }
   internal static bool GraphicsCurrent(string client,string edition){
    try{
     var json=new JavaScriptSerializer{MaxJsonLength=32000000};string path=SetupService.GuardUnder(client,Path.Combine(client,"ao-vk-live.install.json"));if(new FileInfo(path).Length>32000000)return false;
     var manifest=json.Deserialize<Dictionary<string,object>>(App.ResourceText(edition+"-manifest.json"));var receipt=json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
     if((string)receipt["edition"]!=edition||Convert.ToString(receipt["build"])!=Convert.ToString(manifest["build"]))return false;
+    if(receipt.TryGetValue("missingOptionalArtwork",out object missing)&&Convert.ToInt32(missing)>0)return false;
     string loader=receipt.ContainsKey("loaderDirectory")&&!string.IsNullOrWhiteSpace(Convert.ToString(receipt["loaderDirectory"]))?Convert.ToString(receipt["loaderDirectory"]):client;
     foreach(var p in (Dictionary<string,object>)manifest["addon"]){string root=p.Key=="ddraw.dll"?loader:client;if(SetupService.Hash(SetupService.GuardUnder(root,Path.Combine(root,p.Key)))!=(string)p.Value)return false;}
     var expected=(Dictionary<string,object>)manifest["assets"];var owned=(Dictionary<string,object>)receipt["assets"];foreach(var p in expected){if(p.Key=="randy-vk/mesh-ids.bin"&&!owned.ContainsKey(p.Key))continue;if(!owned.ContainsKey(p.Key)||Convert.ToString(owned[p.Key])!=Convert.ToString(p.Value))return false;}

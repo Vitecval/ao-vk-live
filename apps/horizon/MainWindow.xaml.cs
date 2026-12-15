@@ -224,7 +224,8 @@ namespace Horizon {
     SavePreferences();
     if((action=="Install"||action=="Update")&&!App.LocalPreview&&!SetupService.AppInstalled){OperationText.Text="Installing the Horizon application…";await Task.Run(AppInstaller);}
     await GraphicsSetupRunner(action,client,existingEdition??(FullChoice.IsChecked==true?"full":"lite"),(message,percent)=>Dispatcher.BeginInvoke(new Action(()=>ReportSetupActivity(message,percent))),MemoryOption.IsChecked!=true);
-    OperationText.Text=action=="Uninstall"?"Graphics removed. Your preferences and personal files were preserved.":action=="Reset settings"?"Settings reset. Defaults will be created when AO starts again.":"Installation finished. You can launch AO from the sidebar.";
+    int missing=action=="Reset settings"||action=="Uninstall"?0:await Task.Run(()=>UpdateService.MissingOptionalArtwork(client));
+    OperationText.Text=action=="Uninstall"?"Graphics removed. Your preferences and personal files were preserved.":action=="Reset settings"?"Settings reset. Defaults will be created when AO starts again.":missing>0?"Graphics are ready to play. Use Repair files to retry "+missing+" optional HD artwork files.":"Installation finished. You can launch AO from the sidebar.";
     if(action=="Reset settings")store=new SettingsStore(client,catalog.settings);RefreshSettings(true);Status("Finished.",OperationText.Text);
    }catch(Exception ex){OperationText.Text=ex.Message;StopSetupActivity();Status("Setup did not finish.","See the setup log for details.");OfferSetupReport(action,ex.Message);}
    finally{StopSetupActivity();busy=false;memoryEdited=false;await RefreshInstalled(true);UpdateState();}
@@ -357,8 +358,9 @@ namespace Horizon {
       ClientClosedCheck(target);
       if(UpdateService.InstalledGraphicsEdition(target)==edition){
        bool skipMemory=ticket.ContainsKey("skipMemoryChange")&&Convert.ToBoolean(ticket["skipMemoryChange"]);
-       await GraphicsSetupRunner("Update existing",target,edition,(message,percent)=>Dispatcher.Invoke(()=>ReportSetupActivity(message,percent)),skipMemory);
-       outcome="Your installed "+(edition=="full"?"Full HD":"Lite")+" graphics were updated too.";
+       await GraphicsSetupRunner("Update existing",target,edition,(message,percent)=>Dispatcher.BeginInvoke(new Action(()=>ReportSetupActivity(message,percent))),skipMemory);
+       int missing=await Task.Run(()=>UpdateService.MissingOptionalArtwork(target));
+       outcome=missing>0?"Graphics are ready to play. Use Repair files to retry "+missing+" optional HD artwork files.":"Your installed "+(edition=="full"?"Full HD":"Lite")+" graphics were updated too.";
       }else outcome="Graphics were removed or changed; they were left untouched.";
      }
     }else if(target.Length>0&&File.Exists(Path.Combine(target,"ao-vk.dll")))outcome="Existing graphics could not be verified. Use Installation to check them; they were left untouched.";

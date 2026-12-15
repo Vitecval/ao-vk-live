@@ -14,7 +14,7 @@ using Microsoft.Win32;
 
 namespace Horizon {
  public static class SetupService {
-  public const string Version="0.8.18";
+  public const string Version="0.8.19";
   public static string PackageRoot=Path.Combine(App.StateRoot,"packages");
   public static bool KeepMaterialDownloads=true;
   static JavaScriptSerializer Json(){return new JavaScriptSerializer{MaxJsonLength=32000000};}
@@ -177,6 +177,13 @@ namespace Horizon {
      if(Map(entry).TryGetValue("ddraw.dll",out object hash)&&StringComparer.OrdinalIgnoreCase.Equals((string)hash,actual))return;
    throw new IOException("Another graphics mod uses "+wrapper+". dgVoodoo2 and other third-party DirectDraw wrappers are not supported with Horizon. Please uninstall the existing wrapper from this Anarchy Online folder and try again, or choose a separate game folder to keep using both mods.");
   }
+  static void CheckClassicRenderer(string client){
+   string path=GuardUnder(client,Path.Combine(client,"randy31.dll"));
+   var manifest=Json().Deserialize<Dictionary<string,object>>(App.ResourceText("lite-manifest.json"));
+   string expected=(string)Map(manifest["client"])["randy31.dll"];
+   if(!File.Exists(path)||!string.Equals(Hash(path),expected,StringComparison.OrdinalIgnoreCase))
+    throw new IOException("Unsupported or modified randy31.dll. Select the original classic live Anarchy Online folder. If this is the correct folder, restore the original game files with the official AO launcher, then retry.");
+  }
   public sealed class MaterialArchivePin {public string name{get;set;}public long bytes{get;set;}public string sha256{get;set;}}
   internal static List<MaterialArchivePin> MaterialArchives(){
    var manifest=Json().Deserialize<Dictionary<string,object>>(App.ResourceText("full-manifest.json"));object parts;
@@ -219,6 +226,7 @@ namespace Horizon {
     if(action=="Update existing"&&UpdateService.InstalledGraphicsEdition(client)!=edition)throw new IOException("The existing graphics installation changed or was removed. Nothing was installed.");
     if(action=="Install"||action=="Update"||action=="Repair")CheckFirstInstallWrapper(client,edition);
     bool maintenance=action=="Uninstall"||action=="Reset settings";
+    if(!maintenance)CheckClassicRenderer(client);
     string core=maintenance?null:EnsureCore(preparation),taskRoot=Path.Combine(App.StateRoot,"tasks");Directory.CreateDirectory(taskRoot);
     string task=GuardUnder(taskRoot,Path.Combine(taskRoot,Guid.NewGuid().ToString("N")));Directory.CreateDirectory(task);
     string package=task;
@@ -283,7 +291,7 @@ namespace Horizon {
      if(action=="Update existing"&&UpdateService.InstalledGraphicsEdition(client)!=edition)throw new IOException("The existing graphics installation changed or was removed. Nothing was installed.");
      string script=Path.Combine(task,"operation.ps1"),installer=Path.Combine(package,action=="Reset settings"?"reset-settings.ps1":"install-live.ps1");
      string args=" -ClientDir "+PS(Path.GetFullPath(client));
-     if(action!="Reset settings")args+=" -PackageDir "+PS(package)+(action=="Uninstall"?" -Uninstall":action=="Update"||action=="Update existing"||action=="Repair"?" -Upgrade":"")+(action=="Update existing"?" -RequireExisting":"")+(action=="Repair"?" -VerifyAllAssets":"")+(skipMemoryChange?" -DisableLargeAddressAware":"");
+     if(action!="Reset settings")args+=" -PackageDir "+PS(package)+(action=="Uninstall"?" -Uninstall":action=="Update"||action=="Update existing"||action=="Repair"?" -Upgrade":"")+(action=="Update existing"?" -RequireExisting":"")+(action=="Repair"?" -VerifyAllAssets":"")+(edition=="full"&&action!="Uninstall"?" -AllowPartialArtwork":"")+(skipMemoryChange?" -DisableLargeAddressAware":"");
      string body="$ErrorActionPreference='Stop'\r\n$ProgressPreference='SilentlyContinue'\r\ntry {\r\n$cb={param($message,$percent=-1,$detail=$null) [Console]::WriteLine('HORIZON|'+(@{message=[string]$message;percent=[int]$percent}|ConvertTo-Json -Compress))}\r\n& "+PS(installer)+args+" -ProgressCallback $cb | Out-Null\r\n[Console]::WriteLine('HORIZON_DONE')\r\nexit 0\r\n} catch {[Console]::Error.WriteLine($_.Exception.Message);exit 1}\r\n";
      File.WriteAllText(script,body,new UTF8Encoding(true));
      string host=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"SysWOW64","WindowsPowerShell","v1.0","powershell.exe");
@@ -309,22 +317,34 @@ namespace Horizon {
       // expanded assets absent from the bundled core are temporary duplicates.
       if(edition=="full"&&Directory.Exists(package)){
        try{
-        string[] temporary=App.ResourceText("temporary-assets.txt").Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries);int checkedTemporary=0;
-        foreach(var p in temporary){
-         if(checkedTemporary%512==0)preparation("Cleaning temporary setup files: "+checkedTemporary+" / "+temporary.Length+" (downloads kept)",100*checkedTemporary/Math.Max(1,temporary.Length));checkedTemporary++;
-         string rel=p.Replace('/',Path.DirectorySeparatorChar);
-         string file=Path.Combine(package,rel);if(File.Exists(file)){file=GuardUnder(package,file);File.Delete(file);}
-        }
+        CleanExpandedArtwork(package,App.ResourceText("temporary-assets.txt"),preparation);
        }catch(Exception ex){File.AppendAllText(Path.Combine(App.StateRoot,"cleanup.log"),ex.Message+Environment.NewLine);}
       }setupLock.Dispose();
      }DeleteOwned(taskRoot,task);
     }
-    if(!KeepMaterialDownloads&&edition=="full"&&new[]{"Install","Update","Update existing","Repair"}.Contains(action)){
+    if(!KeepMaterialDownloads&&edition=="full"&&new[]{"Install","Update","Update existing","Repair"}.Contains(action)&&UpdateService.MissingOptionalArtwork(client)==0){
      try{ClearMaterialDownloads(PackageRoot,preparation);}
      catch(Exception ex){File.AppendAllText(Path.Combine(App.StateRoot,"cleanup.log"),ex.Message+Environment.NewLine);}
     }
     }catch(Exception ex){File.AppendAllText(report,DateTime.UtcNow.ToString("o")+" ERROR "+ex.Message+Environment.NewLine);throw;}
    });
+  }
+  internal static void CleanExpandedArtwork(string package,string paths,Action<string,int> progress){
+   var files=paths.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries)
+    .Select(p=>p.Replace('/',Path.DirectorySeparatorChar)).GroupBy(Path.GetDirectoryName,StringComparer.OrdinalIgnoreCase);
+   var cleanup=new List<string>();
+   foreach(var group in files){
+    string directory=GuardUnder(package,Path.Combine(package,group.Key));
+    if(!Directory.Exists(directory))continue;
+    var names=new HashSet<string>(group.Select(Path.GetFileName),StringComparer.OrdinalIgnoreCase);
+    foreach(string file in Directory.EnumerateFiles(directory))
+     if(names.Contains(Path.GetFileName(file)))cleanup.Add(file);
+   }
+   for(int i=0;i<cleanup.Count;i++){
+    if(i%128==0)progress("Cleaning temporary setup files: "+i+" / "+cleanup.Count+" (downloads kept)",100*i/cleanup.Count);
+    File.Delete(GuardUnder(package,cleanup[i]));
+   }
+   if(cleanup.Count>0)progress("Temporary setup files cleaned (downloads kept).",100);
   }
   public static string InstallApp(){
    string directory=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Rubi-Ka Horizon");

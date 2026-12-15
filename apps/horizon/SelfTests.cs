@@ -94,6 +94,13 @@ namespace Horizon {
    Check(SetupService.UsesSelectedFolder(client,Path.Combine(client,"AnarchyOnline.exe")),"Setup identifies the selected running client");
    Check(!SetupService.UsesSelectedFolder(client,Path.Combine(client+" other","AnarchyOnline.exe")),"Setup does not confuse a sibling AO installation with the selected folder");
    Check(SetupService.UsesSelectedFolder(client.ToUpperInvariant(),Path.Combine(client,"Anarchy.exe")),"The selected-client guard respects Windows path casing");
+   string cleanup=Path.Combine(root,"cleanup-fixture"),cacheFolder=Path.Combine(cleanup,"art");
+   Directory.CreateDirectory(cacheFolder);File.WriteAllText(Path.Combine(cacheFolder,"old.png"),"expanded");File.WriteAllText(Path.Combine(cacheFolder,"personal.png"),"keep");
+   var cleanupProgress=new List<int>();
+   SetupService.CleanExpandedArtwork(cleanup,"art/old.png\nart/missing.png\nmissing/missing.png",(message,percent)=>cleanupProgress.Add(percent));
+   Check(!File.Exists(Path.Combine(cacheFolder,"old.png"))&&File.Exists(Path.Combine(cacheFolder,"personal.png"))&&cleanupProgress.SequenceEqual(new[]{0,100}),"Cleanup counts actual expanded files and preserves unrelated files");
+   cleanupProgress.Clear();SetupService.CleanExpandedArtwork(cleanup,"art/old.png\nart/missing.png",(message,percent)=>cleanupProgress.Add(percent));
+   Check(cleanupProgress.Count==0,"Missing temporary artwork produces no misleading cleanup stage");
    var lite=new JavaScriptSerializer{MaxJsonLength=32000000}.Deserialize<Dictionary<string,object>>(App.ResourceText("lite-manifest.json"));
    Check(!lite.ContainsKey("materialDownload")&&!lite.ContainsKey("materialParts"),"Lite has no separate texture downloads");
    var full=new JavaScriptSerializer{MaxJsonLength=32000000}.Deserialize<Dictionary<string,object>>(App.ResourceText("full-manifest.json"));
@@ -127,6 +134,13 @@ namespace Horizon {
    if(!conflict||Directory.Exists(Path.Combine(root,"engine"))||File.ReadAllText(wrapper)!="fixture third-party graphics wrapper")
     throw new Exception("The installer failed to preserve the other mod or stopped too late.");
    File.Delete(wrapper);
+   string randy=Path.Combine(client,"randy31.dll");byte[] stockRandy=File.ReadAllBytes(randy);
+   File.WriteAllText(randy,"unsupported renderer fixture");
+   bool unsupported=false;
+   try{await SetupService.Run("Install",client,"full",report,true);}
+   catch(IOException ex){unsupported=ex.Message.Contains("Unsupported or modified randy31.dll")&&ex.Message.Contains("official AO launcher");}
+   if(!unsupported||Directory.Exists(Path.Combine(root,"engine"))||File.Exists(Path.Combine(client,"ao-vk.dll")))throw new Exception("Unsupported client validation did not stop before setup preparation.");
+   File.WriteAllBytes(randy,stockRandy);
    string litePackage=Path.Combine(SetupService.PackageRoot,"Rubi-Ka Horizon r59 lite"),cachedScript=Path.Combine(litePackage,"install-live.ps1");
    foreach(string action in new[]{"Install","Update","Repair","Uninstall"}){
     if(action=="Update")File.WriteAllText(cachedScript,"old cached installer fixture; never execute");

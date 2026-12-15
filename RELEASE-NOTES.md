@@ -1,6 +1,6 @@
-Rubi-Ka Horizon 0.8.18
+Rubi-Ka Horizon 0.8.19
 
-- Fixed a renderer crash when a cached leaf shadow referred to an HD texture that had been released.
-- Spread HD foliage uploads across frames. Existing foliage stays visible until the new textures are ready.
-- Reuse unchanged local shadow faces for static, opaque scenery and skip empty pixels when compositing the interface.
-- Added Detailed Performance Costs under Display & performance in Horizon and in the game. It shows GPU time for terrain, scenery, grass, shadows, and other rendering passes.
+- Recovers artwork receipts written by older setup versions. This fixes the Full HD update error that printed a long list of texture paths.
+- If optional HD artwork fails to download or verify, setup installs the verified graphics and leaves the remaining textures for Repair files.
+- Temporary-file cleanup scans the files that are present and keeps saved downloads available for repair.
+- Setup checks the original classic AO renderer earlier and explains how to proceed if the selected folder has an unsupported randy31.dll.

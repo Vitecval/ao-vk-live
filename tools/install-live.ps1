@@ -6,6 +6,7 @@ param(
     [switch]$RequireExisting,
     [switch]$Uninstall,
     [switch]$VerifyAllAssets,
+    [switch]$AllowPartialArtwork,
     [switch]$DisableLargeAddressAware,
     [scriptblock]$ProgressCallback
 )
@@ -48,6 +49,17 @@ Assert-AoSetupPath (Join-Path $package 'manifest.json')
 if ($ProgressCallback) { & $ProgressCallback 'Reading setup manifest...' -1 }
 $manifest = Read-AoSetupJson (Join-Path $package 'manifest.json')
 Assert-AoSetupManifest $manifest
+if (!$Uninstall) {
+    if (!(Test-Path -LiteralPath (Join-Path $client 'AnarchyOnline.exe') -PathType Leaf)) { throw 'Select the classic live AO folder containing AnarchyOnline.exe.' }
+    foreach ($item in $manifest.client.PSObject.Properties) {
+        $target = Join-Path $client $item.Name
+        if ((Get-AoSetupHash $target) -ine $item.Value) {
+            throw "Unsupported or modified $($item.Name). Select the original classic live Anarchy Online folder. If this is the correct folder, restore the original game files with the official AO launcher, then retry."
+        }
+    }
+}
+$allowPartial = $AllowPartialArtwork -and $manifest.edition -ceq 'full' -and
+    $manifest.materialDelivery -ceq 'source-png-v1' -and !$manifest.preparedMaterials
 if (!$Uninstall -and $manifest.version -ceq '0.6.0-preview.24' -and $manifest.edition -ceq 'lite') {
     $treeCache = $manifest.preparedMaterials -and $manifest.preparedMaterials.catalog -ceq 'randy-vk/cache/materials/tree-recipes.tsv'
     $otherAssets = @($manifest.assets.PSObject.Properties | Where-Object {
@@ -81,6 +93,7 @@ if (Test-Path -LiteralPath $receiptPath) {
         throw 'The existing AO-VK install record does not belong to this folder.'
     }
     if (!$LoaderDir -and $receipt.loaderDirectory) { $LoaderDir = [string]$receipt.loaderDirectory }
+    if ($receipt.assets) { $receipt.assets = Read-AoInstalledAssetHashes $receipt.assets }
 }
 function Assert-ExistingGraphicsForUpdate {
     if (!$RequireExisting) { return }
@@ -134,12 +147,12 @@ $newAssetHashes = @{}
 $oldAssetHashes = @{}
 $keptPreparedAssets = @{}
 if ($receipt -and $receipt.assets) {
-    foreach ($item in $receipt.assets.PSObject.Properties) {
-        $oldAssetHashes[$item.Name] = [string]$item.Value
-        $assetHashes[$item.Name] = [string]$item.Value
+    foreach ($relative in $receipt.assets.Keys) {
+        $oldAssetHashes[$relative] = $receipt.assets[$relative]
+        $assetHashes[$relative] = $receipt.assets[$relative]
     }
 }
-if ($manifest.assets -and !($Uninstall -and $receipt -and $receipt.assets -is [pscustomobject])) {
+if ($manifest.assets -and !($Uninstall -and $receipt -and $receipt.assets -is [Collections.IDictionary])) {
     # A managed uninstall uses the installed artwork record. The bundled list
     # is only a fallback for legacy folders without an artwork receipt.
     if ($ProgressCallback) { & $ProgressCallback 'Building the list of files to check...' -1 }
@@ -169,8 +182,8 @@ if ($Uninstall -and $assetHashes.Count) {
 foreach ($relative in $assetHashes.Keys) {
     if ($null -ne $absentOnUninstall -and $absentOnUninstall.Contains($relative)) { continue }
     if ((!$script:AoCommonAssetPath.IsMatch($relative) -and !(Test-AoSetupAssetPath $relative)) -or $assetHashes[$relative] -notmatch '^[a-fA-F0-9]{64}$') {
-        if ($Uninstall) { Write-Warning "Left unrecognized asset record unchanged: $relative"; continue }
-        throw "Invalid optional material pack path or hash: $relative."
+        if ($Uninstall) { continue }
+        throw 'Setup contains an invalid artwork path or checksum. Download a fresh copy of Horizon Setup.'
     }
     if ($preserveMeshIndex -and $relative -ceq $meshRelative) { continue }
     $target = [IO.Path]::Combine($client, $relative.Replace('/', '\'))
@@ -413,13 +426,6 @@ if ($Uninstall) {
     Write-Output ([pscustomobject]@{ AoVkSetupResult=$true; preservedFiles=@($preservedTargets.ToArray()); memoryStatus=$memoryPlan.status; memoryWarnings=@($memoryPlan.warnings); checkedAssetsInBulk=$(if ($null -ne $uninstallHashes) { $uninstallHashes.Count } else { 0 }); closedVerifiedArtworkBackups=$verifiedRemovals })
     return
 }
-foreach ($item in $manifest.client.PSObject.Properties) {
-    $target = Join-Path $client $item.Name
-    if (!(Test-Path -LiteralPath $target) -or (Get-AoSetupHash $target) -ine $item.Value) {
-        throw "Unsupported or modified $($item.Name). This package requires the audited classic live client."
-    }
-}
-if (!(Test-Path -LiteralPath (Join-Path $client 'AnarchyOnline.exe'))) { throw 'Select the client folder containing AnarchyOnline.exe.' }
 foreach ($name in @('ddraw.dll', 'ao-vk.dll')) {
     $source = Join-Path $package $name
     if ((Get-AoSetupHash $source) -ine $manifest.addon.$name) {
@@ -508,7 +514,7 @@ $record = [ordered]@{
     clientDirectory = $client
     loaderDirectory = $(if ($LoaderDir) { $loader } else { '' })
     addon = $manifest.addon
-    assets = $manifest.assets
+    assets = $newAssetHashes.Clone()
     edition = $manifest.edition
     largeAddressAware = @($memoryPlan.records)
     nativeAudio = @($nativeAudioPlan.records)
@@ -516,18 +522,10 @@ $record = [ordered]@{
 if($firstInstallPreset){$record.firstInstallPreset=$firstInstallPreset}
 if ($preserveMeshIndex) {
     # Do not claim ownership of a pre-existing compatible index or remove it on uninstall.
-    $recordAssets = [ordered]@{}
-    foreach ($item in $manifest.assets.PSObject.Properties) {
-        if ($item.Name -cne $meshRelative) { $recordAssets[$item.Name] = $item.Value }
-    }
-    $record.assets = $recordAssets
+    $record.assets.Remove($meshRelative)
 }
-if ($keptPreparedAssets.Count) {
-    $recordAssets=@{}
-    foreach ($item in $record.assets.PSObject.Properties) { $recordAssets[$item.Name]=$item.Value }
-    foreach ($relative in $keptPreparedAssets.Keys) { $recordAssets[$relative]=$keptPreparedAssets[$relative] }
-    $record.assets=$recordAssets
-}
+foreach ($relative in $keptPreparedAssets.Keys) { $record.assets[$relative]=$keptPreparedAssets[$relative] }
+$skippedArtwork = @{}
 $targets += $receiptPath
 try {
     $directStages=@{}
@@ -543,13 +541,19 @@ try {
     }
     if ($manifest.materialParts -and $directStages.Count) {
         . (Join-Path $PSScriptRoot 'material-parts.ps1')
-        Expand-AoMaterialParts $package $manifest $client $ProgressCallback $directStages $completedAssets $assetVerified
+        Expand-AoMaterialParts $package $manifest $client $ProgressCallback $directStages $completedAssets $assetVerified $(if($allowPartial){$skippedArtwork})
     }
     for ($i=0;$i -lt $targets.Count;$i++) {
         $target=$targets[$i]
         if ($ProgressCallback -and $i % 128 -eq 0) { & $ProgressCallback "Preparing installation: $($i+1) / $($targets.Count)" -1 }
         $temp=$staged[$i]
         if (!$temp) { continue }
+        $spec=$fileSpecs[$target]
+        if ($spec.asset -and $skippedArtwork.ContainsKey($spec.relative)) {
+            $record.assets.Remove($spec.relative)
+            if ($spec.oldHash -and $spec.observedHash -ieq $spec.oldHash) { $record.assets[$spec.relative]=$spec.oldHash }
+            continue
+        }
         $preparedHash = $null
         $direct = $completedAssets.ContainsKey([string]$fileSpecs[$target].relative)
         if (!$direct) {
@@ -558,6 +562,7 @@ try {
             [IO.Directory]::CreateDirectory($parent) | Out-Null
         }
         if ($target -ieq $receiptPath) {
+            if ($skippedArtwork.Count) { $record.missingOptionalArtwork=$skippedArtwork.Count }
             [IO.File]::WriteAllText($temp, ($record | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
         } elseif ($fileSpecs[$target].generated) {
             [IO.File]::WriteAllText($temp, '') # Filled after all source stages exist.
@@ -587,10 +592,7 @@ try {
         $stageHashes[$bindingsTarget] = if ($null -ne $assetVerified) {
             Get-AoIndexedAssetHash $stageSources[$bindingsRelative] $bindingsRelative $assetVerified
         } else { Get-AoSetupHash $stageSources[$bindingsRelative] }
-        $recordAssets = [ordered]@{}
-        foreach ($item in $manifest.assets.PSObject.Properties) { if (!$preserveMeshIndex -or $item.Name -cne $meshRelative) { $recordAssets[$item.Name] = $item.Value } }
-        $recordAssets[$bindingsRelative] = $stageHashes[$bindingsTarget]
-        $record.assets = $recordAssets
+        $record.assets[$bindingsRelative] = $stageHashes[$bindingsTarget]
         $receiptStage = $staged[$targets.Count-1]
         [IO.File]::WriteAllText($receiptStage, ($record | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
         $stageHashes[$receiptPath] = Get-AoSetupHash $receiptStage
@@ -599,6 +601,7 @@ try {
     $entries=New-Object 'Collections.Generic.List[object]'
     for ($i=0;$i -lt $targets.Count;$i++) {
         $target=$targets[$i]
+        if ($target -ine $receiptPath -and $fileSpecs[$target].asset -and $skippedArtwork.ContainsKey($fileSpecs[$target].relative)) { continue }
         $before=if ($target -ieq $receiptPath) { $receiptObserved } else { $fileSpecs[$target].observedHash }
         $entries.Add(@{target=$target;stage=$staged[$i];before=$before;after=$stageHashes[$target]})
     }
@@ -617,7 +620,7 @@ try {
     }
 }
 Write-Output 'Installed the classic live addon. Start AO with the normal launcher; randy31.dll is unchanged.'
-Write-Output ([pscustomobject]@{ AoVkSetupResult=$true; memoryStatus=$memoryPlan.status; memoryWarnings=@($memoryPlan.warnings); indexedAssetsReused=$indexHits; existingArtworkKept=$presenceHits; assetsReadInFull=$assetReads })
+Write-Output ([pscustomobject]@{ AoVkSetupResult=$true; memoryStatus=$memoryPlan.status; memoryWarnings=@($memoryPlan.warnings); indexedAssetsReused=$indexHits; existingArtworkKept=$presenceHits; assetsReadInFull=$assetReads; missingOptionalArtwork=$skippedArtwork.Count })
 
 } catch {
     $failureLog = Write-AoSetupFailure $_

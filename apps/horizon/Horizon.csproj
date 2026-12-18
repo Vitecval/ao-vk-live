@@ -16,6 +16,7 @@
     <Reference Include="System.Windows.Forms"/><Reference Include="Microsoft.CSharp"/>
     <Reference Include="System.Drawing"/>
     <Reference Include="System.Net.Http"/>
+    <Reference Include="System.Management"/>
     <ApplicationDefinition Include="App.xaml"/><Page Include="MainWindow.xaml"/>
     <Compile Include="App.xaml.cs"/><Compile Include="MainWindow.xaml.cs"/><Compile Include="Models.cs"/>
     <Compile Include="SettingsStore.cs"/><Compile Include="SetupService.cs"/><Compile Include="SettingRow.cs"/><Compile Include="SelfTests.cs"/>
@@ -32,6 +33,7 @@
     <Compile Include="PatchNotes.cs"/>
     <Compile Include="OptionPresentation.cs"/>
     <Compile Include="DisplaySettings.cs"/><Compile Include="DisplayControls.cs"/><Compile Include="DisplayTests.cs"/>
+    <Compile Include="WindowsGameGpuPreference.cs"/>
     <Compile Include="GpuDiscovery.cs"/><Compile Include="LauncherExperience.cs"/><Compile Include="StyleProfiles.cs"/><Compile Include="FeatureOverview.cs"/>
     <Compile Include="SettingGuidance.cs"/>
     <Resource Include="Assets\patch-notes.txt"/>
@@ -51,6 +53,13 @@
     <EmbeddedResource Include="..\..\tools\large-address-aware.ps1"><LogicalName>Horizon.LargeAddressAware.ps1</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\..\tools\native-audio.ps1"><LogicalName>Horizon.NativeAudio.ps1</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\..\tools\reset-settings.ps1"><LogicalName>Horizon.ResetSettings.ps1</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(IntermediateOutputPath)gpu-probe.exe"><LogicalName>Horizon.GpuProbe.exe</LogicalName></EmbeddedResource>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets"/>
+  <Target Name="BuildGpuProbe" BeforeTargets="PrepareResources" DependsOnTargets="ResolveReferences"
+          Inputs="GpuProbeProgram.cs;$(MSBuildProjectFullPath)" Outputs="$(IntermediateOutputPath)gpu-probe.exe">
+    <MakeDir Directories="$(IntermediateOutputPath)"/>
+    <Csc Sources="GpuProbeProgram.cs" OutputAssembly="$(IntermediateOutputPath)gpu-probe.exe" TargetType="Exe"
+         Platform="x86" NoStandardLib="true" References="@(ReferencePath)" Optimize="true" LangVersion="$(LangVersion)"/>
+  </Target>
 </Project>

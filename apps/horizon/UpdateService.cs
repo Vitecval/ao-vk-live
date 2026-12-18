@@ -23,7 +23,7 @@ namespace Horizon {
   public HorizonRelease Release;public string File="";
  }
  public static class UpdateService {
-  public const string VersionTag="v0.8.19";
+  public const string VersionTag="v0.8.20";
   public const string Repository="https://github.com/Vitecval/ao-vk-live";
   public const string DownloadName="Rubi-Ka-Horizon-Setup.exe";
   public const string PermanentDownload=Repository+"/releases/latest/download/"+DownloadName;
@@ -135,7 +135,9 @@ namespace Horizon {
    // their remembered edition must never cause a fresh installation.
    if(!t.ContainsKey("updateScope"))t["updateScope"]="app-and-existing-graphics";return t;
   }
-  internal static string InstalledGraphicsEdition(string client){
+  internal static string InstalledGraphicsEdition(string client){return InstalledGraphicsEdition(client,out _);}
+  internal static string InstalledGraphicsEdition(string client,out string loaderDirectory){
+   loaderDirectory="";
    try{
     if(string.IsNullOrWhiteSpace(client))return "";
     string path=SetupService.GuardUnder(client,Path.Combine(client,"ao-vk-live.install.json"));if(new FileInfo(path).Length>32000000)return "";
@@ -147,7 +149,9 @@ namespace Horizon {
     foreach(string name in new[]{"ao-vk.dll","ddraw.dll"}){
      string file=SetupService.GuardUnder(name=="ddraw.dll"?loader:client,Path.Combine(name=="ddraw.dll"?loader:client,name));
      if(!addon.ContainsKey(name)||!File.Exists(file)||!string.Equals(SetupService.Hash(file),Convert.ToString(addon[name]),StringComparison.OrdinalIgnoreCase))return "";
-    }return edition;
+    }
+    loaderDirectory=loader;
+    return edition;
    }catch{return "";}
   }
   internal static void WaitForParent(Dictionary<string,object> ticket){try{using(var p=Process.GetProcessById(Convert.ToInt32(ticket["parentPid"]))){if(p.StartTime.ToUniversalTime().Ticks!=Convert.ToInt64(ticket["parentStartUtc"]))throw new IOException("The update parent process changed.");if(!p.WaitForExit(30000))throw new IOException("Close the previous Horizon window before applying this update.");}}catch(ArgumentException){/* The matching parent has already exited. */}}

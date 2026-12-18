@@ -1,6 +1,5 @@
-Rubi-Ka Horizon 0.8.19
+Rubi-Ka Horizon 0.8.20
 
-- Recovers artwork receipts written by older setup versions. This fixes the Full HD update error that printed a long list of texture paths.
-- If optional HD artwork fails to download or verify, setup installs the verified graphics and leaves the remaining textures for Repair files.
-- Temporary-file cleanup scans the files that are present and keeps saved downloads available for repair.
-- Setup checks the original classic AO renderer earlier and explains how to proceed if the selected folder has an unsupported randy31.dll.
+- Display Settings lists integrated and dedicated GPUs detected by Windows. It uses a 32-bit Vulkan check to show which cards the game can select.
+- Laptop graphics can set Windows to prefer the high-performance GPU when AO starts on the built-in display. Restart AO after applying it. Let Windows decide returns GPU selection to Windows.
+- Updating from 0.8.19 uses a small app download. The installer uses the existing renderer and artwork.

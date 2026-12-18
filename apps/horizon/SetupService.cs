@@ -14,7 +14,7 @@ using Microsoft.Win32;
 
 namespace Horizon {
  public static class SetupService {
-  public const string Version="0.8.19";
+  public const string Version="0.8.20";
   public static string PackageRoot=Path.Combine(App.StateRoot,"packages");
   public static bool KeepMaterialDownloads=true;
   static JavaScriptSerializer Json(){return new JavaScriptSerializer{MaxJsonLength=32000000};}

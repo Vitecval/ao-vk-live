@@ -108,6 +108,7 @@ namespace Horizon {
    PatchNotesPage.Visibility=page=="Patch notes"?Visibility.Visible:Visibility.Collapsed;SuggestionsPage.Visibility=page=="Suggestions"?Visibility.Visible:Visibility.Collapsed;
    foreach(var b in nav)b.Value.Background=b.Key==page?new SolidColorBrush(Color.FromRgb(37,58,65)):Brushes.Transparent;
    PageTitle.Text=page=="Display"?"Display Settings":page;
+   if(page=="Display")RefreshGraphicsCards();
    PageSubtitle.Text=page=="Display"?"Choose your screen and graphics card.":page=="Graphics"?"Make Rubi-Ka your own. Changes save automatically.":page=="Installation"?"Set up Horizon in two steps.":page=="Updates"?"The latest improvements, in one place.":page=="Patch notes"?"What's new in Horizon.":page=="Suggestions"?"Help shape the next version.":page=="Report issue"?"Tell us what went wrong.":"Explore what Horizon adds to Anarchy Online.";
   }
   public void PreviewPage(string page){if(nav.ContainsKey(page))ShowPage(page);}
